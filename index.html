@@ -1675,6 +1675,10 @@ function renderMain(){
     main.innerHTML = `${renderProjectHeader(project)}<div id="tabContent"></div>`;
     wireProjectHeaderActions(project);
     renderBudgetTab(project);
+  } else if(state.activeTab === 'bvb'){
+    main.innerHTML = `${renderProjectHeader(project)}<div id="tabContent"></div>`;
+    wireProjectHeaderActions(project);
+    renderBvbTab(project);
   } else if(state.activeTab === 'bills'){
     main.innerHTML = `${renderProjectHeader(project)}<div id="tabContent"></div>`;
     wireProjectHeaderActions(project);
@@ -1871,6 +1875,7 @@ function renderProjectSubNav(){
     <div class="proj-subnav">
       <div class="proj-subnav-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg> ${escapeHtml(project.name)}</div>
       <button class="proj-subnav-btn ${state.activeTab==='budget'&&!state.viewingWOId?'active':''}" data-sec="budget">Budget</button>
+      <button class="proj-subnav-btn ${state.activeTab==='bvb'&&!state.viewingWOId?'active':''}" data-sec="bvb">Budget vs Billed</button>
       <button class="proj-subnav-btn ${state.activeTab==='workorders'?'active':''}" data-sec="workorders">Work Orders${state.workOrders.length ? ` (${state.workOrders.length})` : ''}</button>
       <button class="proj-subnav-btn ${state.activeTab==='bills'?'active':''}" data-sec="bills">Bills</button>
       <button class="proj-subnav-btn ${state.activeTab==='flats'?'active':''}" data-sec="flats">Flats</button>
@@ -2155,6 +2160,120 @@ function renderBudgetTab(project){
   if(state.addingStageTo && state.addingStageTo.parentId === null && state.addingStageTo.projectId === project.id){
     tree.appendChild(renderStageAddRow(project.id, null));
   }
+}
+
+/* ============================================================================
+   BUDGET vs BILLED — per WBS item: budget, billed (counted bills), balance, % used.
+   Billed = bill quantity x the Work Order rate, from submitted / approved / paid bills (never drafts or deleted).
+============================================================================ */
+const BVB_STATUS_SETS = { all: ['submitted','approved','paid'], approved: ['approved','paid'] };
+async function bvbLoad(project, basis){
+  const out = {}; let from = 0;
+  for(;;){
+    const { data, error } = await withRetry(() => sb.from('ra_bill_line_entries')
+      .select('budget_item_id, this_qty, ra_bills!inner(status, deleted_at), ra_wo_line_items!inner(agreed_rate, ra_work_orders!inner(project_id))')
+      .eq('ra_wo_line_items.ra_work_orders.project_id', project.id).in('ra_bills.status', BVB_STATUS_SETS[basis]).is('ra_bills.deleted_at', null)
+      .not('budget_item_id', 'is', null).range(from, from + 999));
+    if(error){ console.error(error); throw error; }
+    (data || []).forEach(e => { const o = out[e.budget_item_id] = out[e.budget_item_id] || { qty: 0, amt: 0 };
+      const q = Number(e.this_qty || 0); o.qty += q; o.amt += q * Number((e.ra_wo_line_items || {}).agreed_rate || 0); });
+    if(!data || data.length < 1000) break; from += 1000;
+  }
+  return out;
+}
+function bvbBuild(billed){
+  // flat ordered list: group rows (stage subtotals) and item rows
+  const rows = [];
+  const walk = (parentId, depth) => {
+    childStages(parentId).slice().sort((a,b) => (a.sequence||0) - (b.sequence||0)).forEach(st => {
+      const own = (state.budgetItems || []).filter(b => b.stage_id === st.id).map(b => {
+        const bq = Number(b.budgeted_qty || 0), br = Number(b.budgeted_rate || 0), bl = billed[b.id] || { qty: 0, amt: 0 };
+        return { type: 'item', depth: depth + 1, stage: st.name, path: getStagePath(st.id), desc: b.description, unit: b.unit || '', bq, br, bamt: bq * br, lq: bl.qty, lamt: bl.amt };
+      });
+      const startIdx = rows.length; rows.push({ type: 'group', depth, name: st.name, path: getStagePath(st.id), bamt: 0, lamt: 0 });
+      own.forEach(r => rows.push(r));
+      walk(st.id, depth + 1);
+      const g = rows[startIdx];
+      for(let i = startIdx + 1; i < rows.length; i++){ if(rows[i].type === 'item'){ g.bamt += rows[i].bamt; g.lamt += rows[i].lamt; } }
+    });
+  };
+  walk(null, 0);
+  return rows.filter(r => r.type === 'item' || r.bamt || r.lamt);
+}
+async function renderBvbTab(project){
+  const tc = document.getElementById('tabContent');
+  state.bvb = state.bvb || { basis: 'all', q: '', only: 'all' };
+  const f = state.bvb;
+  tc.innerHTML = `<div class="loading">Loading budget and billed figures…</div>`;
+  let billed;
+  try{ billed = await bvbLoad(project, f.basis); }catch(e){ tc.innerHTML = `<div class="locked-note">Could not load billed figures. Please refresh and try again.</div>`; return; }
+  if(state.activeTab !== 'bvb') return;
+  const all = bvbBuild(billed);
+  const items = all.filter(r => r.type === 'item');
+  const totB = items.reduce((a, r) => a + r.bamt, 0), totL = items.reduce((a, r) => a + r.lamt, 0);
+  const pct = (l, b) => b > 0 ? (l / b * 100) : (l > 0 ? Infinity : 0);
+  const over = items.filter(r => r.bamt > 0 && r.lamt > r.bamt + 0.5 || (r.bamt === 0 && r.lamt > 0)).length;
+  const nobud = items.filter(r => r.bamt === 0 && r.lamt > 0).length;
+  const needle = f.q.trim().toLowerCase();
+  const show = r => {
+    if(r.type === 'group') return !needle && f.only === 'all';
+    if(f.only === 'over' && !(r.lamt > r.bamt + 0.5)) return false;
+    if(f.only === 'billed' && !(r.lamt > 0)) return false;
+    if(f.only === 'unbilled' && r.lamt > 0) return false;
+    if(needle && !(r.desc + ' ' + r.path).toLowerCase().includes(needle)) return false;
+    return true;
+  };
+  const rows = all.filter(show);
+  const qf = n => Number(n).toLocaleString('en-IN', { maximumFractionDigits: 3 });
+  const pcTxt = (l, b) => { const v = pct(l, b); return v === Infinity ? 'no budget' : v.toFixed(1) + '%'; };
+  const cls = (l, b) => l > b + 0.5 ? 'color:var(--red);font-weight:600;' : '';
+  tc.innerHTML = `
+    <div class="wo-rate-note" style="margin-bottom:12px;">Budget compared with what has actually been billed to subcontractors on this project. Billed value = bill quantity × the Work Order rate, counting <b>${f.basis === 'all' ? 'submitted, approved and paid' : 'approved and paid'}</b> bills (drafts and deleted bills are never counted).</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px;">
+      <div class="bd-card"><span class="qv-label">Total budget</span><div class="bd-value">₹${fmtNum(totB)}</div></div>
+      <div class="bd-card"><span class="qv-label">Billed</span><div class="bd-value bd-billed">₹${fmtNum(totL)}</div></div>
+      <div class="bd-card"><span class="qv-label">Balance to bill</span><div class="bd-value" style="${totL > totB ? 'color:var(--red)' : ''}">${totL > totB ? '− ' : ''}₹${fmtNum(Math.abs(totB - totL))}</div></div>
+      <div class="bd-card"><span class="qv-label">Used</span><div class="bd-value">${pcTxt(totL, totB)}</div></div>
+      <div class="bd-card"><span class="qv-label">Items over budget</span><div class="bd-value" style="${over ? 'color:var(--red)' : ''}">${over}${nobud ? ` <small style="font-size:11px;font-weight:500">(${nobud} with no budget)</small>` : ''}</div></div>
+    </div>
+    <div class="toolbar" style="gap:8px;flex-wrap:wrap;">
+      <input id="bvbQ" placeholder="Search item or floor…" value="${escapeHtml(f.q)}" style="min-width:200px;">
+      <select id="bvbOnly"><option value="all" ${f.only==='all'?'selected':''}>All items</option><option value="over" ${f.only==='over'?'selected':''}>Over budget only</option><option value="billed" ${f.only==='billed'?'selected':''}>Billed items only</option><option value="unbilled" ${f.only==='unbilled'?'selected':''}>Not yet billed</option></select>
+      <select id="bvbBasis"><option value="all" ${f.basis==='all'?'selected':''}>Submitted + approved + paid</option><option value="approved" ${f.basis==='approved'?'selected':''}>Approved + paid only</option></select>
+      <button class="btn tiny" id="bvbCsv">⬇ CSV</button>
+      <button class="btn tiny" id="bvbPdf">🖨 PDF</button>
+    </div>
+    <div class="blueprint" style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto;">
+      <table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:920px;">
+        <thead><tr><th style="text-align:left">WBS / Item</th><th>Unit</th><th class="num">Budget qty</th><th class="num">Rate ₹</th><th class="num">Budget ₹</th><th class="num">Billed qty</th><th class="num">Billed ₹</th><th class="num">Balance qty</th><th class="num">Balance ₹</th><th class="num">Used</th></tr></thead>
+        <tbody>${rows.length ? rows.map(r => r.type === 'group'
+          ? `<tr style="background:#F5F2EA;font-weight:700;"><td colspan="4" style="padding-left:${8 + r.depth * 14}px">${escapeHtml(r.name)}</td><td class="num">₹${fmtNum(r.bamt)}</td><td></td><td class="num">₹${fmtNum(r.lamt)}</td><td></td><td class="num" style="${cls(r.lamt, r.bamt)}">${r.lamt > r.bamt ? '− ' : ''}₹${fmtNum(Math.abs(r.bamt - r.lamt))}</td><td class="num">${pcTxt(r.lamt, r.bamt)}</td></tr>`
+          : `<tr><td style="padding-left:${8 + r.depth * 14}px">${escapeHtml(r.desc)}${needle ? `<div style="font-size:10.5px;color:#8B8676">${escapeHtml(r.path)}</div>` : ''}</td><td>${escapeHtml(r.unit)}</td><td class="num">${qf(r.bq)}</td><td class="num">${r.br ? fmtNum(r.br) : '—'}</td><td class="num">${r.bamt ? fmtNum(r.bamt) : '—'}</td><td class="num">${r.lq ? qf(r.lq) : '—'}</td><td class="num">${r.lamt ? fmtNum(r.lamt) : '—'}</td><td class="num" style="${r.lq > r.bq ? 'color:var(--red);' : ''}">${r.lq || r.bq ? qf(r.bq - r.lq) : '—'}</td><td class="num" style="${cls(r.lamt, r.bamt)}">${r.bamt || r.lamt ? (r.lamt > r.bamt ? '− ' : '') + fmtNum(Math.abs(r.bamt - r.lamt)) : '—'}</td><td class="num" style="${cls(r.lamt, r.bamt)}">${r.bamt || r.lamt ? pcTxt(r.lamt, r.bamt) : '—'}</td></tr>`).join('')
+          : `<tr><td colspan="10" style="text-align:center;padding:18px;color:#8B8676;">Nothing matches.</td></tr>`}
+          ${rows.length ? `<tr style="background:var(--navy);color:#fff;font-weight:700;"><td colspan="4">PROJECT TOTAL</td><td class="num">₹${fmtNum(totB)}</td><td></td><td class="num">₹${fmtNum(totL)}</td><td></td><td class="num">${totL > totB ? '− ' : ''}₹${fmtNum(Math.abs(totB - totL))}</td><td class="num">${pcTxt(totL, totB)}</td></tr>` : ''}
+        </tbody></table></div>
+    <div class="wo-rate-note" style="margin-top:8px;">Red = billed above budget (a Work Order rate higher than the budgeted rate also shows here). "No budget" = billed against an item with no budget value.</div>`;
+  const rerender = () => renderBvbTab(project);
+  let t; document.getElementById('bvbQ').oninput = e => { f.q = e.target.value; clearTimeout(t); t = setTimeout(rerender, 350); };
+  document.getElementById('bvbOnly').onchange = e => { f.only = e.target.value; rerender(); };
+  document.getElementById('bvbBasis').onchange = e => { f.basis = e.target.value; rerender(); };
+  const exportRows = () => items.filter(r => show(r)).map(r => ({
+    'WBS Path': r.path, 'Item': r.desc, 'Unit': r.unit, 'Budget Qty': r.bq, 'Budget Rate': r.br || '', 'Budget Amount': r.bamt.toFixed(2),
+    'Billed Qty': r.lq, 'Billed Amount': r.lamt.toFixed(2), 'Balance Qty': (r.bq - r.lq), 'Balance Amount': (r.bamt - r.lamt).toFixed(2), 'Used %': r.bamt > 0 ? (r.lamt / r.bamt * 100).toFixed(1) : (r.lamt > 0 ? 'no budget' : '0.0') }));
+  const heads = ['WBS Path','Item','Unit','Budget Qty','Budget Rate','Budget Amount','Billed Qty','Billed Amount','Balance Qty','Balance Amount','Used %'];
+  const fileBase = `${project.name.replace(/\s+/g,'_')}_Budget_vs_Billed_${new Date().toISOString().slice(0,10)}`;
+  document.getElementById('bvbCsv').onclick = () => {
+    const er = exportRows();
+    er.push({ 'WBS Path': 'PROJECT TOTAL', 'Budget Amount': totB.toFixed(2), 'Billed Amount': totL.toFixed(2), 'Balance Amount': (totB - totL).toFixed(2), 'Used %': totB > 0 ? (totL / totB * 100).toFixed(1) : '' });
+    downloadCSV(fileBase + '.csv', heads, er);
+  };
+  document.getElementById('bvbPdf').onclick = () => {
+    const ph = ['WBS Path','Item','Unit','Budget Qty','Budget ₹','Billed Qty','Billed ₹','Balance ₹','Used %'];
+    const pr = items.filter(r => show(r)).map(r => ({ 'WBS Path': r.path, 'Item': r.desc, 'Unit': r.unit, 'Budget Qty': qf(r.bq), 'Budget ₹': r.bamt ? fmtNum(r.bamt) : '—', 'Billed Qty': r.lq ? qf(r.lq) : '—', 'Billed ₹': r.lamt ? fmtNum(r.lamt) : '—',
+      'Balance ₹': (r.lamt > r.bamt ? '−' : '') + fmtNum(Math.abs(r.bamt - r.lamt)), 'Used %': r.bamt > 0 ? (r.lamt / r.bamt * 100).toFixed(1) + '%' : (r.lamt > 0 ? 'no budget' : '0%') }));
+    pr.push({ 'WBS Path': 'PROJECT TOTAL', 'Item': '', 'Unit': '', 'Budget Qty': '', 'Budget ₹': fmtNum(totB), 'Billed Qty': '', 'Billed ₹': fmtNum(totL), 'Balance ₹': (totL > totB ? '−' : '') + fmtNum(Math.abs(totB - totL)), 'Used %': pcTxt(totL, totB) });
+    printTable(`${project.name} — Budget vs Billed`, `As on ${new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})} · ${f.basis === 'all' ? 'submitted, approved and paid bills' : 'approved and paid bills'}`, ph, pr, `CCI Budget vs Billed ${project.name} (${printFileDate()})`);
+  };
 }
 
 /* ============================================================================
