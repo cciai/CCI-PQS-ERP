@@ -1510,9 +1510,10 @@ async function renderBrsView(){
   if(!B.rows.length) B.rows = Array.from({ length: 8 }, brsBlank);
   if(!B.from){ const d = new Date(), y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'); B.from = `${y}-${m}-01`; B.to = d.toISOString().slice(0,10); }
   main.innerHTML = `<div class="proj-header"><div><h1>BRS — Bank Reconciliation</h1><div class="meta">Type or paste bank payments here. Each UTR is checked against the Payments app.</div></div></div>
-    <div style="display:flex;gap:6px;margin-bottom:12px"><button class="btn tiny ${B.tab==='entry'?'primary':''}" data-bt="entry">Entry sheet</button><button class="btn tiny ${B.tab==='recon'?'primary':''}" data-bt="recon">Reconciliation</button></div><div id="brsBody"></div>`;
+    <div style="display:flex;gap:6px;margin-bottom:12px"><button class="btn tiny ${B.tab==='entry'?'primary':''}" data-bt="entry">Entry sheet</button><button class="btn tiny ${B.tab==='recon'?'primary':''}" data-bt="recon">Reconciliation</button><button class="btn tiny ${B.tab==='bal'?'primary':''}" data-bt="bal">Bank balance</button></div><div id="brsBody"></div>`;
   main.querySelectorAll('[data-bt]').forEach(b => b.onclick = () => { B.tab = b.dataset.bt; renderBrsView(); });
   if(B.tab === 'recon') return brsRecon();
+  if(B.tab === 'bal') return brsBalance();
   const body = document.getElementById('brsBody');
   body.innerHTML = `<datalist id="brsParties">${[...(state.subcontractors||[]).map(s => s.name), ...(state.suppliers||[]).filter(s => s.is_active !== false).map(s => s.name)].map(n => `<option value="${escapeHtml(n)}">`).join('')}</datalist>
     <datalist id="brsBills">${BRS_BILL.map(b => `<option value="${b}">`).join('')}</datalist>
@@ -1565,6 +1566,59 @@ function brsPaste(r0, c0, text){
       else row[col] = v;
       if(col === 'y' && !row.c) brsAutoHead(row); });
     if(!row.c) brsAutoHead(row); });
+}
+async function brsBalance(){
+  const B = state.brs; const body = document.getElementById('brsBody');
+  B.bal = B.bal || { bank: '', from: B.from, to: B.to };
+  const f = B.bal;
+  body.innerHTML = `<div class="wo-rate-note" style="margin-bottom:10px">Enter the figures from the bank statement for a period. <b>Payments</b> are taken from your BRS entries for that bank. Expected closing = Opening + Credits − Payments (nett) − Other debits. A difference means a bank debit has not been entered in BRS (or a figure is wrong).</div>
+    <div class="wo-form-grid" style="max-width:900px">
+      <div class="field"><label>Bank account</label><select id="bbBank"><option value="">Select bank…</option>${B.refs.banks.map(b => `<option value="${b.id}" ${f.bank===b.id?'selected':''}>${escapeHtml(b.label)}</option>`).join('')}</select></div>
+      <div class="field"><label>Period from</label><input type="date" id="bbFrom" value="${f.from}"></div>
+      <div class="field"><label>Period to</label><input type="date" id="bbTo" value="${f.to}"></div>
+      <div class="field"><label>Opening balance per statement ₹</label><input type="number" step="0.01" id="bbOpen"></div>
+      <div class="field"><label>Total credits (money received) ₹</label><input type="number" step="0.01" id="bbCr"></div>
+      <div class="field"><label>Other debits not in BRS ₹ <span style="font-weight:400">(bank charges, auto-debits, EMI)</span></label><input type="number" step="0.01" id="bbOd" value="0"></div>
+      <div class="field"><label>Closing balance per statement ₹</label><input type="number" step="0.01" id="bbClose"></div>
+      <div class="field"><label>Remarks</label><input id="bbRem"></div></div>
+    <div id="bbCalc" style="margin:12px 0"></div>
+    <div class="modal-actions" style="justify-content:flex-start"><button class="btn primary" id="bbSave">Save statement check</button></div>
+    <h3 style="margin:22px 0 8px">Saved statement checks</h3><div id="bbList"><div class="loading">Loading…</div></div>`;
+  let pays = 0;
+  const v = id => parseFloat(document.getElementById(id).value) || 0;
+  const calc = () => {
+    const exp = v('bbOpen') + v('bbCr') - pays - v('bbOd'), diff = v('bbClose') - exp, has = document.getElementById('bbClose').value !== '';
+    document.getElementById('bbCalc').innerHTML = `<table class="wo-doc-table" style="min-width:420px;font-size:13px"><tbody>
+      <tr><td>Opening balance</td><td class="num">₹${fmtNum(v('bbOpen'))}</td></tr><tr><td>+ Credits</td><td class="num">₹${fmtNum(v('bbCr'))}</td></tr>
+      <tr><td>− Payments entered in BRS (nett)</td><td class="num">₹${fmtNum(pays)}</td></tr><tr><td>− Other debits</td><td class="num">₹${fmtNum(v('bbOd'))}</td></tr>
+      <tr style="font-weight:700"><td>Expected closing</td><td class="num">₹${fmtNum(exp)}</td></tr><tr><td>Closing per statement</td><td class="num">₹${fmtNum(v('bbClose'))}</td></tr>
+      <tr style="font-weight:700;color:${!has ? '#8B8676' : Math.abs(diff) < 0.5 ? '#2F855A' : 'var(--red)'}"><td>Difference</td><td class="num">${!has ? '—' : Math.abs(diff) < 0.5 ? '✓ Reconciled' : (diff < 0 ? '− ' : '+ ') + '₹' + fmtNum(Math.abs(diff))}</td></tr></tbody></table>
+      ${has && diff < -0.5 ? `<div class="wo-rate-note" style="color:var(--red);margin-top:6px">₹${fmtNum(Math.abs(diff))} has left the bank that is not entered in BRS. Check the statement for missing UTRs.</div>` : has && diff > 0.5 ? `<div class="wo-rate-note" style="color:var(--red);margin-top:6px">Closing is ₹${fmtNum(diff)} higher than expected: a credit may be missing, or a BRS entry was entered twice.</div>` : ''}`;
+  };
+  const loadPays = async () => {
+    f.bank = document.getElementById('bbBank').value; f.from = document.getElementById('bbFrom').value; f.to = document.getElementById('bbTo').value;
+    pays = 0; if(f.bank && f.from && f.to){ const { data } = await sb.from('brs_entries').select('net').eq('bank_id', f.bank).is('deleted_at', null).gte('entry_date', f.from).lte('entry_date', f.to).limit(5000); pays = (data || []).reduce((a, x) => a + Number(x.net), 0);
+      const { data: ex } = await sb.from('brs_balances').select('*').eq('bank_id', f.bank).eq('period_from', f.from).eq('period_to', f.to).limit(1);
+      if(ex && ex[0]){ const e = ex[0]; document.getElementById('bbOpen').value = e.opening; document.getElementById('bbCr').value = e.credits; document.getElementById('bbOd').value = e.other_debits; document.getElementById('bbClose').value = e.closing; document.getElementById('bbRem').value = e.remarks || ''; } }
+    calc(); };
+  ['bbBank','bbFrom','bbTo'].forEach(id => document.getElementById(id).onchange = loadPays);
+  ['bbOpen','bbCr','bbOd','bbClose'].forEach(id => document.getElementById(id).oninput = calc);
+  document.getElementById('bbSave').onclick = async () => {
+    if(!f.bank || !f.from || !f.to) return toast('Select the bank and period.', true);
+    if(document.getElementById('bbOpen').value === '' || document.getElementById('bbClose').value === '') return toast('Enter the opening and closing balance.', true);
+    const row = { bank_id: f.bank, period_from: f.from, period_to: f.to, opening: v('bbOpen'), credits: v('bbCr'), other_debits: v('bbOd'), closing: v('bbClose'), remarks: document.getElementById('bbRem').value.trim() || null, updated_at: new Date().toISOString() };
+    const { error } = await sb.from('brs_balances').upsert(row, { onConflict: 'bank_id,period_from,period_to' }); if(error) return toast(error.message, true);
+    toast('Statement check saved.'); listSaved(); };
+  const listSaved = async () => {
+    const el = document.getElementById('bbList');
+    const [a, b] = await Promise.all([ sb.from('brs_balances').select('*').order('period_to', { ascending: false }).limit(40), sb.from('brs_entries').select('bank_id,entry_date,net').is('deleted_at', null).limit(5000) ]);
+    const rows = a.data || [], ents = b.data || [];
+    el.innerHTML = rows.length ? `<div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:800px"><thead><tr><th style="text-align:left">Bank</th><th>Period</th><th class="num">Opening</th><th class="num">Credits</th><th class="num">Payments</th><th class="num">Other debits</th><th class="num">Closing</th><th class="num">Difference</th></tr></thead><tbody>
+      ${rows.map(r => { const p = ents.filter(x => x.bank_id === r.bank_id && x.entry_date >= r.period_from && x.entry_date <= r.period_to).reduce((s, x) => s + Number(x.net), 0);
+        const d = Number(r.closing) - (Number(r.opening) + Number(r.credits) - p - Number(r.other_debits)); const bk = (B.refs.banks.find(x => x.id === r.bank_id) || {}).label || '';
+        return `<tr><td>${escapeHtml(bk)}</td><td>${r.period_from} → ${r.period_to}</td><td class="num">${fmtNum(r.opening)}</td><td class="num">${fmtNum(r.credits)}</td><td class="num">${fmtNum(p)}</td><td class="num">${fmtNum(r.other_debits)}</td><td class="num">${fmtNum(r.closing)}</td><td class="num" style="font-weight:700;color:${Math.abs(d) < 0.5 ? '#2F855A' : 'var(--red)'}">${Math.abs(d) < 0.5 ? '✓' : (d < 0 ? '− ' : '+ ') + fmtNum(Math.abs(d))}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="wo-rate-note">No statement checks saved yet.</div>`;
+  };
+  calc(); listSaved();
 }
 const BRS_ST = { matched: ['✓ Matched', '#2F855A'], amount_diff: ['Amount differs', '#B7791F'], not_in_payments: ['Not in Payments', '#C53030'] };
 async function brsSaved(){
