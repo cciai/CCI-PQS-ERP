@@ -178,7 +178,7 @@ const BCLS = { open: 'draft', completed: 'paid' };
 const badgeB = s => `<span class="badge b-${esc(BCLS[s] || s)}">${esc(BLABEL[s] || s)}</span>`;
 const badge = s => `<span class="badge b-${esc(s)}">${esc(STATUS_LABEL[s] || s)}</span>`;
 const DEV_REASONS = { client_inflow_delayed: 'Client inflow delayed', statutory_due: 'Statutory dues (GST/PF/ESI/TDS)', wages_critical: 'Labour wages critical', material_critical: 'Material critical for progress', advance_to_secure: 'Advance to secure rate/supply', other: 'Other (explain)' };
-const COMPANIES = ['Cameo','CCI Urban','CCI Projects','CCI Contracting Services','CCI Contracts','CCI Technical Services','CCI Engineering Services'];
+const COMPANIES = ['Cameo','CCI Urban Infra','CCI Projects','CCI Contracting Services','CCI Contracts','CCI Technical Services','CCI Engineering Services'];
 const coOpts = (cur, ph) => `<option value="">${ph || 'Select company…'}</option>` + COMPANIES.map(c => `<option ${cur === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
 const headOf = id => (S.heads || []).find(h => h.id === id);
 const catLabel = r => { const h = r && headOf(r.ledger_head_id); return h ? h.name : (CATS[r && r.category] || (r && r.category) || ''); };

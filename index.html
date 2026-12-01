@@ -905,7 +905,7 @@ let state = {
 };
 
 const MANPOWER_TYPES = ['All rounder','Gypsum','Masonry','MEP','Mivan','Reinforcement','Shuttering','Tiles','Tiling','Unskilled'];
-const PAYING_COMPANIES = ['Cameo','CCI Urban','CCI Projects','CCI Contracting Services','CCI Contracts','CCI Technical Services','CCI Engineering Services'];
+const PAYING_COMPANIES = ['Cameo','CCI Urban Infra','CCI Projects','CCI Contracting Services','CCI Contracts','CCI Technical Services','CCI Engineering Services'];
 const PAYMENT_TYPE_LABELS = { advance:'Advance', against_ra_bill:'Against RA Bill', retention_release:'Retention Release', final_settlement:'Final Settlement', other:'Other' };
 const INDIAN_STATES = ['Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chhattisgarh','Goa','Gujarat','Haryana','Himachal Pradesh','Jharkhand','Karnataka','Kerala','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal','Andaman and Nicobar Islands','Chandigarh','Dadra and Nagar Haveli and Daman and Diu','Delhi','Jammu and Kashmir','Ladakh','Lakshadweep','Puducherry'];
 
@@ -1500,7 +1500,7 @@ function brsRefresh(){
     chk.innerHTML = o.empty ? '' : o.ok ? '<span style="color:#2F855A">✓ ready</span>' : `<span style="color:var(--red)">${o.msg}?</span>`; if(o.ok){ n++; tot += o.net; } });
   const s = document.getElementById('brsSum'); if(s) s.textContent = n ? `${n} row${n>1?'s':''} ready · total nett ₹${fmtNum(tot)}` : 'No complete rows yet';
 }
-const BRS_COMPANIES = ['Cameo','CCI Urban','CCI Projects','CCI Contracting Services','CCI Contracts','CCI Technical Services','CCI Engineering Services'];
+const BRS_COMPANIES = ['Cameo','CCI Urban Infra','CCI Projects','CCI Contracting Services','CCI Contracts','CCI Technical Services','CCI Engineering Services'];
 const brsBanks = () => (state.brs.refs.banks || []).filter(b => b.company === state.brs.company);
 async function brsBalancesMap(){
   // latest saved statement closing per bank (as on its period end)
