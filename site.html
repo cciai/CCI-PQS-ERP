@@ -196,10 +196,29 @@ async function matLoad(force){
   }
   return true;
 }
+
+M.ind = { text:'', list:null };
+async function matIndent(seg){
+  const r = await sb.rpc('site_indent_list', { p_project: S.project.id }); M.ind.list = r.data || [];
+  const st = { new:['Waiting for QS','#B7791F'], in_review:['With QS','#2B6CB0'], released:['PO raised','#2F855A'], cancelled:['Cancelled','#8B8676'] };
+  $('body').innerHTML = seg + `<div class="card"><b>Raise material indent</b><div class="note">Type or paste your list. One item per line: <i>item - quantity unit</i>. The office will confirm and raise the PO.</div>
+    <textarea id="indTx" rows="9" style="width:100%;margin-top:8px" placeholder="Cow bar - 2 nos&#10;Binding wire - 250 kg&#10;75mm cover block - 500 nos">${esc(M.ind.text)}</textarea>
+    <div id="indMsg"></div><button class="btn" id="indGo" style="margin-top:8px">Send indent to office</button></div>
+    <p class="note" style="margin-top:14px"><b>My indents</b></p>` +
+    (M.ind.list.length ? M.ind.list.map(i => { const s = st[i.status] || [i.status,'#888']; return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(i.indent_no)}</b><span style="font-size:12px;font-weight:700;color:${s[1]}">${i.status==='released'&&(i.po_nos||[]).length?'PO raised':s[0]}</span></div><div class="note">${new Date(i.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short'})} · ${i.lines||0} lines</div><div class="note">${esc(i.preview||'')}…</div>${(i.po_nos||[]).length?`<div>PO: ${i.po_nos.map(esc).join(', ')} — receive goods against it in the first tab once issued.</div>`:''}</div>`; }).join('') : `<p class="note">No indents raised yet.</p>`);
+  $('indTx').oninput = e => M.ind.text = e.target.value;
+  $('indGo').onclick = async () => {
+    const t = $('indTx').value; if(!t.trim()){ $('indMsg').innerHTML = `<div class="err">Type the items first.</div>`; return; }
+    $('indGo').disabled = true; const { error } = await sb.rpc('site_indent_create', { p_project: S.project.id, p_text: t });
+    if(error){ $('indGo').disabled = false; $('indMsg').innerHTML = `<div class="err">${esc((error.message||'Could not send').replace(/^.*?:\s*/,''))}</div>`; return; }
+    M.ind.text = ''; matIndent(seg);
+  };
+}
 async function matView(){
   $('body').innerHTML = `<p class="note">Loading…</p>`;
   if(!(await matLoad())){ $('body').innerHTML = `<div class="err">Could not load materials. Check your internet and try again.</div><button class="btn" onclick="M.pos=null;matView()">Try again</button>`; return; }
-  const seg = `<div class="tabs"><button class="${M.sec==='recv'?'on':''}" onclick="M.sec='recv';M.po=null;M.fix=null;matView()">Receive goods</button><button class="${M.sec==='stock'?'on':''}" onclick="M.sec='stock';M.issue=null;matView()">Stock</button></div>`;
+  const seg = `<div class="tabs"><button class="${M.sec==='recv'?'on':''}" onclick="M.sec='recv';M.po=null;M.fix=null;matView()">Receive goods</button><button class="${M.sec==='stock'?'on':''}" onclick="M.sec='stock';M.issue=null;matView()">Stock</button><button class="${M.sec==='ind'?'on':''}" onclick="M.sec='ind';matView()">Raise indent</button></div>`;
+  if(M.sec === 'ind') return matIndent(seg);
   if(M.sec === 'stock') return matStock(seg);
   if(M.fix) return matFix(seg);
   if(M.po) return matReceive(seg);

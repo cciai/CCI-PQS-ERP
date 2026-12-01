@@ -1021,7 +1021,7 @@ async function showApp(){
   navBrsEl.onclick = () => { if(state.brs) state.brs.company = null; switchAppView('brs'); };
   const navDeskEl = document.getElementById('navDesk');
   navDeskEl.style.display = canDesk() ? '' : 'none';
-  navDeskEl.onclick = () => { deskState().openId = null; switchAppView('desk'); };
+  navDeskEl.onclick = () => { deskState().openId = null; deskState().indOpen = null; switchAppView('desk'); };
   const navUsersEl = document.getElementById('navUsers');
   navUsersEl.style.display = isOwner() ? '' : 'none';
   navUsersEl.onclick = () => switchAppView('users');
@@ -1729,7 +1729,7 @@ function canVerify(){ return myRole === 'owner' || myRole === 'pm' || myRole ===
 const DK_STAGE = { draft:['Draft','#8B8676'], pending_approval:['Awaiting approval','#B7791F'], approved:['Approved','#2B6CB0'], awaiting_delivery:['Awaiting delivery','#7B5EA7'], partly_received:['Partly received','#B7791F'], received:['Received · invoice due','#2B6CB0'], invoiced:['Invoiced','#2F855A'], settled:['Settled','#4A5568'], closed:['Closed','#4A5568'] };
 const DK_FLAG = { delivery_overdue:'Delivery overdue', grn_unverified:'GRN unverified', grn_query:'GRN query open', bill_overdue:'Original bill overdue', invoice_exceeds_received:'Invoiced > received', revision_pending:'Revision pending' };
 const DK_PAYABLE_STAGES = ['awaiting_delivery','partly_received','received','invoiced','settled','closed'];
-function deskState(){ return state.desk = state.desk || { tab:'pos', project:'', stage:'', q:'', rows:null, projects:null, openId:null }; }
+function deskState(){ return state.desk = state.desk || { tab:'indents', project:'', stage:'', q:'', rows:null, projects:null, openId:null, ind:null }; }
 function dkChip(s){ const [t,c] = DK_STAGE[s] || [s,'#888']; return `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;color:#fff;background:${c};white-space:nowrap">${t}</span>`; }
 function dkFlags(f){ return (f||[]).map(x => `<span style="display:inline-block;margin:1px 3px 1px 0;padding:1px 7px;border-radius:9px;font-size:10.5px;font-weight:600;background:#FDECEA;color:#9b2c20;white-space:nowrap">⚑ ${DK_FLAG[x]||x}</span>`).join(''); }
 const dkPayable = r => Math.max(Number(r.received), Number(r.invoiced)) - Number(r.paid);
@@ -1748,6 +1748,7 @@ async function renderDeskView(){
   const main = document.getElementById('main'), D = deskState();
   if(!canDesk()){ main.innerHTML = `<div class="locked-note">Purchase Desk is available to Owner, PM, QS and Accounts.</div>`; return; }
   if(D.openId) return deskPO();
+  if(D.indOpen && D.tab === 'indents') return indReview();
   main.innerHTML = `<div class="loading">Loading…</div>`;
   try{
     const [a, pj] = await Promise.all([ sb.rpc('pur_desk', { p_project: D.project || null }), D.projects ? null : sb.from('ra_projects').select('id,name').is('deleted_at', null).eq('is_overhead', false).order('name') ]);
@@ -1757,14 +1758,17 @@ async function renderDeskView(){
   const live = R.filter(r => ['awaiting_delivery','partly_received','received','invoiced'].includes(r.stage));
   const kpi = (l,v,sub,red) => `<div class="bd-card"><span class="qv-label">${l}</span><div class="bd-value" style="${red?'color:var(--red)':''}">${v}</div>${sub?`<div style="font-size:10.5px;color:#8B8676">${sub}</div>`:''}</div>`;
   main.innerHTML = `<div class="proj-header"><div><h1>Purchase Desk</h1><div class="meta">Every PO across all projects — from order to payment. Red flags show what is stuck.</div></div>
-      <div style="display:flex;gap:8px;align-items:center"><select id="dkProj" class="btn" style="font-weight:500"><option value="">All projects</option>${(D.projects||[]).map(p => `<option value="${p.id}" ${p.id===D.project?'selected':''}>${escapeHtml(p.name)}</option>`).join('')}</select></div></div>
+      <div style="display:flex;gap:8px;align-items:center"><button class="btn primary" style="width:auto" id="dkPaste">＋ Paste indent</button><select id="dkProj" class="btn" style="font-weight:500"><option value="">All projects</option>${(D.projects||[]).map(p => `<option value="${p.id}" ${p.id===D.project?'selected':''}>${escapeHtml(p.name)}</option>`).join('')}</select></div></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0">
       ${kpi('Live POs', live.length)}${kpi('Awaiting delivery', R.filter(r=>r.stage==='awaiting_delivery').length)}${kpi('GRNs to verify', sum(r=>r.grn_unverified+r.grn_query), 'photo check by accounts', sum(r=>r.grn_unverified+r.grn_query)>0)}
       ${kpi('Original bills pending', sum(r=>r.bills_pending), 'from site', sum(r=>r.bills_pending)>0)}${kpi('Payable now', '₹'+fmtNum(R.filter(r=>DK_PAYABLE_STAGES.includes(r.stage)).reduce((a,r)=>a+Math.max(0,dkPayable(r)),0)), '', true)}${kpi('POs needing attention', R.filter(r=>(r.flags||[]).length).length, '', R.some(r=>(r.flags||[]).length))}</div>
-    <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap">${[['pos','All POs'],['verify','Verify GRNs'],['bills','Original bills']].map(t => `<button class="btn tiny ${D.tab===t[0]?'primary':''}" style="width:auto" data-dt="${t[0]}">${t[1]}</button>`).join('')}</div>
+    <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap">${[['indents','Indents'],['pos','All POs'],['verify','Verify GRNs'],['bills','Original bills'],['mats','Materials & rates']].map(t => `<button class="btn tiny ${D.tab===t[0]?'primary':''}" style="width:auto" data-dt="${t[0]}">${t[1]}</button>`).join('')}</div>
     <div id="dkBody"></div>`;
+  document.getElementById('dkPaste').onclick = () => indPasteModal();
   document.getElementById('dkProj').onchange = e => { D.project = e.target.value; renderDeskView(); };
   main.querySelectorAll('[data-dt]').forEach(b => b.onclick = () => { D.tab = b.dataset.dt; renderDeskView(); });
+  if(D.tab === 'indents') return indList();
+  if(D.tab === 'mats') return indMaterials();
   if(D.tab === 'verify') return deskQueue('verify');
   if(D.tab === 'bills') return deskQueue('bills');
   deskPOList();
@@ -1838,7 +1842,7 @@ async function deskPO(){
     ${canPurApprove()?`<div style="display:flex;gap:8px;margin-top:10px"><button class="btn tiny" style="width:auto;background:#2F855A;color:#fff;border-color:#2F855A" id="dkRevOk">Approve revision</button><button class="btn tiny" style="width:auto" id="dkRevNo">Reject</button></div>`:'<div class="meta" style="margin-top:6px">Waiting for the PM / Owner.</div>'}</div>` : '';
   main.innerHTML = `<button class="btn tiny" style="width:auto" id="dkBack">← All purchase orders</button>
     <div class="card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><h2 style="margin:0">${escapeHtml(o.po_no||'Draft')}${o.rev>0?` <span class="meta">Rev ${o.rev}</span>`:''} ${purStatusChip(o.status)}</h2><div class="meta">${escapeHtml(o.ra_projects?.name||'')} · ${escapeHtml(o.ra_suppliers?.name||'')} · PO date ${purDate(o.po_date)} · Delivery by ${purDate(o.delivery_date)} · ${escapeHtml(o.payment_terms||'Terms not set')}</div></div>
-      <div style="display:flex;gap:8px">${canPur() && ['approved','issued'].includes(o.status) && !o.pending_rev ? '<button class="btn tiny" style="width:auto" id="dkRevise">✎ Revise PO</button>' : ''}${canInv() && ['issued','closed'].includes(o.status) ? '<button class="btn tiny" style="width:auto" id="dkInv">＋ Add supplier invoice</button>' : ''}</div></div>
+      <div style="display:flex;gap:8px">${o.status==='pending_approval'&&canPurApprove()?'<button class="btn tiny" style="width:auto;background:#2F855A;color:#fff;border-color:#2F855A" id="dkApprove">✔ Approve PO</button><button class="btn tiny" style="width:auto" id="dkReject">Send back</button>':''}${o.status==='approved'&&canPur()?'<button class="btn tiny" style="width:auto;background:#2B6CB0;color:#fff;border-color:#2B6CB0" id="dkIssue">Issue to supplier</button>':''}${canPur() && ['approved','issued'].includes(o.status) && !o.pending_rev ? '<button class="btn tiny" style="width:auto" id="dkRevise">✎ Revise PO</button>' : ''}${canInv() && ['issued','closed'].includes(o.status) ? '<button class="btn tiny" style="width:auto" id="dkInv">＋ Add supplier invoice</button>' : ''}</div></div>
       ${money}</div>${prHtml}
     <div class="card"><h3 style="margin:0 0 8px">Items</h3><div style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:820px"><thead><tr><th>#</th><th style="text-align:left">Item</th><th>Unit</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Rejected</th><th class="num">Pending</th><th class="num">Rate ₹</th><th class="num">GST %</th><th class="num">Amount ₹</th></tr></thead><tbody>
       ${lines.map((l,i) => `<tr><td>${i+1}</td><td>${escapeHtml(l.description)}</td><td>${escapeHtml(l.unit)}</td><td class="num">${fmtNum(l.qty)}</td><td class="num">${fmtNum(recv[l.id]||0)}</td><td class="num" style="${(rej[l.id]||0)>0?'color:var(--red)':''}">${(rej[l.id]||0)>0?fmtNum(rej[l.id]):'—'}</td><td class="num">${fmtNum(Math.max(0,l.qty-(recv[l.id]||0)))}</td><td class="num">${fmtNum(l.rate)}</td><td class="num">${fmtNum(l.gst_pct)}</td><td class="num">${fmtNum(l.qty*l.rate)}</td></tr>`).join('')}</tbody></table></div>
@@ -1856,6 +1860,9 @@ async function deskPO(){
   }
   const rv1 = document.getElementById('dkRevise'); if(rv1) rv1.onclick = () => deskReviseModal();
   const iv1 = document.getElementById('dkInv'); if(iv1) iv1.onclick = () => deskInvModal();
+  const ap1 = document.getElementById('dkApprove'); if(ap1) ap1.onclick = async () => { const { error } = await sb.rpc('pur_po_approve', { p_id: id }); if(error) return purErr(error); toast('Approved — PO number assigned.'); deskPO(); };
+  const rj1 = document.getElementById('dkReject'); if(rj1) rj1.onclick = async () => { const r = prompt('Reason for sending back:'); if(r === null) return; const { error } = await sb.rpc('pur_po_reject', { p_id: id, p_reason: r || 'Please revise' }); if(error) return purErr(error); toast('Sent back to draft.'); deskPO(); };
+  const is1 = document.getElementById('dkIssue'); if(is1) is1.onclick = async () => { const { error } = await sb.rpc('pur_po_issue', { p_id: id }); if(error) return purErr(error); toast('PO issued to supplier — site can now receive against it.'); deskPO(); };
   const ok = document.getElementById('dkRevOk'); if(ok) ok.onclick = async () => { const { error } = await sb.rpc('pur_po_rev_decide', { p_id: id, p_approve: true }); if(error) return purErr(error); toast('Revision approved and applied.'); deskPO(); };
   const no = document.getElementById('dkRevNo'); if(no) no.onclick = async () => { const why = prompt('Reason for rejecting?') ; if(why === null) return; const { error } = await sb.rpc('pur_po_rev_decide', { p_id: id, p_approve: false, p_note: why }); if(error) return purErr(error); toast('Revision rejected.'); deskPO(); };
 }
@@ -1890,6 +1897,277 @@ function deskInvModal(){
     if(m && Number(m.invoiced) + total > Number(m.received) + 1 && !confirm(`Invoiced total would become ₹${fmtNum(Number(m.invoiced) + total)} but goods received so far are only ₹${fmtNum(m.received)} (incl. GST).\n\nThe supplier may be billing for material not yet received. Save anyway?`)) return;
     const { error } = await sb.rpc('pur_inv_save', { p: { po_id: o.id, invoice_no: document.getElementById('ivNo').value, invoice_date: document.getElementById('ivDate').value, basic: v('ivBasic'), gst: v('ivGst'), remarks: document.getElementById('ivRem').value } });
     if(error) return purErr(error); closeModal(); toast('Invoice saved.'); deskPO(); };
+}
+
+/* CCI indent reader: parser + deterministic matcher */
+var INDENT = (function(){
+  var STOP = {the:1,of:1,and:1,for:1,with:1,a:1,an:1,in:1,to:1,new:1,pcs:1,nos:1,no:1,size:1,type:1,mm:0};
+  var SYN = {cow:'crow',crowbar:'crow bar',doorie:'dori',dhori:'dori',dhoori:'dori',doori:'dori',rod:'rod',cap:'cap',led:'led',bonds:'bond'};
+  function normUnit(u){
+    u=(u||'').toLowerCase().replace(/[^a-z]/g,'');
+    var m={nos:'Nos',no:'Nos',pcs:'Nos',pc:'Nos',unit:'Nos',each:'Nos',kg:'KG',kgs:'KG',bag:'BAG',bags:'BAG',mt:'MT',ton:'MT',tons:'MT',tonne:'MT',ltr:'LTR',lt:'LTR',l:'LTR',ltrs:'LTR',litre:'LTR',liter:'LTR',mtr:'MTR',m:'MTR',rm:'MTR',rmt:'MTR',mtrs:'MTR',rft:'RFT',ft:'RFT',feet:'RFT',sft:'SFT',sqft:'SFT',sqm:'SQM',cft:'CFT',cum:'CUM',box:'BOX',boxes:'BOX',pkt:'PKT',pkts:'PKT',packet:'PKT',packets:'PKT',roll:'ROLL',rolls:'ROLL',coil:'COIL',set:'SET',sets:'SET',pair:'PAIR',sheet:'SHEET',sheets:'SHEET',ls:'LS',load:'LOAD',day:'DAY',days:'DAY',hour:'HOUR',hr:'HOUR',bundle:'BUNDLE',bundles:'BUNDLE',trip:'TRIP',trips:'TRIP',lth:'LTH'};
+    return u===''?'Nos':(m[u]||u.toUpperCase());
+  }
+  function norm(s){
+    s=String(s||'').toLowerCase();
+    s=s.replace(/½/g,' 1/2 ').replace(/¼/g,' 1/4 ').replace(/¾/g,' 3/4 ');
+    s=s.replace(/(\d+)[\s.\-]?(1\/2|1\/4|3\/4)(?!\d)/g,function(_,a,f){return ' '+(parseInt(a)+({'1/2':.5,'1/4':.25,'3/4':.75})[f])+' ';});
+    s=s.replace(/["”“'′″]/g,' ').replace(/[^a-z0-9./]+/g,' ');
+    s=s.replace(/(\d)([a-z])/g,'$1 $2').replace(/([a-z])(\d)/g,'$1 $2');
+    s=s.replace(/(\d)\.(?!\d)/g,'$1 ').replace(/\//g,' ');
+    return s.replace(/\s+/g,' ').trim();
+  }
+  function stem(w){ if(w.length>4&&/ies$/.test(w))return w.slice(0,-3)+'y'; if(w.length>3&&/s$/.test(w)&&!/ss$/.test(w))return w.slice(0,-1); return w; }
+  function toks(s){
+    var out=[],a=norm(s).split(' ');
+    for(var i=0;i<a.length;i++){var w=a[i]; if(!w)continue; w=SYN[w]!==undefined?SYN[w]:w; w.split(' ').forEach(function(x){x=stem(x); if(x&&!STOP[x])out.push(x);});}
+    return out;
+  }
+  var isNum=function(t){return /^\d+(\.\d+)?$/.test(t)};
+  function parse(text){
+    var lines=String(text||'').split(/\r?\n/),out=[],header=[];
+    var re=/^(.*?)\s*[-–—:=]\s*(\d+(?:\.\d+)?)\s*([a-zA-Z.]*)\.?\s*$/;
+    var re2=/^(.*?\D)\s+(\d+(?:\.\d+)?)\s*(nos?|pcs?|kgs?|bags?|mt|ltrs?|mtrs?|rft|sft|sqft|cft|cum|box|boxes|pkts?|rolls?|coils?|sets?|pairs?|sheets?|bundles?|ton|tons|ltr|lt|rmt|rm)\.?\s*$/i;
+    lines.forEach(function(raw){
+      var l=raw.replace(/^\s*(\d+[.)]\s+|[•*\-–]\s+)/,'').replace(/\*/g,'').trim();
+      if(!l)return;
+      var m=re.exec(l)||re2.exec(l);
+      if(m&&m[1].trim().length>1){ out.push({raw:raw.trim(),text:m[1].trim().replace(/[-–:\s]+$/,''),qty:parseFloat(m[2]),unit:normUnit(m[3])}); }
+      else header.push(l);
+    });
+    return {lines:out,header:header};
+  }
+  function build(data){
+    var M=[],byId={},A={};
+    data.materials.forEach(function(r){var o={id:r[0],name:r[1],unit:r[2],cat:r[3],gst:r[4],t:toks(r[1])};o.set={};o.t.forEach(function(x){o.set[x]=1});o.nums=o.t.filter(isNum);M.push(o);byId[o.id]=o;});
+    data.aliases.forEach(function(a){A[norm(a[0])]=a[1];});
+    var df={};M.forEach(function(o){Object.keys(o.set).forEach(function(x){df[x]=(df[x]||0)+1;});});
+    var N=M.length||1;
+    function w(t){ return isNum(t)?1.5:(0.4+Math.log(N/(df[t]||1))/Math.log(N)*1.6); }
+    function match(text,unit){
+      var key=norm(text);
+      if(A[key]&&byId[A[key]])return {auto:true,by:'alias',best:{m:byId[A[key]],score:1},cands:[{m:byId[A[key]],score:1}]};
+      var q=toks(text); if(!q.length)return {auto:false,cands:[]};
+      var qs={};q.forEach(function(x){qs[x]=1});
+      var qn=q.filter(isNum), res=[];
+      for(var i=0;i<M.length;i++){
+        var o=M[i],hit=0,tot=0,mtot=0,mhit=0,common=0;
+        q.forEach(function(x){var ww=w(x);tot+=ww;if(o.set[x]){hit+=ww;common++;}});
+        if(!common)continue;
+        o.t.forEach(function(x){var ww=w(x);mtot+=ww;if(qs[x])mhit+=ww;});
+        var rec=hit/tot, cov=mtot?mhit/mtot:0, s=rec*0.7+cov*0.3;
+        var numOk=true; if(qn.length||o.nums.length){ numOk=qn.length===o.nums.length&&qn.every(function(x){return o.set[x]}); if(!numOk)s*=0.5; }
+        if(unit&&o.unit&&o.unit!==unit)s*=0.8;
+        res.push({m:o,score:s,numOk:numOk});
+      }
+      res.sort(function(a,b){return b.score-a.score});
+      var top=res.slice(0,5), b=top[0], s2=top[1]?top[1].score:0;
+      var auto=!!b&&b.score>=0.85&&(b.score-s2)>=0.08&&b.numOk;
+      return {auto:auto,by:'auto',best:b,cands:top};
+    }
+    return {match:match,byId:byId,materials:M};
+  }
+  return {parse:parse,norm:norm,toks:toks,normUnit:normUnit,build:build};
+})();
+
+
+/* ============================================================================
+   INDENTS — paste WhatsApp indent -> read -> QS review -> PO per vendor
+============================================================================ */
+var IND = { cache:{}, list:null, status:'open' };
+function indEngine(pid){ const c = IND.cache[pid]; return c; }
+async function indLoadData(pid, force){
+  if(IND.cache[pid] && !force) return IND.cache[pid];
+  const { data, error } = await sb.rpc('pur_match_data', { p_project: pid }); if(error) throw error;
+  const eng = INDENT.build({ materials: data.materials, aliases: data.aliases });
+  const c = { eng, d: data, rates:{}, catSup:{}, matBud:{}, bud:{}, sup:{}, cat:{} };
+  data.rates.forEach(r => { (c.rates[r[0]] = c.rates[r[0]] || {})[r[1]] = { rate:Number(r[2]), gst:r[3] }; });
+  data.cat_suppliers.forEach(r => { (c.catSup[r[0]] = c.catSup[r[0]] || []).push({ id:r[1], rank:r[2] }); });
+  data.mat_budget.forEach(r => c.matBud[r[0]] = r[1]);
+  data.budget.forEach(r => c.bud[r[0]] = { id:r[0], desc:r[1], unit:r[2], stage:r[3] });
+  data.suppliers.forEach(r => c.sup[r[0]] = r[1]);
+  data.categories.forEach(r => c.cat[r[0]] = r[1]);
+  return IND.cache[pid] = c;
+}
+function indStatusChip(s){ const m = { new:['New','#B7791F'], in_review:['In review','#2B6CB0'], released:['PO raised','#2F855A'], cancelled:['Cancelled','#8B8676'] }[s] || [s,'#888']; return `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;color:#fff;background:${m[1]}">${m[0]}</span>`; }
+async function indList(){
+  const D = deskState(), body = document.getElementById('dkBody'); body.innerHTML = `<div class="loading">Loading…</div>`;
+  const { data, error } = await sb.rpc('pur_indent_list', { p_status: null, p_project: D.project || null });
+  if(error){ body.innerHTML = `<div class="locked-note">Could not load indents (${escapeHtml(error.message)}).</div>`; return; }
+  let rows = data || []; const f = IND.status;
+  if(f === 'open') rows = rows.filter(r => ['new','in_review'].includes(r.status)); else if(f !== 'all') rows = rows.filter(r => r.status === f);
+  const tabs = [['open','Waiting for QS'],['released','PO raised'],['cancelled','Cancelled'],['all','All']];
+  body.innerHTML = `<div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">${tabs.map(t => `<button class="btn tiny ${f===t[0]?'primary':''}" style="width:auto" data-if="${t[0]}">${t[1]}</button>`).join('')}</div>
+   <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:800px"><thead><tr><th style="text-align:left">Indent</th><th style="text-align:left">Project</th><th style="text-align:left">From</th><th style="text-align:left">Text</th><th>Status</th><th style="text-align:left">POs</th></tr></thead><tbody>
+   ${rows.length ? rows.map(r => `<tr data-ind="${r.id}" style="cursor:pointer"><td style="font-weight:600;white-space:nowrap">${escapeHtml(r.indent_no||'')}<div class="meta">${purDate(r.created_at)}</div></td><td>${escapeHtml(r.project_name)}</td><td>${escapeHtml(r.raised_by_name)}${r.source==='site'?' <span class="meta">(site)</span>':''}</td><td class="meta">${escapeHtml(r.preview||'')}</td><td style="text-align:center">${indStatusChip(r.status)}</td><td class="meta">${(r.po_nos||[]).join(', ')}</td></tr>`).join('') : `<tr><td colspan="6" style="text-align:center;color:#8B8676;padding:22px">No indents here. Use “＋ Paste indent”, or wait for site engineers to raise them from their phones.</td></tr>`}
+   </tbody></table></div>`;
+  body.querySelectorAll('[data-if]').forEach(b => b.onclick = () => { IND.status = b.dataset.if; indList(); });
+  body.querySelectorAll('tr[data-ind]').forEach(tr => tr.onclick = () => { D.indOpen = tr.dataset.ind; renderDeskView(); });
+}
+function indDetectProject(text, projects){
+  const t = INDENT.toks(text.split(/\r?\n/).slice(0,4).join(' ')); let best = null, bs = 0;
+  (projects||[]).forEach(p => { const pt = INDENT.toks(p.name); const hit = pt.filter(x => t.indexOf(x) >= 0).length; const sc = pt.length ? hit/pt.length : 0; if(hit && sc > bs){ bs = sc; best = p; } });
+  return best;
+}
+function indPasteModal(){
+  const D = deskState();
+  openModal(`<h3>Paste indent</h3><div class="meta" style="margin-bottom:8px">Paste the WhatsApp indent exactly as the site sent it. The project is picked from the heading — change it if wrong.</div>
+   <div class="field"><label>Project</label><select id="inPr"><option value="">— select —</option>${(D.projects||[]).map(p => `<option value="${p.id}" ${p.id===D.project?'selected':''}>${escapeHtml(p.name)}</option>`).join('')}</select></div>
+   <div class="field"><label>Indent text</label><textarea id="inTx" rows="12" placeholder="Material requirements&#10;Altis Ocean Cliffs&#10;Cow bar - 2 nos&#10;Binding wire - 250kg"></textarea></div>
+   <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="inGo">Read indent</button></div>`);
+  document.getElementById('inTx').oninput = e => { const s = document.getElementById('inPr'); if(s.dataset.manual) return; const p = indDetectProject(e.target.value, D.projects); if(p) s.value = p.id; };
+  document.getElementById('inPr').onchange = e => e.target.dataset.manual = '1';
+  document.getElementById('inGo').onclick = async () => {
+    const pid = document.getElementById('inPr').value, tx = document.getElementById('inTx').value;
+    if(!pid) return toast('Select the project.', true); if(!tx.trim()) return toast('Paste the indent text.', true);
+    const { data, error } = await sb.rpc('pur_indent_create', { p_project: pid, p_text: tx }); if(error) return purErr(error);
+    closeModal(); D.tab = 'indents'; D.indOpen = data; renderDeskView();
+  };
+}
+function indSuggest(c, mid, qtyUnit){
+  const m = c.eng.byId[mid]; if(!m) return {};
+  const rs = c.rates[mid] || {}; let sid = null, rate = null, gst = null;
+  Object.keys(rs).forEach(k => { if(rate === null || rs[k].rate < rate){ rate = rs[k].rate; sid = k; gst = rs[k].gst; } });
+  if(!sid){ const cs = (c.catSup[m.cat] || []).slice().sort((a,b) => a.rank - b.rank); if(cs.length) sid = cs[0].id; }
+  let bid = c.matBud[mid] || null, bsug = false;
+  if(!bid){ const mt = INDENT.toks(m.name); let bs = 0; Object.keys(c.bud).forEach(k => { const bt = INDENT.toks(c.bud[k].desc); const hit = mt.filter(x => bt.indexOf(x) >= 0).length; const sc = mt.length ? hit/mt.length : 0; if(sc > bs && sc >= 0.5){ bs = sc; bid = k; bsug = true; } }); }
+  return { supplier_id: sid, rate, gst: gst != null ? gst : m.gst, budget_item_id: bid, bsug };
+}
+async function indReview(){
+  const D = deskState(), main = document.getElementById('main'), id = D.indOpen;
+  main.innerHTML = `<div class="loading">Reading indent…</div>`;
+  let g, c;
+  try{ const r = await sb.rpc('pur_indent_get', { p_id: id }); if(r.error) throw r.error; g = r.data; c = await indLoadData(g.indent.project_id); }
+  catch(e){ main.innerHTML = `<div class="locked-note">Could not open indent (${escapeHtml(e.message||'')}).</div><button class="btn tiny" style="width:auto" id="inBack">← Back</button>`; document.getElementById('inBack').onclick = () => { D.indOpen = null; renderDeskView(); }; return; }
+  const ind = g.indent, open = ['new','in_review'].includes(ind.status); let rows = [];
+  if(g.lines.length){ rows = g.lines.map(l => ({ raw_line:l.raw_line, alias_text:l.alias_text, qty:l.qty, unit:l.unit, material_id:l.material_id, matched_by:l.matched_by, budget_item_id:l.budget_item_id, supplier_id:l.supplier_id, rate:l.rate, rate_new:l.rate_new, gst_pct:l.gst_pct, note:l.note, po_id:l.po_id, ok: ind.status==='released', cands:[] })); rows.forEach(r => { if(r.alias_text && !r.material_id){ const m = c.eng.match(r.alias_text, r.unit); r.cands = m.cands; } }); }
+  else {
+    const p = INDENT.parse(ind.raw_text);
+    rows = p.lines.map(l => { const m = c.eng.match(l.text, l.unit); const r = { raw_line:l.raw, alias_text:l.text, qty:l.qty, unit:l.unit, material_id:null, matched_by:null, budget_item_id:null, supplier_id:null, rate:null, rate_new:false, gst_pct:null, note:'', ok:false, cands:m.cands };
+      if(m.auto){ r.material_id = m.best.m.id; r.matched_by = m.by; r.unit = r.unit || m.best.m.unit; indFill(c, r, true); } return r; });
+    D._hdr = p.header;
+  }
+  D.rev = { ind, rows, c, open };
+  indRevRender();
+}
+function indFill(c, r, keepRate){
+  const s = indSuggest(c, r.material_id); const m = c.eng.byId[r.material_id];
+  if(!r.supplier_id || !keepRate) r.supplier_id = s.supplier_id || r.supplier_id;
+  const rs = (c.rates[r.material_id] || {})[r.supplier_id];
+  r.rate = rs ? rs.rate : (keepRate ? r.rate : null); r.rate_new = false; r.gst_pct = rs && rs.gst != null ? rs.gst : (m ? m.gst : null);
+  if(!r.budget_item_id) r.budget_item_id = s.budget_item_id; r._bsug = s.bsug && !c.matBud[r.material_id];
+  if(m && (!r.unit || (r.unit !== m.unit && r.unit === 'Nos'))) r.unit = m.unit;
+}
+function indRowDone(r){ return !!(r.material_id && r.supplier_id && r.rate != null && r.rate !== '' && Number(r.qty) > 0 && r.budget_item_id); }
+function indRevRender(){
+  const D = deskState(), { ind, rows, c, open } = D.rev, main = document.getElementById('main');
+  const supOpts = sel => `<option value="">— vendor —</option>` + Object.keys(c.sup).sort((a,b) => c.sup[a].localeCompare(c.sup[b])).map(k => `<option value="${k}" ${k===sel?'selected':''}>${escapeHtml(c.sup[k])}</option>`).join('');
+  const budOpts = sel => `<option value="">— budget item —</option>` + Object.keys(c.bud).map(k => `<option value="${k}" ${k===sel?'selected':''}>${escapeHtml(c.bud[k].stage + ' › ' + c.bud[k].desc)}</option>`).join('');
+  const matOpts = r => { const ids = {}; let h = ''; const add = (m, sc) => { if(!m || ids[m.id]) return; ids[m.id] = 1; h += `<option value="${m.id}" ${m.id===r.material_id?'selected':''}>${escapeHtml(m.name)} [${m.unit}]${sc!=null?' · '+Math.round(sc*100)+'%':''}</option>`; };
+    if(r.material_id) add(c.eng.byId[r.material_id]); (r.cands||[]).forEach(x => add(x.m, x.score)); return `<option value="">— choose item —</option>${h}<option value="__search">🔍 Search catalogue…</option><option value="__new">＋ Add as new item</option>`; };
+  const done = rows.filter(r => r.ok).length, allOk = rows.length && rows.every(r => r.ok && indRowDone(r));
+  const total = rows.reduce((a,r) => a + (indRowDone(r) ? Number(r.qty) * Number(r.rate) : 0), 0);
+  main.innerHTML = `<button class="btn tiny" style="width:auto" id="inBack">← All indents</button>
+   <div class="proj-header" style="margin-top:10px"><div><h1>${escapeHtml(ind.indent_no||'Indent')} ${indStatusChip(ind.status)}</h1><div class="meta">${escapeHtml(ind.project_name)} · ${rows.length} lines · confirmed ${done}/${rows.length}</div></div>
+    ${open ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn tiny" style="width:auto" id="inAll">✔ Confirm all complete lines</button><button class="btn tiny" style="width:auto" id="inSave">Save draft</button><button class="btn tiny" style="width:auto" id="inCancel">Cancel indent</button><button class="btn primary" style="width:auto" id="inRel" ${allOk?'':'disabled style="width:auto;opacity:.5"'}>Release → create POs</button></div>` : ''}</div>
+   <div style="font-size:12px;margin:8px 0;color:#6B6554">${open ? 'Each line is one PO line. Green tick = line complete. Tick “OK” once you have checked it; pick another item from the list if the suggestion is wrong — the reader will remember it next time.' : 'This indent has been released.'}</div>
+   <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12px;min-width:1250px"><thead><tr><th style="width:26px">#</th><th style="text-align:left">Site wrote</th><th style="text-align:left;min-width:230px">Our item</th><th style="width:90px">Qty</th><th style="text-align:left;min-width:150px">Vendor</th><th style="width:90px">Rate ₹</th><th style="text-align:left;min-width:210px">Budget item</th><th style="text-align:right">Amount</th><th>OK</th></tr></thead><tbody>
+   ${rows.map((r,i) => { const dn = indRowDone(r); const dis = open ? '' : 'disabled'; return `<tr data-r="${i}" style="${r.ok?'background:#F2F9F4':(r.material_id?'':'background:#FFF8EC')}"><td>${i+1}</td>
+     <td>${escapeHtml(r.alias_text||r.raw_line||'')}${r.matched_by==='alias'?'<div class="meta" style="color:#2F855A">remembered</div>':''}</td>
+     <td><select class="rm" ${dis} style="width:100%">${matOpts(r)}</select>${r.po_id?'<div class="meta">PO raised</div>':''}</td>
+     <td style="white-space:nowrap"><input class="rq" ${dis} type="number" step="any" value="${r.qty??''}" style="width:62px"> <span class="meta">${escapeHtml(r.unit||'')}</span></td>
+     <td><select class="rs" ${dis} style="width:100%">${supOpts(r.supplier_id)}</select></td>
+     <td><input class="rr" ${dis} type="number" step="any" value="${r.rate??''}" placeholder="enter" style="width:80px;${r.rate==null&&r.material_id?'border-color:#C53030':''}">${r.rate_new?'<div class="meta" style="color:#B7791F">new rate</div>':''}</td>
+     <td><select class="rb" ${dis} style="width:100%">${budOpts(r.budget_item_id)}</select>${r._bsug&&r.budget_item_id?'<div class="meta" style="color:#B7791F">suggested</div>':''}</td>
+     <td style="text-align:right;white-space:nowrap">${dn?'₹'+fmtNum(Number(r.qty)*Number(r.rate)):''}</td>
+     <td style="text-align:center"><input type="checkbox" class="rk" ${dis} ${r.ok?'checked':''} ${dn?'':'disabled'}></td></tr>`; }).join('')}
+   </tbody></table></div>
+   <div style="display:flex;justify-content:space-between;margin-top:10px;flex-wrap:wrap;gap:8px"><details><summary class="meta" style="cursor:pointer">Original text from site</summary><pre style="white-space:pre-wrap;font-size:12px">${escapeHtml(ind.raw_text)}</pre></details><div><b>Indicative total: ₹${fmtNum(total)}</b> <span class="meta">(excl. GST) · POs are created per vendor and go for approval</span></div></div>`;
+  document.getElementById('inBack').onclick = () => { D.indOpen = null; D.rev = null; renderDeskView(); };
+  if(!open) return;
+  main.querySelectorAll('tr[data-r]').forEach(tr => {
+    const r = rows[+tr.dataset.r], q = s => tr.querySelector(s);
+    q('.rm').onchange = e => { const v = e.target.value;
+      if(v === '__search') return indSearchModal(r);
+      if(v === '__new') return indNewModal(r);
+      r.material_id = v || null; r.matched_by = 'qs'; r.ok = false; r.supplier_id = null; r.budget_item_id = null; if(v) indFill(c, r, false); indRevRender(); };
+    q('.rq').onchange = e => { r.qty = e.target.value === '' ? null : Number(e.target.value); r.ok = false; indRevRender(); };
+    q('.rs').onchange = e => { r.supplier_id = e.target.value || null; const rs = (c.rates[r.material_id] || {})[r.supplier_id]; r.rate = rs ? rs.rate : null; r.rate_new = false; r.ok = false; indRevRender(); };
+    q('.rr').onchange = e => { r.rate = e.target.value === '' ? null : Number(e.target.value); const rs = (c.rates[r.material_id] || {})[r.supplier_id]; r.rate_new = !rs || rs.rate !== r.rate; r.ok = false; indRevRender(); };
+    q('.rb').onchange = e => { r.budget_item_id = e.target.value || null; r._bsug = false; r.ok = false; indRevRender(); };
+    q('.rk').onchange = e => { r.ok = e.target.checked; if(r.ok && r.matched_by !== 'alias') r.matched_by = 'qs'; indRevRender(); };
+  });
+  document.getElementById('inAll').onclick = () => { rows.forEach(r => { if(indRowDone(r)){ r.ok = true; if(r.matched_by !== 'alias') r.matched_by = 'qs'; } }); indRevRender(); };
+  const payload = () => ({ lines: rows.map(r => ({ raw_line:r.raw_line, alias_text:r.alias_text, qty:r.qty, unit:r.unit, material_id:r.material_id, matched_by:r.matched_by, budget_item_id:r.budget_item_id, supplier_id:r.supplier_id, rate:r.rate, rate_new:!!r.rate_new, gst_pct:r.gst_pct, note:r.note })) });
+  document.getElementById('inSave').onclick = async () => { const { error } = await sb.rpc('pur_indent_save', { p_id: ind.id, p: payload() }); if(error) return purErr(error); toast('Draft saved.'); };
+  document.getElementById('inCancel').onclick = async () => { if(!confirm('Cancel this indent?')) return; const { error } = await sb.rpc('pur_indent_cancel', { p_id: ind.id }); if(error) return purErr(error); toast('Indent cancelled.'); D.indOpen = null; renderDeskView(); };
+  document.getElementById('inRel').onclick = async () => {
+    if(!allOk) return; if(!confirm(`Release ${rows.length} lines and create POs for ${new Set(rows.map(r => r.supplier_id)).size} vendor(s)?`)) return;
+    let r1 = await sb.rpc('pur_indent_save', { p_id: ind.id, p: payload() }); if(r1.error) return purErr(r1.error);
+    const r2 = await sb.rpc('pur_indent_release', { p_id: ind.id }); if(r2.error) return purErr(r2.error);
+    IND.cache = {}; toast('Released — POs created and sent for approval.'); D.indOpen = null; D.rev = null; D.tab = 'pos'; D.stage = 'pre'; renderDeskView();
+  };
+}
+function indSearchModal(r){
+  const D = deskState(), c = D.rev.c; const all = c.eng.materials;
+  openModal(`<h3>Search catalogue</h3><div class="field"><input id="isQ" placeholder="type part of the name, e.g. crow bar" value="${escapeHtml(r.alias_text||'')}"></div><div id="isL" style="max-height:50vh;overflow:auto"></div><div class="modal-actions"><button class="btn" onclick="closeModal();indRevRender()">Close</button></div>`);
+  const draw = () => { const t = INDENT.toks(document.getElementById('isQ').value); const res = t.length ? all.filter(m => t.every(x => m.set[x] || m.name.toLowerCase().indexOf(x) >= 0)).slice(0,40) : [];
+    document.getElementById('isL').innerHTML = res.length ? res.map(m => `<div class="card" style="padding:7px 10px;margin:4px 0;cursor:pointer" data-m="${m.id}">${escapeHtml(m.name)} <span class="meta">[${m.unit}] · ${escapeHtml(c.cat[m.cat]||'')}</span></div>`).join('') : `<div class="meta">No match — close and use “Add as new item”.</div>`;
+    document.querySelectorAll('#isL [data-m]').forEach(el => el.onclick = () => { r.material_id = el.dataset.m; r.matched_by = 'qs'; r.ok = false; r.supplier_id = null; r.budget_item_id = null; r.cands = [{ m: c.eng.byId[r.material_id], score: 1 }].concat(r.cands || []); indFill(c, r, false); closeModal(); indRevRender(); }); };
+  document.getElementById('isQ').oninput = draw; draw();
+}
+function indNewModal(r){
+  const D = deskState(), c = D.rev.c;
+  openModal(`<h3>Add new item to the catalogue</h3><div class="field"><label>Name</label><input id="niN" value="${escapeHtml(r.alias_text||'')}"></div><div class="field"><label>Unit</label><input id="niU" value="${escapeHtml(r.unit||'Nos')}"></div>
+   <div class="field"><label>Category</label><select id="niC">${Object.keys(c.cat).map(k => `<option value="${k}">${escapeHtml(c.cat[k])}</option>`).join('')}</select></div>
+   <div class="modal-actions"><button class="btn" onclick="closeModal();indRevRender()">Cancel</button><button class="btn primary" style="width:auto" id="niS">Add item</button></div>`);
+  document.getElementById('niS').onclick = async () => {
+    const { data, error } = await sb.rpc('pur_mat_save', { p: { name: document.getElementById('niN').value, unit: document.getElementById('niU').value, category_id: +document.getElementById('niC').value } }); if(error) return purErr(error);
+    const cat = +document.getElementById('niC').value, nm = document.getElementById('niN').value.trim(), un = document.getElementById('niU').value.trim();
+    const m = { id: data, name: nm, unit: INDENT.normUnit(un), cat, gst: 0, t: INDENT.toks(nm) }; m.set = {}; m.t.forEach(x => m.set[x] = 1); m.nums = m.t.filter(x => /^\d/.test(x));
+    c.eng.byId[data] = m; c.eng.materials.push(m); r.material_id = data; r.matched_by = 'qs'; r.cands = [{ m, score: 1 }].concat(r.cands || []); r.ok = false; indFill(c, r, false); closeModal(); indRevRender();
+  };
+}
+/* ---- Materials & rates setup ---- */
+async function indMaterials(){
+  const D = deskState(), body = document.getElementById('dkBody'); body.innerHTML = `<div class="loading">Loading…</div>`;
+  const pid = D.project || (D.projects[0] && D.projects[0].id); let c;
+  try{ c = await indLoadData(pid, true); }catch(e){ body.innerHTML = `<div class="locked-note">Could not load (${escapeHtml(e.message||'')}).</div>`; return; }
+  const cnt = c.eng.materials.length, sups = Object.keys(c.sup).sort((a,b) => c.sup[a].localeCompare(c.sup[b]));
+  const catIds = Object.keys(c.cat).filter(k => k !== '0');
+  const sel = (k, n, cur) => `<select data-cs="${k}" data-n="${n}" style="width:100%"><option value="">—</option>${sups.map(s => `<option value="${s}" ${s===cur?'selected':''}>${escapeHtml(c.sup[s])}</option>`).join('')}</select>`;
+  body.innerHTML = `<div class="card" style="margin-bottom:12px"><b>Material catalogue</b> — ${cnt} items in use. ${myRole==='owner' ? `<button class="btn tiny" style="width:auto;margin-left:8px" id="mtImp">Import old ERP materials (CSV)</button><input type="file" id="mtFile" accept=".csv" style="display:none">` : '<span class="meta">Only the owner can import the old list.</span>'}<div class="meta" id="mtMsg"></div></div>
+   <div class="card" style="margin-bottom:12px"><b>Preferred suppliers by category</b><div class="meta" style="margin-bottom:8px">Rank 1 is suggested first when no rate card exists. When rates exist, the cheapest valid rate wins.</div>
+    <div style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12px;min-width:700px"><thead><tr><th style="text-align:left">Category</th><th>Supplier 1</th><th>Supplier 2</th><th>Supplier 3</th></tr></thead><tbody>
+    ${catIds.map(k => { const cs = (c.catSup[k]||[]).slice().sort((a,b) => a.rank-b.rank); return `<tr data-cat="${k}"><td>${escapeHtml(c.cat[k])}</td>${[0,1,2].map(n => `<td>${sel(k,n,cs[n]&&cs[n].id)}</td>`).join('')}</tr>`; }).join('')}
+    </tbody></table></div></div>
+   <div class="card"><b>Update supplier rates</b><div class="meta" style="margin-bottom:8px">Paste the supplier's WhatsApp rate list (one “item - rate” per line). Check the matches, then save. This replaces earlier rates from that supplier for the items listed.</div>
+    <div class="field"><label>Supplier</label><select id="rtSup"><option value="">— select —</option>${sups.map(s => `<option value="${s}">${escapeHtml(c.sup[s])}</option>`).join('')}</select></div>
+    <div class="field"><textarea id="rtTx" rows="7" placeholder="Cement OPC 53 - 372&#10;Binding wire - 78"></textarea></div><button class="btn tiny" style="width:auto" id="rtRead">Read rates</button><div id="rtOut"></div></div>`;
+  body.querySelectorAll('[data-cs]').forEach(s => s.onchange = async () => { const k = +s.dataset.cs, ids = [0,1,2].map(n => body.querySelector(`[data-cs="${k}"][data-n="${n}"]`).value).filter(Boolean);
+    const { error } = await sb.rpc('pur_cat_suppliers_set', { p_category: k, p_suppliers: ids }); if(error) return purErr(error); IND.cache = {}; toast('Saved.'); });
+  const imp = document.getElementById('mtImp'); if(imp){ imp.onclick = () => document.getElementById('mtFile').click(); document.getElementById('mtFile').onchange = e => indImportCSV(e.target.files[0]); }
+  document.getElementById('rtRead').onclick = () => {
+    const sid = document.getElementById('rtSup').value; if(!sid) return toast('Select the supplier.', true);
+    const items = []; document.getElementById('rtTx').value.split(/\r?\n/).forEach(l => { const m = /^(.*?)\s*[-–:=]\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)\s*(?:\/-)?\s*(?:per\s*\w+|\/\w+)?\s*$/i.exec(l.replace(/^\s*\d+[.)]\s*/,'').trim()); if(m) items.push({ text: m[1], rate: +m[2] }); });
+    if(!items.length) return toast('No “item - rate” lines found.', true);
+    const rowsR = items.map(it => { const m = c.eng.match(it.text, null); return { text: it.text, rate: it.rate, mid: m.best && m.best.score >= 0.6 ? m.best.m.id : null, cands: m.cands }; });
+    const out = document.getElementById('rtOut');
+    out.innerHTML = `<table class="wo-doc-table" style="width:100%;font-size:12px;margin-top:10px"><thead><tr><th style="text-align:left">Supplier wrote</th><th style="text-align:left">Our item</th><th>Rate ₹</th></tr></thead><tbody>${rowsR.map((r,i) => `<tr><td>${escapeHtml(r.text)}</td><td><select data-ri="${i}" style="width:100%"><option value="">— skip —</option>${r.cands.map(x => `<option value="${x.m.id}" ${x.m.id===r.mid?'selected':''}>${escapeHtml(x.m.name)} [${x.m.unit}]</option>`).join('')}</select></td><td style="text-align:right">${r.rate}</td></tr>`).join('')}</tbody></table><button class="btn primary" style="width:auto;margin-top:10px" id="rtSave">Save rates</button>`;
+    out.querySelectorAll('[data-ri]').forEach(s => s.onchange = () => rowsR[+s.dataset.ri].mid = s.value || null);
+    document.getElementById('rtSave').onclick = async () => { const list = rowsR.filter(r => r.mid).map(r => ({ material_id: r.mid, supplier_id: sid, rate: r.rate, source: 'supplier list' })); if(!list.length) return toast('Nothing matched to save.', true);
+      const { error } = await sb.rpc('pur_rate_save', { p: list }); if(error) return purErr(error); IND.cache = {}; toast(`${list.length} rates saved.`); out.innerHTML = ''; };
+  };
+}
+function indParseCSV(t){ const rows = []; let r = [], f = '', q = false; for(let i = 0; i < t.length; i++){ const ch = t[i]; if(q){ if(ch === '"'){ if(t[i+1] === '"'){ f += '"'; i++; } else q = false; } else f += ch; } else if(ch === '"') q = true; else if(ch === ','){ r.push(f); f = ''; } else if(ch === '\n'){ r.push(f); rows.push(r); r = []; f = ''; } else if(ch !== '\r') f += ch; } if(f || r.length){ r.push(f); rows.push(r); } return rows; }
+async function indImportCSV(file){
+  if(!file) return; const msg = document.getElementById('mtMsg'); msg.textContent = 'Reading file…';
+  const rows = indParseCSV((await file.text()).replace(/^﻿/, '')).slice(1).filter(r => r[1] && r[1].trim());
+  const items = rows.map(r => ({ old_id: +r[0] || null, name: r[1], spec: r[3], item_code: r[4], unit: r[6], category_id: +r[17] || 0 }));
+  let tot = { added:0, duplicates:0, junk:0, skipped:0 };
+  for(let i = 0; i < items.length; i += 250){ msg.textContent = `Importing ${Math.min(i+250, items.length)} of ${items.length}…`;
+    const { data, error } = await sb.rpc('pur_mat_import', { p: items.slice(i, i+250) }); if(error){ msg.textContent = ''; return purErr(error); } Object.keys(tot).forEach(k => tot[k] += data[k] || 0); }
+  IND.cache = {}; msg.textContent = `Done — ${tot.added} items added, ${tot.duplicates} duplicates set aside, ${tot.junk} junk set aside, ${tot.skipped} skipped.`; toast('Materials imported.');
 }
 
 /* ============================================================================
