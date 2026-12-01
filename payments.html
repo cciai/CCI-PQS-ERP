@@ -409,9 +409,9 @@ function vReqs() {
     return `<tr>
       <td>${r.status === 'draft' && canSubmit() ? `<input type="checkbox" data-act="selreq" data-id="${r.id}" ${f.sel.has(r.id) ? 'checked' : ''}>` : ''}</td>
       <td class="mono"><a href="#" data-act="detail" data-id="${r.id}">${esc(r.req_no)}</a></td>
-      <td>${esc(r.project_name)}</td><td><b>${esc(r.payee_name)}</b><div class="mut" style="font-size:12px">${esc(catLabel(r))}${r.bill_ref ? ' · ' + esc(r.bill_ref) : ''}${r.paying_company ? ' · <b>' + esc(r.paying_company) + '</b>' : ''}</div></td>
+      <td>${esc(r.project_name)}</td><td><b>${esc(r.payee_name)}</b><div class="mut" style="font-size:12px">${esc(catLabel(r))}${r.bill_ref ? ' · ' + esc(r.bill_ref) : ''}</div></td>
       <td class="r amt">${inr(r.gross_amount)}</td><td class="r amt">${num(r.tds_amount) ? inr(r.tds_amount) : '—'}</td><td class="r amt"><b>${inr(r.net_amount)}</b>${r.approved_amount && num(r.approved_amount) !== num(r.net_amount) ? `<div class="bad" style="font-size:11px">approved ${inr(r.approved_amount)}</div>` : ''}</td>
-      <td>${gate}${r.priority === 'urgent' ? ' <span class="badge b-warn">Urgent</span>' : ''}</td>
+      <td>${gate}</td>
       <td>${badge(r.status)}${r.is_backfill ? ' <span class="badge b-open">Past entry</span>' : ''}${r.ceo_remark && ['draft', 'rejected'].includes(r.status) ? `<div class="bad" style="font-size:11px;max-width:200px">CEO: ${esc(r.ceo_remark)}</div>` : ''}${r.fail_note && r.status === 'approved' ? `<div class="bad" style="font-size:11px">Bank: ${esc(r.fail_note)}</div>` : ''}${r.partner_status === 'returned' && r.status === 'approved' ? `<div class="bad" style="font-size:11px">Partner office: ${esc(r.partner_remark)}</div>` : ''}</td>
       <td style="white-space:nowrap">${r.status === 'draft' ? `<button class="btn s" data-act="editreq" data-id="${r.id}">Edit</button> <button class="btn s" data-act="delreq" data-id="${r.id}">Delete</button>` : ''}${isOwner() && ['submitted', 'approved'].includes(r.status) ? `<button class="btn s" data-act="cancelreq" data-id="${r.id}">Cancel</button>` : ''}</td></tr>`;
   }).join('');
@@ -432,7 +432,7 @@ function vReqs() {
 }
 
 /* ---------- Excel-style quick entry ---------- */
-const GCOLS = ['p', 'y', 'c', 'bill', 'g', 't', 'd', 'pr', 'co'];
+const GCOLS = ['p', 'y', 'c', 'bill', 'g', 't'];
 const gBlank = () => ({ p: '', y: '', c: '', bill: '', g: '', t: '', d: '', pr: 'normal', co: '', dr: 'client_inflow_delayed', ds: '' });
 function gRows() { if (!S.ui.grid) S.ui.grid = Array.from({ length: 8 }, gBlank); return S.ui.grid; }
 function gPayeeMap() { return payeeLabelMap(); }
@@ -451,7 +451,6 @@ function gCalc() {
     if (!o.payee) { o.msg = r.y ? 'Payee not in list' : 'Pick payee'; return o; }
     if (num(r.g) <= 0 || net <= 0) { o.msg = 'Check amount'; return o; }
     if (!r.c || !headOf(r.c)) { o.msg = 'Select ledger head'; return o; }
-    if (!r.co) { o.msg = 'Select paying company'; return o; }
     { const py = payeeOf(o.payee);
       if (py && py.subcontractor_id) {
         if (!r.bill) { o.msg = 'Select Bill ref'; return o; }
@@ -481,9 +480,6 @@ function gBodyHtml() {
     <td>${sel(i, 'bill', [['Advance', 'Advance'], ['Against RA', 'Against RA']].concat(r.bill && !['Advance', 'Against RA'].includes(r.bill) ? [[r.bill, r.bill]] : []), r.bill, 'Bill ref…')}</td>
     <td>${inp(i, 'g', 'number', r.g, 100)}</td><td>${inp(i, 't', 'number', r.t, 80)}</td>
     <td class="r amt" id="g-net-${i}">—</td>
-    <td>${inp(i, 'd', 'date', r.d, 120)}</td>
-    <td>${sel(i, 'pr', [['normal', 'Normal'], ['urgent', 'Urgent']], r.pr)}</td>
-    <td>${sel(i, 'co', COMPANIES.map(c => [c, c]), r.co, 'Company…')}</td>
     <td id="g-chk-${i}" style="white-space:nowrap"></td>
     <td>${sel(i, 'dr', Object.entries(DEV_REASONS), r.dr, 'Reason…')}</td>
     <td><button class="btn s" data-act="griddel" data-r="${i}" title="Remove row">×</button></td></tr>`).join('');
@@ -491,8 +487,8 @@ function gBodyHtml() {
 function vGrid() {
   return `<div class="card" style="margin-bottom:14px"><div class="row" style="margin-bottom:8px"><h3 style="margin:0">Excel-style entry</h3><span class="sp"></span>
     <label class="btn s">⬆ Upload Excel <input type="file" accept=".xlsx,.xls,.csv" data-act="gridxlsx" style="display:none"></label><button class="btn s" data-act="gridtemplate">⬇ Template</button><button class="btn s" data-act="gridadd">+ 5 rows</button><button class="btn s" data-act="gridclear">Clear</button><button class="btn p" data-act="gridsave">Save all as drafts</button></div>
-    <p class="mut" style="font-size:12.5px;margin:0 0 8px">Type row by row, or <b>copy rows from Excel and paste into any cell</b> — columns in this order: Project, Payee, Ledger head, Bill ref (Advance / Against RA), Gross, TDS, Due date, Priority, Paying company. Each row shows an inflow check. Deviation rows need a reason and a fund-from account. Rows are saved as drafts; you then submit them to the CEO.</p>
-    <div class="tw"><table class="gtbl"><thead><tr><th>#</th><th>Project</th><th>Payee</th><th>Ledger head</th><th>Bill ref</th><th class="r">Gross ₹</th><th class="r">TDS ₹</th><th class="r">Net ₹</th><th>Due</th><th>Priority</th><th>Paying company</th><th>Check</th><th>Deviation reason</th><th></th></tr></thead>
+    <p class="mut" style="font-size:12.5px;margin:0 0 8px">Type row by row, or <b>copy rows from Excel and paste into any cell</b> — columns in this order: Project, Payee, Ledger head, Bill ref (Advance / Against RA), Gross, TDS. Each row shows an inflow check. Deviation rows need a reason and a fund-from account. Rows are saved as drafts; you then submit them to the CEO.</p>
+    <div class="tw"><table class="gtbl"><thead><tr><th>#</th><th>Project</th><th>Payee</th><th>Ledger head</th><th>Bill ref</th><th class="r">Gross ₹</th><th class="r">TDS ₹</th><th class="r">Net ₹</th><th>Check</th><th>Deviation reason</th><th></th></tr></thead>
     <tbody id="grid-body">${gBodyHtml()}</tbody></table></div>
     <div class="row" style="margin-top:8px"><span id="g-sum" class="mut"></span></div></div>`;
 }
@@ -530,9 +526,6 @@ function gPaste(el, text) {
       if (col === 'p') { const pr = S.projects.find(x => x.name.toLowerCase() === v.toLowerCase()) || S.projects.find(x => v && x.name.toLowerCase().includes(v.toLowerCase())); row.p = pr ? pr.id : ''; }
       else if (col === 'c') { const h = headFind(v); row.c = h ? h.id : row.c; }
       else if (col === 'g' || col === 't') row[col] = v.replace(/[₹,\s]/g, '');
-      else if (col === 'd') row.d = gParseDate(v);
-      else if (col === 'co') { const k = COMPANIES.find(x => x.toLowerCase() === v.toLowerCase()) || COMPANIES.slice().sort((a, b) => b.length - a.length).find(x => v && x.toLowerCase().includes(v.toLowerCase())) || (v && COMPANIES.find(x => x.toLowerCase().includes(v.toLowerCase()))); row.co = k || ''; }
-      else if (col === 'pr') row.pr = /urg/i.test(v) ? 'urgent' : 'normal';
       else if (col === 'bill') row.bill = /^adv/i.test(v) ? 'Advance' : /^(ra\b|ra[ -]?\d|against)/i.test(v) ? 'Against RA' : v;
       else row[col] = v;
     });
@@ -599,9 +592,33 @@ function ledgerHtml(py, d, c) {
     ${d.excess > 0.5 ? `<div class="okh">Payments exceed bills by ${inr0(d.excess)} — advance still to be adjusted.</div>` : ''}
     <div id="rf-lghint"></div></div>`;
 }
-async function onPayeeChange() {
+const isSupplierPayee = py => !!(py && py.supplier_id && !py.subcontractor_id);
+function setBillOptions(py) {
+  const t = $('#rf-billtype'); if (!t) return; const cur = t.value, sup = isSupplierPayee(py);
+  t.innerHTML = '<option value="">Select…</option>' + (sup ? '<option value="po">Advance against PO</option><option value="other">Against bill</option>'
+    : '<option value="advance">Advance</option><option value="ra">Against RA</option><option value="other">Other invoice / ref</option>');
+  t.value = [...t.options].some(o => o.value === cur) ? cur : '';
+  const l = $('#rf-otherlbl'); if (l) l.textContent = sup ? 'Supplier bill / invoice no.' : 'Invoice / reference no.';
+}
+function autoHead(py) {
+  const nm = py && py.subcontractor_id ? 'Sundry Creditors – Labour' : isSupplierPayee(py) ? 'Sundry Creditors – Materials' : null; if (!nm) return;
+  const h = (S.heads || []).find(x => x.name === nm && x.is_active); const sel = $('#rf-head'); if (h && sel) { sel.value = h.id; updateGate(); }
+}
+async function loadPoOptions(py) {
+  const sel = $('#rf-po'); if (!sel) return;
+  if (!isSupplierPayee(py)) { sel.innerHTML = '<option value="">Select PO…</option>'; return; }
+  const want = S.ui._wantPo || sel.value; const pid = $('#rf-project').value;
+  try {
+    let q = sb.from('pur_po').select('id,po_no,total_amount,project_id,status').eq('supplier_id', py.supplier_id).in('status', ['approved', 'issued', 'closed']).is('deleted_at', null).order('created_at', { ascending: false });
+    const d = await qry(q);
+    sel.innerHTML = '<option value="">Select PO…</option>' + (d || []).map(o => `<option value="${o.id}" data-no="${esc(o.po_no)}">${esc(o.po_no)} — ${inr0(o.total_amount)}${o.project_id !== pid && pid ? ' (other project)' : ''}</option>`).join('');
+    if (want) { const o = [...sel.options].find(x => x.value === want || x.dataset.no === want); if (o) sel.value = o.value; }
+  } catch (e) { sel.innerHTML = '<option value="">Could not load POs</option>'; }
+}
+async function onPayeeChange(auto) {
   const box = $('#rf-ledger'); if (!box) return;
   const py = S.ui._payeeLabels && payeeOf(S.ui._payeeLabels[$('#rf-payee').value.trim()]);
+  setBillOptions(py); if (auto !== false) autoHead(py); loadPoOptions(py); onBillType();
   const tok = S.ui._lgTok = (S.ui._lgTok || 0) + 1;
   S.ui._lg = null; fillRaSelect();
   if (!py) { box.innerHTML = ''; return; }
@@ -624,6 +641,7 @@ function onBillType(keep) {
   const t = $('#rf-billtype'); if (!t) return;
   const ra = $('#rf-rabox'), ot = $('#rf-otherbox');
   ra.style.display = (t.value === 'ra' && S.ui._lg && S.ui._lg.d.bills.length) ? '' : 'none';
+  const pb = $('#rf-pobox'); if (pb) pb.style.display = t.value === 'po' ? '' : 'none';
   ot.style.display = t.value === 'other' ? '' : 'none';
   refreshLedgerHint();
 }
@@ -647,7 +665,11 @@ function initBillUi(r) {
   else if (/^against ra/i.test(br)) { t.value = 'ra'; S.ui._wantBill = r.bill_id || ''; }
   else if (br) { t.value = 'other'; $('#rf-other').value = br; }
   else t.value = '';
-  S.ui._lg = null; onBillType(); onPayeeChange();
+  S.ui._lg = null;
+  if (/^advance against po/i.test(br)) { t.value = 'po'; S.ui._wantPo = br.replace(/^advance against po\s*[—-]?\s*/i, ''); }
+  onBillType(); onPayeeChange(false);
+  if (/^against bill/i.test(br)) { setBillOptions(S.ui._payeeLabels && payeeOf(S.ui._payeeLabels[$('#rf-payee').value.trim()])); t.value = 'other'; $('#rf-other').value = br.replace(/^against bill\s*[—-]?\s*/i, ''); onBillType(); }
+  else if (/^advance against po/i.test(br)) { t.value = 'po'; onBillType(); }
 }
 
 function reqFormHtml(r) {
@@ -662,13 +684,11 @@ function reqFormHtml(r) {
       <div class="field"><label>Ledger head <span style="text-transform:none;letter-spacing:0;font-weight:500">— where this goes in the books</span></label><select id="rf-head" data-live="gate">${headOpts(r.ledger_head_id, 'Select ledger head…')}</select></div></div>
     <div class="field"><label>Payee <span style="text-transform:none;letter-spacing:0;font-weight:500">— starred ★ shown first; type to find any supplier or subcontractor</span></label><input id="rf-payee" data-live="payee" data-pc="rf" autocomplete="off" value="${esc(curLabel)}" placeholder="Pick from the list, or type any name…">
       <div class="mut" style="font-size:12px;margin-top:3px">Not listed? Add the vendor under <b>Payees</b> first (bank account + IFSC are needed for the bank file).</div></div>
-    <div class="field"><label>Paying company <span style="text-transform:none;letter-spacing:0;font-weight:500">— which CCI entity pays this</span></label><select id="rf-company">${coOpts(r.paying_company)}</select></div>
     <div id="rf-ledger"></div>
-    <div class="grid3"><div class="field"><label>Bill ref</label><select id="rf-billtype" data-live="billtype"><option value="">Select…</option><option value="advance">Advance</option><option value="ra">Against RA</option><option value="other">Other invoice / ref</option></select></div>
-      <div class="field"><label>Due date</label><input id="rf-due" type="date" value="${esc(r.due_date || '')}"></div>
-      <div class="field"><label>Priority</label><select id="rf-prio"><option value="normal">Normal</option><option value="urgent" ${r.priority === 'urgent' ? 'selected' : ''}>Urgent</option></select></div></div>
+    <div class="field" style="max-width:340px"><label>Bill ref</label><select id="rf-billtype" data-live="billtype"><option value="">Select…</option><option value="advance">Advance</option><option value="ra">Against RA</option><option value="other">Other invoice / ref</option></select></div>
+    <div id="rf-pobox" class="field" style="display:none"><label>Which PO? <span style="text-transform:none;letter-spacing:0;font-weight:500">— purchase orders raised on this supplier</span></label><select id="rf-po"><option value="">Select PO…</option></select></div>
     <div id="rf-rabox" class="field" style="display:none"><label>Which RA bill?</label><select id="rf-rabill" data-live="rabill"><option value="">On account — no specific bill</option></select></div>
-    <div id="rf-otherbox" class="field" style="display:none"><label>Invoice / reference no.</label><input id="rf-other" placeholder="e.g. vendor invoice number"></div>
+    <div id="rf-otherbox" class="field" style="display:none"><label id="rf-otherlbl">Invoice / reference no.</label><input id="rf-other" placeholder="e.g. vendor invoice number"></div>
     <div class="field"><label>Description / purpose</label><input id="rf-desc" value="${esc(r.description || '')}" placeholder="e.g. Shuttering labour, week ending 30 Oct"></div>
     <div class="grid3"><div class="field"><label>Gross amount (₹)</label><input id="rf-gross" type="number" step="0.01" min="0" value="${esc(r.gross_amount ?? '')}" data-live="gate"></div>
       <div class="field"><label>TDS (₹)</label><input id="rf-tds" type="number" step="0.01" min="0" value="${esc(r.tds_amount ?? 0)}" data-live="gate"></div>
@@ -722,8 +742,8 @@ function ceoCard(x) {
       <div class="field"><label>Remark ${pn.mode === 'approve' && !dev ? '(optional)' : '(required)'}</label><input data-live="prem" data-id="${r.id}" value="${esc(pn.remark || '')}" placeholder="${pn.mode === 'return' ? 'What should the owner fix?' : pn.mode === 'reject' ? 'Reason for rejecting' : 'e.g. OK, OD funds, client RA due 12 Nov'}"></div>
       <div class="row"><button class="btn ${pn.mode === 'approve' ? 'g' : pn.mode === 'reject' ? 'd' : 'a'}" data-act="ceoconfirm" data-id="${r.id}">Confirm ${pn.mode}</button><button class="btn" data-act="ceopanel" data-id="${r.id}" data-m="">Back</button></div></div>` : '';
   return `<div class="card ${dev ? 'dev' : 'ok'}">
-    <div class="row"><div><div class="mono" style="font-size:12px" >${esc(r.req_no)} ${r.priority === 'urgent' ? '<span class="badge b-warn">Urgent</span>' : ''}</div><div style="font-size:16px"><b>${esc(r.payee_name)}</b></div>
-      <div class="mut">${esc(catLabel(r))}${r.bill_ref ? ' · Bill ' + esc(r.bill_ref) : ''}${r.due_date ? ' · due ' + fdate(r.due_date) : ''}</div>${r.description ? `<div style="margin-top:3px">${esc(r.description)}</div>` : ''}</div>
+    <div class="row"><div><div class="mono" style="font-size:12px" >${esc(r.req_no)}</div><div style="font-size:16px"><b>${esc(r.payee_name)}</b></div>
+      <div class="mut">${esc(catLabel(r))}${r.bill_ref ? ' · Bill ' + esc(r.bill_ref) : ''}</div>${r.description ? `<div style="margin-top:3px">${esc(r.description)}</div>` : ''}</div>
       <span class="sp"></span><div style="text-align:right"><div class="big amt">${inr(r.net_amount)}</div><div class="mut" style="font-size:12px">Gross ${inr(r.gross_amount)}${num(r.tds_amount) ? ' · TDS ' + inr(r.tds_amount) : ''}${num(r.other_deduction) ? ' · other ' + inr(r.other_deduction) : ''}</div></div></div>
     ${dev ? `<div class="gate dev"><b>DEVIATION — ${inr(x.shortfall)} above client inflow.</b> Headroom before this line: ${inr(Math.max(x.head, 0))}.<br>Reason: ${esc(DEV_REASONS[r.dev_reason_code] || '—')} · Funding: ${esc(bank ? bank.label : '—')}${r.dev_expected_inflow_date ? ` · Expected inflow ${fdate(r.dev_expected_inflow_date)}${r.dev_expected_inflow_amount ? ' (' + inr0(r.dev_expected_inflow_amount) + ')' : ''}` : ''}${r.dev_note ? `<br>Note: ${esc(r.dev_note)}` : ''}</div>`
       : `<div class="gate ok">Within client inflow — headroom before this line ${inr(x.head)}.</div>`}
@@ -738,7 +758,7 @@ function vAppr() {
   const recent = S.reqs.filter(r => r.ceo_at && !r.parent_id && ['approved', 'rejected', 'batched', 'verified', 'released', 'paid', 'draft'].includes(r.status) && r.ceo_decision).sort((a, b) => b.ceo_at.localeCompare(a.ceo_at)).slice(0, 25);
   const amtOf = x => { const v = S.ui.camt[x.r.id]; return v === undefined || v === '' ? num(x.r.net_amount) : num(v); };
   const selQ = Q.filter(x => S.ui.csel.has(x.r.id));
-  const ncol = isCeo ? 10 : 7;
+  const ncol = isCeo ? 9 : 6;
   const body = Object.keys(byP).map(pid => {
     const p = posOf(pid) || {};
     return `<tr class="pg"><td colspan="${ncol}">${esc(p.project_name || '')} <span class="mut" style="font-weight:400">— client inflow headroom now:</span> <span class="amt ${headClass(p.headroom)}">${inr(p.headroom)}</span></td></tr>` +
@@ -746,9 +766,8 @@ function vAppr() {
         const r = x.r, dev = x.shortfall > 0, bank = bankOf(r.dev_funding_account_id);
         return `<tr class="${dev ? 'dv' : ''}">
           ${isCeo ? `<td><input type="checkbox" data-act="csel" data-id="${r.id}" ${S.ui.csel.has(r.id) ? 'checked' : ''}></td>` : ''}
-          <td class="mono"><a href="#" data-act="detail" data-id="${r.id}">${esc(r.req_no)}</a>${r.priority === 'urgent' ? ' <span class="badge b-warn">Urgent</span>' : ''}</td>
+          <td class="mono"><a href="#" data-act="detail" data-id="${r.id}">${esc(r.req_no)}</a></td>
           <td class="wr"><b>${esc(r.payee_name)}</b> <span class="mut" style="font-size:12px">${esc(catLabel(r))}${r.bill_ref ? ' · ' + esc(r.bill_ref) : ''}</span>${r.description ? `<div class="mut" style="font-size:11.5px">${esc(r.description)}</div>` : ''}</td>
-          <td>${r.due_date ? fdate(r.due_date) : ''}</td>
           <td class="r amt">${inr(r.gross_amount)}</td><td class="r amt">${num(r.tds_amount) ? inr(r.tds_amount) : '—'}</td><td class="r amt"><b>${inr(r.net_amount)}</b></td>
           ${isCeo ? `<td class="r"><input class="ci" type="number" step="0.01" min="0" data-live="camt" data-id="${r.id}" value="${esc(S.ui.camt[r.id] !== undefined ? S.ui.camt[r.id] : r.net_amount)}" title="Approve a lower amount for a part payment"></td>` : ''}
           <td title="${dev ? esc((DEV_REASONS[r.dev_reason_code] || '') + (r.dev_expected_inflow_date ? ' · expected inflow ' + fdate(r.dev_expected_inflow_date) : '') + (r.dev_note ? ' · ' + r.dev_note : '')) : ''}">${dev ? `<span class="badge b-dev">Deviation ${inr0(x.shortfall)}</span> ${bank ? `<span class="mut" style="font-size:11.5px">${esc(bank.label.replace(/ Bank.*| \(.*/, ''))}</span>` : ''}${r.dev_note ? `<div class="mut" style="font-size:11px;max-width:230px;white-space:normal">${esc(DEV_REASONS[r.dev_reason_code] || '')}${r.dev_expected_inflow_date ? ' · inflow ' + fdate(r.dev_expected_inflow_date) : ''}</div>` : ''}` : '<span class="badge b-green">In inflow</span>'}</td>
@@ -759,7 +778,7 @@ function vAppr() {
     ${canSubmit() && Q.length ? `<button class="btn a" data-act="wa-ceo">Remind CEO on WhatsApp</button>` : ''}
     ${isCeo && Q.length ? `<button class="btn g" data-act="cbatch" data-m="sel" ${selQ.length ? '' : 'disabled'}>Approve selected (${selQ.length} · ${inr0(sum(selQ, amtOf))})</button><button class="btn p" data-act="cbatch" data-m="all">Approve all (${Q.length} · ${inr0(sum(Q, amtOf))})</button>` : ''}</div>
     ${Q.length ? `<div class="note ${devN.length ? 'red' : 'blue'}">${Q.length} payment${Q.length > 1 ? 's' : ''} · ${inr0(sum(Q, x => x.r.net_amount))}${devN.length ? ` · <b>${devN.length} deviation${devN.length > 1 ? 's' : ''}</b> (${inr0(sum(devN, x => x.shortfall))} above client inflow, shaded red)` : ' · all within client inflow'}. Ordered urgent-first, then by due date; headroom is consumed in that order.${isCeo ? ' Tick rows and press <b>Approve selected</b>, or edit the <b>Approve ₹</b> box for a part payment. Approving a red deviation line also approves the deviation (funded from OD) — no extra pop-up.' : ''}</div>` : ''}
-    ${Q.length ? `<div class="card" style="padding:6px"><div class="tw"><table class="ctbl"><thead><tr>${isCeo ? `<th><input type="checkbox" data-act="cselall" ${Q.length && selQ.length === Q.length ? 'checked' : ''}></th>` : ''}<th>Ref</th><th>Payee</th><th>Due</th><th class="r">Gross</th><th class="r">TDS</th><th class="r">Net</th>${isCeo ? '<th class="r">Approve ₹</th>' : ''}<th>Inflow check</th>${isCeo ? '<th></th>' : ''}</tr></thead><tbody>${body}</tbody>
+    ${Q.length ? `<div class="card" style="padding:6px"><div class="tw"><table class="ctbl"><thead><tr>${isCeo ? `<th><input type="checkbox" data-act="cselall" ${Q.length && selQ.length === Q.length ? 'checked' : ''}></th>` : ''}<th>Ref</th><th>Payee</th><th class="r">Gross</th><th class="r">TDS</th><th class="r">Net</th>${isCeo ? '<th class="r">Approve ₹</th>' : ''}<th>Inflow check</th>${isCeo ? '<th></th>' : ''}</tr></thead><tbody>${body}</tbody>
       <tfoot><tr><td colspan="${isCeo ? 6 : 4}" class="r"><b>Total</b></td><td class="r amt"><b>${inr(sum(Q, x => x.r.net_amount))}</b></td>${isCeo ? `<td class="r amt"><b>${inr(sum(Q, amtOf))}</b></td>` : ''}<td></td>${isCeo ? '<td></td>' : ''}</tr></tfoot></table></div></div>` : '<div class="card empty">Nothing is waiting for approval.</div>'}
     ${(() => { const E = S.reqs.filter(isExpired); return isCeo && E.length ? `<div class="card" style="margin-top:14px;border-left:4px solid var(--red,#C0392B)"><div class="row"><h3 style="margin:0">Approvals past ${validDays()} days — payment on hold</h3><span class="sp"></span><button class="btn p" data-act="reconfirm" data-all="1">Reconfirm all (${E.length} · ${inr0(sum(E, r => r.approved_amount))})</button></div><div class="tw"><table class="ctbl"><tbody>${E.map(r => `<tr><td class="mono">${esc(r.req_no)}</td><td>${esc(r.project_name)}</td><td>${esc(r.payee_name)}</td><td class="r amt">${inr(r.approved_amount)}</td><td>approved ${fdate(r.ceo_at.slice(0, 10))}</td><td><button class="btn g s" data-act="reconfirm" data-id="${r.id}">Reconfirm</button></td></tr>`).join('')}</tbody></table></div></div>` : ''; })()}
     <h3 style="margin:22px 0 8px">Recent decisions</h3><div class="card"><div class="tw"><table class="ctbl"><thead><tr><th>Ref</th><th>Project</th><th>Payee</th><th class="r">Net</th><th class="r">Approved</th><th>Decision</th><th>When</th><th>Remark</th></tr></thead><tbody>
@@ -1196,9 +1215,9 @@ function reqsXlsx(list) {
   const today = todayISO(), tot = sum(L, r => r.net_amount), dev = sum(gate, g => g.short);
   const rows = [['CCI — Payment approval request'], ['Date', fdate(today), 'Prepared by', (S.me && S.me.name) || '', 'Requests', L.length], [],
     ['Total requested (net)', tot, '', 'Within client inflow', tot - dev, '', 'Deviation (above client inflow)', dev], [],
-    ['#', 'Ref', 'Project', 'Payee', 'Ledger head', 'Bill ref', 'Description', 'Due date', 'Priority', 'Gross', 'TDS', 'Other deduction', 'Net requested', 'Client headroom before this line', 'Inflow check', 'Above inflow', 'Deviation reason', 'Expected inflow date', 'Note', 'CEO decision (Approve / Reduce to ₹ / Reject)']];
+    ['#', 'Ref', 'Project', 'Payee', 'Ledger head', 'Bill ref', 'Description', 'Gross', 'TDS', 'Other deduction', 'Net requested', 'Client headroom before this line', 'Inflow check', 'Above inflow', 'Deviation reason', 'Expected inflow date', 'Note', 'CEO decision (Approve / Reduce to ₹ / Reject)']];
   L.forEach((r, i) => { const g = gate[i], bk = bankOf(r.dev_funding_account_id);
-    rows.push([i + 1, r.req_no, r.project_name, r.payee_name, catLabel(r), r.bill_ref || '', r.description || '', r.due_date ? fdate(r.due_date) : '', r.priority === 'urgent' ? 'Urgent' : 'Normal', num(r.gross_amount), num(r.tds_amount), num(r.other_deduction), num(r.net_amount), g.head, g.short > 0 ? 'DEVIATION' : 'Within inflow', g.short > 0 ? g.short : '', g.short > 0 ? (DEV_REASONS[r.dev_reason_code] || '') : '', r.dev_expected_inflow_date ? fdate(r.dev_expected_inflow_date) : '', r.dev_note || '', '']); });
+    rows.push([i + 1, r.req_no, r.project_name, r.payee_name, catLabel(r), r.bill_ref || '', r.description || '', num(r.gross_amount), num(r.tds_amount), num(r.other_deduction), num(r.net_amount), g.head, g.short > 0 ? 'DEVIATION' : 'Within inflow', g.short > 0 ? g.short : '', g.short > 0 ? (DEV_REASONS[r.dev_reason_code] || '') : '', r.dev_expected_inflow_date ? fdate(r.dev_expected_inflow_date) : '', r.dev_note || '', '']); });
   rows.push([]); rows.push(['', '', '', 'TOTAL', '', '', '', '', '', sum(L, r => r.gross_amount), sum(L, r => r.tds_amount), sum(L, r => r.other_deduction), tot, '', '', dev]);
   rows.push([], ['Project-wise summary'], ['Project', 'Requests', 'Net requested', 'Client headroom now', 'Above inflow (deviation)']);
   [...new Set(L.map(r => r.project_id))].forEach(pid => { const ls = L.filter(r => r.project_id === pid); rows.push([ls[0].project_name, ls.length, sum(ls, r => r.net_amount), num((posOf(pid) || {}).headroom), sum(L.map((r, i) => r.project_id === pid ? gate[i] : { short: 0 }), g => g.short)]); });
@@ -1299,12 +1318,13 @@ const ACT = {
     if (gross <= 0 || gross - tds - oth <= 0) return toast('Enter a gross amount; net must be above zero', true);
     const bt = $('#rf-billtype').value; let bill_ref = null, bill_id = null;
     if (p.subcontractor_id && !bt) return toast('Select the Bill ref: Advance or Against RA', true);
+    if (isSupplierPayee(p) && !bt) return toast('Select the Bill ref: Advance against PO or Against bill', true);
     if (bt === 'advance') bill_ref = 'Advance';
     else if (bt === 'ra') { const sel = $('#rf-rabill').value; const bb = sel && S.ui._lg && S.ui._lg.d.bills.find(x => x.id === sel); bill_ref = bb ? 'Against RA — ' + bb.short : 'Against RA'; bill_id = bb ? bb.id : null; }
-    else if (bt === 'other') bill_ref = $('#rf-other').value.trim() || null;
+    else if (bt === 'po') { const po = $('#rf-po'); const o = po && po.selectedOptions[0]; if (!po || !po.value) return toast('Select which PO this advance is against', true); bill_ref = 'Advance against PO — ' + o.dataset.no; }
+    else if (bt === 'other') { const v = $('#rf-other').value.trim(); if (isSupplierPayee(p)) { if (!v) return toast('Enter the supplier bill / invoice number', true); bill_ref = 'Against bill — ' + v; } else bill_ref = v || null; }
     const hd = headOf($('#rf-head').value); if (!hd) return toast('Select the ledger head', true);
-    const row = { project_id: pid, payee_id: p.id, payee_name: p.name, category: hd.category, ledger_head_id: hd.id, bill_ref, bill_id, due_date: $('#rf-due').value || null,
-      priority: $('#rf-prio').value, paying_company: $('#rf-company').value || null, description: $('#rf-desc').value.trim() || null, gross_amount: gross, tds_amount: tds, other_deduction: oth,
+    const row = { project_id: pid, payee_id: p.id, payee_name: p.name, category: hd.category, ledger_head_id: hd.id, bill_ref, bill_id, description: $('#rf-desc').value.trim() || null, gross_amount: gross, tds_amount: tds, other_deduction: oth,
       dev_reason_code: $('#rf-dreason').value || null, dev_expected_inflow_date: $('#rf-ddate').value || null,
       dev_expected_inflow_amount: $('#rf-damt').value ? num($('#rf-damt').value) : null, dev_note: $('#rf-dnote').value.trim() || null };
     await guard(async () => {
@@ -1527,9 +1547,9 @@ const ACT = {
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Food advance'); XLSX.writeFile(wb, `CCI_auto_payment_sheet_${a.from}_to_${a.to}.xlsx`);
   },
   gridtemplate() {
-    const hdr = ['Project', 'Payee', 'Ledger head', 'Bill ref (Advance / Against RA)', 'Gross', 'TDS', 'Due date (DD/MM/YYYY)', 'Priority (Normal / Urgent)', 'Paying company'];
-    const ex = [[(S.projects[0] || {}).name || 'Project name', ((pickPayees()[0] || {}).name) || 'Payee name', 'Subcontract Charges', 'Advance', 50000, 500, '', 'Normal', 'Cameo']];
-    const ws = XLSX.utils.aoa_to_sheet([hdr, ...ex]); ws['!cols'] = [24, 30, 14, 30, 12, 10, 22, 24, 28].map(w => ({ wch: w }));
+    const hdr = ['Project', 'Payee', 'Ledger head', 'Bill ref (Advance / Against RA)', 'Gross', 'TDS'];
+    const ex = [[(S.projects[0] || {}).name || 'Project name', ((pickPayees()[0] || {}).name) || 'Payee name', 'Subcontract Charges', 'Advance', 50000, 500]];
+    const ws = XLSX.utils.aoa_to_sheet([hdr, ...ex]); ws['!cols'] = [24, 30, 14, 30, 12, 10].map(w => ({ wch: w }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Payments'); XLSX.writeFile(wb, 'CCI_payment_requests_template.xlsx');
   },
   async gridxlsx(el) {
@@ -1546,7 +1566,7 @@ const ACT = {
       let start = g.findIndex(r => !r.y && !r.g && !r.bill); if (start < 0) start = g.length;
       while (g.length < start + rows.length) g.push(gBlank());
       S.tab = 'reqs'; renderShell();
-      gPaste({ dataset: { r: String(start), c: 'p' } }, rows.map(r => r.slice(0, 9).map(c => String(c).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n'));
+      gPaste({ dataset: { r: String(start), c: 'p' } }, rows.map(r => r.slice(0, 6).map(c => String(c).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n'));
       const bad = gRows().slice(start, start + rows.length).filter(r => !r.p || !gPayeeId(r.y, gPayeeMap())).length;
       toast(`${rows.length} row(s) loaded from ${f.name}` + (bad ? ` — ${bad} need a Project or Payee fixed (payee must be a starred subcontractor)` : ' — check, then Save all as drafts'), bad > 0);
     } catch (e) { toast('Could not read that file: ' + (e.message || e), true); }
@@ -1560,8 +1580,8 @@ const ACT = {
       if (!o.ok) { problems.push(`Row ${i + 1}: ${o.msg}`); return; }
       if (o.dev && !r.dr) { problems.push(`Row ${i + 1}: deviation needs a reason`); return; }
       const py = payeeOf(o.payee);
-      payload.push({ project_id: r.p, payee_id: py.id, payee_name: py.name, category: headOf(r.c).category, ledger_head_id: r.c, bill_ref: r.bill.trim() || null, due_date: r.d || null, priority: r.pr,
-        gross_amount: num(r.g), tds_amount: num(r.t), other_deduction: 0, paying_company: r.co || null, description: r.ds || null, dev_reason_code: o.dev ? r.dr : null });
+      payload.push({ project_id: r.p, payee_id: py.id, payee_name: py.name, category: headOf(r.c).category, ledger_head_id: r.c, bill_ref: r.bill.trim() || null,
+        gross_amount: num(r.g), tds_amount: num(r.t), other_deduction: 0, description: r.ds || null, dev_reason_code: o.dev ? r.dr : null });
       idx.push(i);
     });
     if (problems.length) { alert('Please fix these rows first (nothing was saved):\n\n' + problems.join('\n')); return; }
@@ -1753,7 +1773,7 @@ document.addEventListener('input', e => {
   if (l === 'g') { gRows()[+el.dataset.r][el.dataset.c] = el.value; gUpdate(); }
   else if (l === 'autoamt') { A().amt[el.dataset.key] = el.value === '' ? 0 : el.value; autoTotals(); }
   else if (l === 'gate') updateGate();
-  else if (l === 'payee') onPayeeChange();
+  else if (l === 'payee') onPayeeChange(true);
   else if (l === 'billtype') onBillType();
   else if (l === 'rabill') refreshLedgerHint();
   else if (l === 'fq') { S.ui.q = el.value; const pos = el.selectionStart; renderMain(); const n = $('#f-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
