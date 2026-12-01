@@ -88,7 +88,7 @@ async function loadProject(){
   const [a,b] = await Promise.all([ sb.rpc('site_subs',{p_project:S.project.id}), sb.rpc('site_floors',{p_project:S.project.id}) ]);
   if(a.error || b.error){ return app(`<div class="center"><div class="err">${esc(showErr(a.error||b.error))}</div><button class="btn" onclick="boot()">Try again</button></div>`); }
   S.subs = a.data || []; S.floors = b.data || []; S.lines = []; S.pick = { floor:'', item:'', flats:[], wl:'', qty:'' };
-  S.subId = ''; S.woId = ''; render();
+  S.subId = ''; S.woId = ''; M.pos = null; M.items = null; M.po = null; M.issue = null; render();
 }
 function header(){
   const multi = S.ctx.projects.length > 1;
@@ -101,11 +101,11 @@ function switchProject(){
   loadProject();
 }
 function render(){
-  app(header() + `<main><div class="tabs"><button class="${S.tab==='new'?'on':''}" onclick="setTab('new')">New bill</button><button class="${S.tab==='my'?'on':''}" onclick="setTab('my')">My submissions</button></div>
+  app(header() + `<main><div class="tabs"><button class="${S.tab==='new'?'on':''}" onclick="setTab('new')">New bill</button><button class="${S.tab==='my'?'on':''}" onclick="setTab('my')">My submissions</button><button class="${S.tab==='mat'?'on':''}" onclick="setTab('mat')">Materials</button></div>
     ${S.msg?`<div class="${S.msg.ok?'ok':'err'}">${esc(S.msg.t)}</div>`:''}<div id="body"></div></main>`);
-  S.tab === 'new' ? newView() : myView();
+  S.tab === 'new' ? newView() : S.tab === 'mat' ? matView() : myView();
 }
-function setTab(t){ S.tab = t; S.msg = null; render(); }
+function setTab(t){ S.tab = t; S.msg = null; if(t==='mat'){ M.pos = null; M.po = null; M.issue = null; } render(); }
 
 function curSub(){ return S.subs.find(s => s.id === S.subId); }
 // One subcontractor = one bill. The anchor WO is his first open WO; items from his other open WOs with the same deduction terms are pooled in.
@@ -183,6 +183,78 @@ async function submit(){
   const [a,b] = await Promise.all([ sb.rpc('site_subs',{p_project:S.project.id}), sb.rpc('site_floors',{p_project:S.project.id}) ]);
   S.subs = a.data || []; S.floors = b.data || []; S.lines = []; S.pick = { floor:'', item:'', flats:[], wl:'', qty:'' }; S.subId = ''; S.woId = '';
   render(); window.scrollTo(0,0);
+}
+/* ---------- MATERIALS: receive goods against PO (GRN) + site stock + issue ---------- */
+const M = { sec:'recv', pos:null, stock:null, recent:null, po:null, items:null, issue:null };
+async function matLoad(force){
+  const pid = S.project.id;
+  if(force || !M.pos){ M.pos = null; M.stock = null; M.recent = null; M.po = null; }
+  if(!M.pos){
+    const [a,b,c] = await Promise.all([ sb.rpc('site_po_open',{p_project:pid}), sb.rpc('site_stock',{p_project:pid}), sb.rpc('site_pur_recent',{p_project:pid}) ]);
+    if(a.error || b.error || c.error) return false;
+    M.pos = a.data || []; M.stock = b.data || []; M.recent = c.data || { grns:[], issues:[] };
+  }
+  return true;
+}
+async function matView(){
+  $('body').innerHTML = `<p class="note">Loading…</p>`;
+  if(!(await matLoad())){ $('body').innerHTML = `<div class="err">Could not load materials. Check your internet and try again.</div><button class="btn" onclick="M.pos=null;matView()">Try again</button>`; return; }
+  const seg = `<div class="tabs"><button class="${M.sec==='recv'?'on':''}" onclick="M.sec='recv';M.po=null;matView()">Receive goods</button><button class="${M.sec==='stock'?'on':''}" onclick="M.sec='stock';M.issue=null;matView()">Stock</button></div>`;
+  if(M.sec === 'stock') return matStock(seg);
+  if(M.po) return matReceive(seg);
+  let h = seg;
+  h += M.pos.length ? `<p class="note">Tap the purchase order that the delivery is against.</p>` + M.pos.map(o => {
+    const pend = o.lines.filter(l => l.ordered - l.received > 0.0001).length;
+    return `<div class="card" data-po="${o.id}" style="cursor:pointer"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.po_no)}</b><span class="note" style="margin:0">${new Date(o.po_date).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</span></div>
+      <div>${esc(o.supplier)}</div><div class="note">${o.lines.map(l => esc(l.description)).slice(0,3).join(', ')}${o.lines.length>3?'…':''} · ${pend} item${pend===1?'':'s'} pending</div></div>`; }).join('')
+    : `<div class="card note">No open purchase orders for this project. The office will issue the PO before material arrives.</div>`;
+  if(M.recent.grns.length) h += `<h2 style="font-size:19px;margin-top:18px">Recently received</h2>` + M.recent.grns.slice(0,6).map(g => `<div class="card"><b>${esc(g.grn_no)}</b> <span class="note">${new Date(g.grn_date).toLocaleDateString('en-IN',{day:'numeric',month:'short'})} · ${esc(g.po_no)}</span><div class="note">${esc(g.items||'')}</div></div>`).join('');
+  $('body').innerHTML = h;
+  document.querySelectorAll('[data-po]').forEach(c => c.onclick = () => { M.po = M.pos.find(o => o.id === c.dataset.po); matView(); });
+}
+function matReceive(seg){
+  const o = M.po;
+  $('body').innerHTML = seg + `<div class="card"><b>${esc(o.po_no)}</b> · ${esc(o.supplier)}<div class="note">Enter only what has actually arrived today.</div>
+    <label>Challan / invoice no.</label><input id="mch"><label>Vehicle no.</label><input id="mveh" autocapitalize="characters">
+    ${o.lines.map(l => { const pend = Math.max(l.ordered - l.received, 0); return `<label>${esc(l.description)} <span style="font-weight:500">(${esc(l.unit)})</span></label><div class="note" style="margin:0 0 4px">Ordered ${fnum(l.ordered)} · received ${fnum(l.received)} · pending ${fnum(pend)}</div><input class="mq" data-l="${l.id}" type="number" inputmode="decimal" step="any" placeholder="Received now">`; }).join('')}
+    <label>Remarks (optional)</label><textarea id="mrem"></textarea>
+    <button class="btn" id="msave" ${S.ctx.preview?'disabled':''}>${S.ctx.preview?'Disabled in preview':'Save goods received'}</button><button class="btn alt" id="mback">Back</button></div>`;
+  $('mback').onclick = () => { M.po = null; matView(); };
+  $('msave').onclick = async () => {
+    const ls = [...document.querySelectorAll('.mq')].filter(i => parseFloat(i.value) > 0).map(i => ({ po_line_id:i.dataset.l, qty:parseFloat(i.value) }));
+    if(!ls.length){ S.msg = { ok:false, t:'Enter the received quantity for at least one item.' }; return render(); }
+    $('msave').disabled = true;
+    const { error } = await sb.rpc('site_grn_submit', { p_po:o.id, p:{ challan_no:$('mch').value, vehicle_no:$('mveh').value, remarks:$('mrem').value, lines:ls } });
+    if(error){ S.msg = { ok:false, t:showErr(error) }; M.po = null; M.pos = null; return render(); }
+    S.msg = { ok:true, t:'Goods received and added to site stock.' }; M.pos = null; M.po = null; render(); window.scrollTo(0,0);
+  };
+}
+async function matStock(seg){
+  if(!M.items){ const r = await sb.rpc('site_budget_items',{p_project:S.project.id}); M.items = r.error ? [] : (r.data || []); }
+  let h = seg;
+  if(M.issue){
+    const m = M.issue;
+    h += `<div class="card"><b>Issue / use material</b><div class="note">${esc(m.material)} · in stock ${fnum(m.balance)} ${esc(m.unit)}</div>
+      <label>Quantity used (${esc(m.unit)})</label><input id="iq" type="number" inputmode="decimal" step="any">
+      <label>Used for (optional)</label><select id="ib"><option value="">—</option>${M.items.map(b => `<option value="${b.id}">${esc(b.description)}</option>`).join('')}</select>
+      <label>Remarks (optional)</label><input id="ir" placeholder="e.g. 3rd floor slab">
+      <button class="btn" id="isave" ${S.ctx.preview?'disabled':''}>${S.ctx.preview?'Disabled in preview':'Save'}</button><button class="btn alt" id="icancel">Back</button></div>`;
+  } else {
+    h += M.stock.length ? M.stock.map((r,i) => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><b>${esc(r.material)}</b><div class="note">Received ${fnum(r.received)} · used ${fnum(r.issued)} ${esc(r.unit)}</div></div>
+      <div style="text-align:right"><div style="font:700 22px 'Barlow Condensed';${r.balance<=0?'color:var(--red)':''}">${fnum(r.balance)}</div><div class="note" style="margin:0">${esc(r.unit)}</div></div></div>
+      ${r.balance>0?`<button class="btn alt" style="padding:10px;margin-top:8px" data-iss="${i}">Issue / use</button>`:''}</div>`).join('') : `<div class="card note">No stock yet. It appears here once goods are received.</div>`;
+    if(M.recent.issues.length) h += `<h2 style="font-size:19px;margin-top:18px">Recently used</h2>` + M.recent.issues.slice(0,8).map(x => `<div class="line"><div>${esc(x.material)}<div class="note">${new Date(x.issue_date).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}${x.remarks?' · '+esc(x.remarks):''}</div></div><b>${fnum(x.qty)} ${esc(x.unit)}</b></div>`).join('');
+  }
+  $('body').innerHTML = h;
+  document.querySelectorAll('[data-iss]').forEach(b => b.onclick = () => { M.issue = M.stock[+b.dataset.iss]; matView(); });
+  const ic = $('icancel'); if(ic) ic.onclick = () => { M.issue = null; matView(); };
+  const is = $('isave'); if(is) is.onclick = async () => {
+    const q = parseFloat($('iq').value); if(!(q > 0)){ S.msg = { ok:false, t:'Enter the quantity used.' }; return render(); }
+    is.disabled = true;
+    const { error } = await sb.rpc('site_issue_submit', { p_project:S.project.id, p:{ material:M.issue.material, unit:M.issue.unit, qty:q, budget_item_id:$('ib').value, remarks:$('ir').value } });
+    if(error){ S.msg = { ok:false, t:showErr(error) }; return render(); }
+    S.msg = { ok:true, t:'Saved. Stock updated.' }; M.issue = null; M.pos = null; render(); window.scrollTo(0,0);
+  };
 }
 async function myView(){
   $('body').innerHTML = `<p class="note">Loading…</p>`;

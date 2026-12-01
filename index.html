@@ -1679,6 +1679,10 @@ function renderMain(){
     main.innerHTML = `${renderProjectHeader(project)}<div id="tabContent"></div>`;
     wireProjectHeaderActions(project);
     renderBvbTab(project);
+  } else if(state.activeTab === 'purchase'){
+    main.innerHTML = `${renderProjectHeader(project)}<div id="tabContent"></div>`;
+    wireProjectHeaderActions(project);
+    renderPurchaseTab(project);
   } else if(state.activeTab === 'bills'){
     main.innerHTML = `${renderProjectHeader(project)}<div id="tabContent"></div>`;
     wireProjectHeaderActions(project);
@@ -1876,6 +1880,7 @@ function renderProjectSubNav(){
       <div class="proj-subnav-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg> ${escapeHtml(project.name)}</div>
       <button class="proj-subnav-btn ${state.activeTab==='budget'&&!state.viewingWOId?'active':''}" data-sec="budget">Budget</button>
       <button class="proj-subnav-btn ${state.activeTab==='bvb'&&!state.viewingWOId?'active':''}" data-sec="bvb">Budget vs Billed</button>
+      <button class="proj-subnav-btn ${state.activeTab==='purchase'&&!state.viewingWOId?'active':''}" data-sec="purchase">Purchase</button>
       <button class="proj-subnav-btn ${state.activeTab==='workorders'?'active':''}" data-sec="workorders">Work Orders${state.workOrders.length ? ` (${state.workOrders.length})` : ''}</button>
       <button class="proj-subnav-btn ${state.activeTab==='bills'?'active':''}" data-sec="bills">Bills</button>
       <button class="proj-subnav-btn ${state.activeTab==='flats'?'active':''}" data-sec="flats">Flats</button>
@@ -2274,6 +2279,355 @@ async function renderBvbTab(project){
     pr.push({ 'WBS Path': 'PROJECT TOTAL', 'Item': '', 'Unit': '', 'Budget Qty': '', 'Budget ₹': fmtNum(totB), 'Billed Qty': '', 'Billed ₹': fmtNum(totL), 'Balance ₹': (totL > totB ? '−' : '') + fmtNum(Math.abs(totB - totL)), 'Used %': pcTxt(totL, totB) });
     printTable(`${project.name} — Budget vs Billed`, `As on ${new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})} · ${f.basis === 'all' ? 'submitted, approved and paid bills' : 'approved and paid bills'}`, ph, pr, `CCI Budget vs Billed ${project.name} (${printFileDate()})`);
   };
+}
+
+/* ============================================================================
+   PURCHASE — PO → GRN → site stock, every PO line tied to a budget item
+   Office (desktop-first). Site engineers receive goods / issue stock on site.html.
+   All writes go through SECURITY DEFINER RPCs (pur_*), roles enforced in the DB.
+============================================================================ */
+function canPur(){ return myRole === 'owner' || myRole === 'pm' || myRole === 'qs'; }
+function canPurApprove(){ return myRole === 'owner' || myRole === 'pm'; }
+const PUR_STATUS = { draft:['Draft','#8B8676'], pending_approval:['Awaiting approval','#B7791F'], approved:['Approved','#2B6CB0'], issued:['Issued to supplier','#2F855A'], closed:['Closed','#4A5568'], cancelled:['Cancelled','#C53030'] };
+const PUR_TERMS = '1. Material must conform to the specification and relevant IS standards; test certificates to accompany supply.\n2. Delivery at site as per the schedule above; delivery challan must quote this PO number.\n3. Tax invoice must quote this PO number and CCI GSTIN 33AANFC6288P1ZN.\n4. CCI may reject non-conforming material; rejected material is to be lifted at the supplier\'s cost.\n5. This Purchase Order is valid only if signed by a CCI Representative with seal.';
+function purStatusChip(s){ const [t,c] = PUR_STATUS[s] || [s,'#888']; return `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;color:#fff;background:${c};white-space:nowrap">${t}</span>`; }
+function purQ(n){ return Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:3}); }
+function purItemLabel(b){ return `${getStagePath(b.stage_id)} › ${b.description}${b.unit ? ' ('+b.unit+')' : ''}`; }
+function purDate(d){ return d ? new Date(d).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—'; }
+function purErr(e){ toast((e && e.message) ? e.message.replace(/^.*?:\s*/,'') : 'Something went wrong — please try again.', true); }
+
+async function renderPurchaseTab(project){
+  const tc = document.getElementById('tabContent');
+  state.pur = state.pur || { view: 'pos', status: 'all', q: '', form: null, openId: null };
+  const P = state.pur;
+  if(!state.suppliersLoaded) await loadSuppliers();
+  if(state.activeTab !== 'purchase') return;
+  const pill = (k, t) => `<button class="btn tiny ${P.view===k?'primary':''}" data-pv="${k}">${t}</button>`;
+  tc.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">${pill('pos','Purchase Orders')}${pill('grn','Goods Received (GRN)')}${pill('stock','Site Stock')}${pill('bvp','Budget vs PO')}</div><div id="purBody"></div>`;
+  tc.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => { P.view = b.dataset.pv; P.form = null; P.openId = null; renderPurchaseTab(project); });
+  const body = document.getElementById('purBody');
+  body.innerHTML = `<div class="loading">Loading…</div>`;
+  try{
+    if(P.form) return purRenderForm(project, body);
+    if(P.view === 'pos') return P.openId ? await purRenderPO(project, body) : await purRenderList(project, body);
+    if(P.view === 'grn') return await purRenderGRNs(project, body);
+    if(P.view === 'stock') return await purRenderStock(project, body);
+    return await purRenderBvp(project, body);
+  }catch(e){ console.error(e); body.innerHTML = `<div class="locked-note">Could not load. Please refresh and try again.</div>`; }
+}
+
+/* ---------- PO list ---------- */
+async function purRenderList(project, body){
+  const P = state.pur;
+  const { data, error } = await withRetry(() => sb.from('pur_po').select('*, ra_suppliers(name)').eq('project_id', project.id).is('deleted_at', null).order('created_at', { ascending: false }));
+  if(error) throw error;
+  const all = data || [];
+  const needle = P.q.trim().toLowerCase();
+  const rows = all.filter(o => (P.status === 'all' || o.status === P.status) && (!needle || ((o.po_no||'') + ' ' + (o.ra_suppliers?.name||'')).toLowerCase().includes(needle)));
+  const open = all.filter(o => ['approved','issued'].includes(o.status)).reduce((a,o) => a + Number(o.total_amount), 0);
+  const pend = all.filter(o => o.status === 'pending_approval').length;
+  body.innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px;">
+      <div class="bd-card"><span class="qv-label">POs raised</span><div class="bd-value">${all.filter(o=>o.status!=='draft'&&o.status!=='cancelled').length}</div></div>
+      <div class="bd-card"><span class="qv-label">Open commitment (incl. GST)</span><div class="bd-value">₹${fmtNum(open)}</div></div>
+      <div class="bd-card"><span class="qv-label">Awaiting approval</span><div class="bd-value" style="${pend?'color:var(--red)':''}">${pend}</div></div>
+    </div>
+    <div class="toolbar" style="gap:8px;flex-wrap:wrap;">
+      <input id="purQ" placeholder="Search PO no. or supplier…" value="${escapeHtml(P.q)}" style="min-width:220px;">
+      <select id="purSt"><option value="all">All statuses</option>${Object.keys(PUR_STATUS).map(k => `<option value="${k}" ${P.status===k?'selected':''}>${PUR_STATUS[k][0]}</option>`).join('')}</select>
+      <button class="btn tiny" id="purCsv">⬇ CSV</button>
+      ${canPur() ? `<button class="btn primary" id="purNew">+ New Purchase Order</button>` : ''}
+    </div>
+    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto;"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:760px;">
+      <thead><tr><th style="text-align:left">PO No.</th><th>Date</th><th style="text-align:left">Supplier</th><th class="num">Basic ₹</th><th class="num">Total ₹</th><th>Status</th><th></th></tr></thead>
+      <tbody>${rows.length ? rows.map(o => `<tr>
+        <td style="font-weight:600">${escapeHtml(o.po_no || 'Draft')}</td><td>${purDate(o.po_date)}</td><td>${escapeHtml(o.ra_suppliers?.name||'')}</td>
+        <td class="num">${fmtNum(o.total_basic)}</td><td class="num">${fmtNum(o.total_amount)}</td>
+        <td>${purStatusChip(o.status)}${o.over_budget && !['closed','cancelled'].includes(o.status) ? ' <span title="Exceeds budget on one or more items" style="color:var(--red);font-size:11px;font-weight:700">OVER BUDGET</span>' : ''}</td>
+        <td><button class="btn tiny" data-open="${o.id}">Open</button></td></tr>`).join('') : `<tr><td colspan="7" style="text-align:center;padding:18px;color:#8B8676;">No purchase orders yet.</td></tr>`}</tbody></table></div>`;
+  let t; document.getElementById('purQ').oninput = e => { P.q = e.target.value; clearTimeout(t); t = setTimeout(() => renderPurchaseTab(project), 350); };
+  document.getElementById('purSt').onchange = e => { P.status = e.target.value; renderPurchaseTab(project); };
+  body.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { P.openId = b.dataset.open; renderPurchaseTab(project); });
+  const nb = document.getElementById('purNew'); if(nb) nb.onclick = () => purNewForm(project);
+  document.getElementById('purCsv').onclick = () => downloadCSV(`${project.name.replace(/\s+/g,'_')}_PO_register_${new Date().toISOString().slice(0,10)}.csv`,
+    ['PO No','Date','Supplier','Basic','GST','Total','Status'],
+    rows.map(o => ({ 'PO No': o.po_no||'Draft', 'Date': o.po_date, 'Supplier': o.ra_suppliers?.name||'', 'Basic': o.total_basic, 'GST': o.total_gst, 'Total': o.total_amount, 'Status': PUR_STATUS[o.status]?.[0]||o.status })));
+}
+
+/* ---------- PO form ---------- */
+function purNewForm(project){
+  state.pur.form = { id: null, supplier_id: '', po_date: new Date().toISOString().slice(0,10), delivery_date: '', delivery_address: `${project.name}${project.location ? ', ' + project.location : ''}`,
+    payment_terms: '', terms: PUR_TERMS, remarks: '', lines: [ purBlankLine() ] };
+  renderPurchaseTab(project);
+}
+function purBlankLine(){ return { budget_item_id: '', description: '', unit: '', qty: '', rate: '', gst_pct: 18, remarks: '', hint: null }; }
+async function purEditForm(project, id){
+  const [{ data: o }, { data: ls }] = await Promise.all([ sb.from('pur_po').select('*').eq('id', id).single(), sb.from('pur_po_lines').select('*').eq('po_id', id).order('seq') ]);
+  state.pur.form = { id, supplier_id: o.supplier_id, po_date: o.po_date, delivery_date: o.delivery_date || '', delivery_address: o.delivery_address || '', payment_terms: o.payment_terms || '', terms: o.terms || '', remarks: o.remarks || '',
+    lines: (ls||[]).map(l => ({ budget_item_id: l.budget_item_id, description: l.description, unit: l.unit, qty: l.qty, rate: l.rate, gst_pct: l.gst_pct, remarks: l.remarks || '', hint: null })) };
+  state.pur.openId = null; renderPurchaseTab(project);
+}
+function purRenderForm(project, body){
+  const F = state.pur.form;
+  const items = state.budgetItems.slice().sort((a,b) => purItemLabel(a).localeCompare(purItemLabel(b)));
+  const labels = {}; const byId = {};
+  items.forEach(b => { let l = purItemLabel(b); while(labels[l]) l += ' ·'; labels[l] = b.id; byId[b.id] = l; });
+  const sups = (state.suppliers || []).filter(s => s.is_active !== false);
+  body.innerHTML = `
+    <h3 style="margin:0 0 10px">${F.id ? 'Edit Purchase Order (draft)' : 'New Purchase Order'} — ${escapeHtml(project.name)}</h3>
+    <div class="wo-form-grid">
+      <div class="field"><label>Supplier *</label><input id="pfSup" list="pfSupList" placeholder="Type to search supplier…" value="${escapeHtml(sups.find(s=>s.id===F.supplier_id)?.name || '')}"><datalist id="pfSupList">${sups.map(s => `<option value="${escapeHtml(s.name)}"></option>`).join('')}</datalist><div id="pfSupInfo" style="font-size:11px;color:#8B8676;margin-top:3px"></div></div>
+      <div class="field"><label>PO date</label><input type="date" id="pfDate" value="${F.po_date}"></div>
+      <div class="field"><label>Delivery required by</label><input type="date" id="pfDel" value="${F.delivery_date}"></div>
+      <div class="field"><label>Payment terms</label><input id="pfPay" value="${escapeHtml(F.payment_terms)}" placeholder="e.g. 30 days from invoice / advance 50%"></div>
+    </div>
+    <div class="field"><label>Delivery address</label><input id="pfAddr" value="${escapeHtml(F.delivery_address)}"></div>
+    <datalist id="pfItems">${items.map(b => `<option value="${escapeHtml(byId[b.id])}"></option>`).join('')}</datalist>
+    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto;margin:10px 0;"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:980px;">
+      <thead><tr><th style="text-align:left;width:30%">Budget item *</th><th style="text-align:left">Material / description</th><th>Unit</th><th class="num">Qty</th><th class="num">Rate ₹</th><th class="num">GST %</th><th class="num">Amount ₹</th><th></th></tr></thead>
+      <tbody>${F.lines.map((l,i) => `<tr data-i="${i}">
+        <td><input class="pl-item" list="pfItems" value="${escapeHtml(byId[l.budget_item_id]||'')}" placeholder="Pick floor / budget item" style="width:100%"><div class="pl-hint" style="font-size:10.5px;margin-top:2px"></div></td>
+        <td><input class="pl-desc" value="${escapeHtml(l.description)}" style="width:100%"></td>
+        <td><input class="pl-unit" value="${escapeHtml(l.unit)}" style="width:60px"></td>
+        <td><input class="pl-qty" type="number" step="any" min="0" value="${l.qty}" style="width:90px;text-align:right"></td>
+        <td><input class="pl-rate" type="number" step="any" min="0" value="${l.rate}" style="width:90px;text-align:right"></td>
+        <td><input class="pl-gst" type="number" step="any" min="0" value="${l.gst_pct}" style="width:55px;text-align:right"></td>
+        <td class="num pl-amt" style="white-space:nowrap"></td>
+        <td><button class="btn tiny" data-del="${i}" title="Remove line">✕</button></td></tr>`).join('')}</tbody></table></div>
+    <button class="btn tiny" id="pfAdd">+ Add line</button>
+    <div id="pfTot" style="text-align:right;margin:10px 0;font-size:13px"></div>
+    <div class="field"><label>Terms &amp; conditions</label><textarea id="pfTerms" rows="5">${escapeHtml(F.terms)}</textarea></div>
+    <div class="field"><label>Internal remarks (not printed)</label><input id="pfRem" value="${escapeHtml(F.remarks)}"></div>
+    <div class="modal-actions" style="margin-top:14px;">
+      <button class="btn" id="pfCancel">Cancel</button>
+      <button class="btn" id="pfSave">Save draft</button>
+      <button class="btn primary" id="pfSubmit">Save &amp; submit for approval</button>
+    </div>`;
+  const trs = [...body.querySelectorAll('tbody tr')];
+  const recalc = () => {
+    let basic = 0, gst = 0;
+    trs.forEach((tr,i) => { const l = F.lines[i]; const a = (+l.qty||0)*(+l.rate||0); basic += a; gst += a*(+l.gst_pct||0)/100; tr.querySelector('.pl-amt').textContent = a ? fmtNum(a) : '—'; });
+    document.getElementById('pfTot').innerHTML = `Basic ₹${fmtNum(basic)} &nbsp;+&nbsp; GST ₹${fmtNum(gst)} &nbsp;=&nbsp; <b style="font-size:15px">₹${fmtNum(basic+gst)}</b>`;
+    // budget hints
+    trs.forEach((tr,i) => { const l = F.lines[i], el = tr.querySelector('.pl-hint'); if(!l.hint){ el.textContent = ''; return; }
+      const same = F.lines.reduce((a,x) => a + (x.budget_item_id === l.budget_item_id ? (+x.qty||0)*(+x.rate||0) : 0), 0);
+      const used = Number(l.hint.committed) + same, bud = Number(l.hint.budget_value), over = used > bud + 0.5 || bud === 0;
+      el.style.color = over ? 'var(--red)' : '#2F855A';
+      el.textContent = `Budget ₹${fmtNum(bud)} (${purQ(l.hint.budget_qty)} ${l.hint.unit||''} @ ₹${fmtNum(l.hint.budget_rate)}) · committed incl. this PO ₹${fmtNum(used)}${over ? ' — OVER BUDGET, needs owner approval' : ''}`; });
+  };
+  trs.forEach((tr,i) => { const l = F.lines[i];
+    tr.querySelector('.pl-item').onchange = async e => { const id = labels[e.target.value];
+      if(!id){ l.budget_item_id = ''; l.hint = null; recalc(); return; }
+      const b = state.budgetItems.find(x => x.id === id); l.budget_item_id = id; if(!l.description) l.description = b.description; if(!l.unit) l.unit = b.unit || '';
+      if(!l.rate && b.budgeted_rate) l.rate = b.budgeted_rate;
+      tr.querySelector('.pl-desc').value = l.description; tr.querySelector('.pl-unit').value = l.unit; tr.querySelector('.pl-rate').value = l.rate;
+      const { data } = await sb.rpc('pur_budget_check', { p_item: id }); l.hint = data || null; recalc(); };
+    tr.querySelector('.pl-desc').oninput = e => l.description = e.target.value;
+    tr.querySelector('.pl-unit').oninput = e => l.unit = e.target.value;
+    tr.querySelector('.pl-qty').oninput = e => { l.qty = e.target.value; recalc(); };
+    tr.querySelector('.pl-rate').oninput = e => { l.rate = e.target.value; recalc(); };
+    tr.querySelector('.pl-gst').oninput = e => { l.gst_pct = e.target.value; recalc(); };
+    tr.querySelector('[data-del]').onclick = () => { if(F.lines.length > 1){ F.lines.splice(i,1); purRenderForm(project, body); } };
+    if(l.budget_item_id && !l.hint) sb.rpc('pur_budget_check', { p_item: l.budget_item_id }).then(({data}) => { l.hint = data || null; recalc(); });
+  });
+  const supEl = document.getElementById('pfSup');
+  const supSync = () => { const s = sups.find(x => x.name === supEl.value); F.supplier_id = s ? s.id : ''; document.getElementById('pfSupInfo').textContent = s ? [s.gst_no ? 'GSTIN ' + s.gst_no : 'No GSTIN on file', s.phone].filter(Boolean).join(' · ') : ''; };
+  supEl.onchange = supSync; supSync();
+  document.getElementById('pfAdd').onclick = () => { F.lines.push(purBlankLine()); purRenderForm(project, body); };
+  document.getElementById('pfCancel').onclick = () => { state.pur.form = null; renderPurchaseTab(project); };
+  const collect = () => { F.po_date = document.getElementById('pfDate').value; F.delivery_date = document.getElementById('pfDel').value; F.payment_terms = document.getElementById('pfPay').value;
+    F.delivery_address = document.getElementById('pfAddr').value; F.terms = document.getElementById('pfTerms').value; F.remarks = document.getElementById('pfRem').value; };
+  const save = async submit => {
+    collect();
+    if(!F.supplier_id) return toast('Pick a supplier from the list.', true);
+    const bad = F.lines.findIndex(l => !l.budget_item_id || !(+l.qty > 0) || !(l.rate !== '' && +l.rate >= 0) || !l.description.trim() || !l.unit.trim());
+    if(bad >= 0) return toast(`Line ${bad+1}: budget item, description, unit, quantity and rate are all required.`, true);
+    const btns = [...body.querySelectorAll('.modal-actions .btn')]; btns.forEach(b => b.disabled = true);
+    const payload = { id: F.id, project_id: project.id, supplier_id: F.supplier_id, po_date: F.po_date, delivery_date: F.delivery_date, delivery_address: F.delivery_address, payment_terms: F.payment_terms, terms: F.terms, remarks: F.remarks,
+      lines: F.lines.map(l => ({ budget_item_id: l.budget_item_id, description: l.description.trim(), unit: l.unit.trim(), qty: +l.qty, rate: +l.rate, gst_pct: +l.gst_pct || 0, remarks: l.remarks })) };
+    const { data: id, error } = await sb.rpc('pur_po_save', { p: payload });
+    if(error){ btns.forEach(b => b.disabled = false); return purErr(error); }
+    if(submit){ const { data: r, error: e2 } = await sb.rpc('pur_po_submit', { p_id: id }); if(e2){ btns.forEach(b => b.disabled = false); return purErr(e2); }
+      toast(r && r.needs_owner ? 'Submitted — needs owner approval' + (r.over_budget ? ' (over budget).' : ' (above PM limit).') : 'Submitted for approval.'); }
+    else toast('Draft saved.');
+    state.pur.form = null; state.pur.openId = id; renderPurchaseTab(project);
+  };
+  document.getElementById('pfSave').onclick = () => save(false);
+  document.getElementById('pfSubmit').onclick = () => save(true);
+  recalc();
+}
+
+/* ---------- PO detail ---------- */
+async function purLoadPO(id){
+  const [a, b, c] = await Promise.all([
+    sb.from('pur_po').select('*, ra_suppliers(name,gst_no,address,phone,contact_person)').eq('id', id).single(),
+    sb.from('pur_po_lines').select('*').eq('po_id', id).order('seq'),
+    sb.from('pur_grn').select('*, pur_grn_lines(po_line_id, qty)').eq('po_id', id).is('deleted_at', null).order('created_at') ]);
+  if(a.error) throw a.error;
+  const recv = {}; (c.data||[]).forEach(g => (g.pur_grn_lines||[]).forEach(x => recv[x.po_line_id] = (recv[x.po_line_id]||0) + Number(x.qty)));
+  return { o: a.data, lines: b.data || [], grns: c.data || [], recv };
+}
+async function purRenderPO(project, body){
+  const P = state.pur; const { o, lines, grns, recv } = await purLoadPO(P.openId);
+  const lim = (await sb.from('pur_settings').select('pm_approval_limit').eq('id',1).single()).data?.pm_approval_limit || 0;
+  const canThis = canPurApprove() && !(myRole === 'pm' && (o.over_budget || o.total_amount > lim));
+  const bi = id => state.budgetItems.find(x => x.id === id);
+  const btn = (k, t, cls) => `<button class="btn ${cls||''}" data-act="${k}">${t}</button>`;
+  const acts = [];
+  if(canPur() && o.status === 'draft'){ acts.push(btn('edit','Edit'), btn('submit','Submit for approval','primary'), btn('delete','Delete')); }
+  if(o.status === 'pending_approval'){ if(canThis) acts.push(btn('approve','Approve','primary')); if(canPurApprove()) acts.push(btn('reject','Send back')); if(!canThis && canPurApprove()) acts.push(`<span style="font-size:12px;color:var(--red)">Needs owner approval (${o.over_budget?'over budget':'above ₹'+fmtNum(lim)})</span>`); }
+  if(canPur() && o.status === 'approved') acts.push(btn('issue','Mark as issued to supplier','primary'));
+  if(canPur() && o.status === 'issued') acts.push(btn('grn','＋ Receive goods (GRN)','primary'));
+  if(canPurApprove() && o.status === 'issued') acts.push(btn('close','Close PO'));
+  if(canPur() && ['pending_approval','approved','issued'].includes(o.status) && !grns.length) acts.push(btn('cancel','Cancel PO'));
+  if(o.po_no) acts.push(btn('print','🖨 Print / PDF'));
+  const totOrd = lines.reduce((a,l) => a + l.qty*l.rate, 0), totRec = lines.reduce((a,l) => a + (recv[l.id]||0)*l.rate, 0);
+  body.innerHTML = `
+    <button class="btn tiny" id="poBack">← All POs</button>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin:10px 0">
+      <div><div style="font-size:20px;font-weight:700;font-family:'Barlow Condensed',sans-serif">${escapeHtml(o.po_no || 'Draft PO')} ${purStatusChip(o.status)}</div>
+      <div style="font-size:13px;margin-top:4px"><b>${escapeHtml(o.ra_suppliers?.name||'')}</b> · ${escapeHtml(o.ra_suppliers?.gst_no ? 'GSTIN ' + o.ra_suppliers.gst_no : 'no GSTIN on file')}</div>
+      <div style="font-size:12px;color:#6b665a">PO date ${purDate(o.po_date)} · Delivery by ${purDate(o.delivery_date)} · ${escapeHtml(o.payment_terms || 'Payment terms not set')}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${acts.join('')}</div></div>
+    ${o.reject_reason ? `<div class="locked-note" style="margin-bottom:10px">Sent back: ${escapeHtml(o.reject_reason)}</div>` : ''}
+    ${o.over_budget && o.status === 'pending_approval' ? `<div class="locked-note" style="margin-bottom:10px;color:var(--red)">This PO takes one or more budget items above their budget — owner approval required.</div>` : ''}
+    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto;"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:900px;">
+      <thead><tr><th>#</th><th style="text-align:left">Budget item</th><th style="text-align:left">Material</th><th>Unit</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Pending</th><th class="num">Rate ₹</th><th class="num">GST %</th><th class="num">Amount ₹</th></tr></thead>
+      <tbody>${lines.map(l => { const r = recv[l.id]||0, b = bi(l.budget_item_id); return `<tr><td>${l.seq}</td><td style="font-size:11.5px">${b ? escapeHtml(purItemLabel(b)) : '—'}</td><td>${escapeHtml(l.description)}</td><td>${escapeHtml(l.unit)}</td>
+        <td class="num">${purQ(l.qty)}</td><td class="num">${r ? purQ(r) : '—'}</td><td class="num" style="${l.qty-r>0.0001?'':'color:#2F855A'}">${purQ(Math.max(l.qty-r,0))}</td><td class="num">${fmtNum(l.rate)}</td><td class="num">${l.gst_pct}</td><td class="num">${fmtNum(l.qty*l.rate)}</td></tr>`; }).join('')}
+        <tr style="font-weight:700"><td colspan="9" class="num">Basic</td><td class="num">${fmtNum(o.total_basic)}</td></tr>
+        <tr><td colspan="9" class="num">GST</td><td class="num">${fmtNum(o.total_gst)}</td></tr>
+        <tr style="background:var(--navy);color:#fff;font-weight:700"><td colspan="9" class="num">PO TOTAL</td><td class="num">₹${fmtNum(o.total_amount)}</td></tr></tbody></table></div>
+    <div style="font-size:12px;color:#6b665a;margin:8px 0">Received so far (basic): ₹${fmtNum(totRec)} of ₹${fmtNum(totOrd)}</div>
+    ${grns.length ? `<h4 style="margin:14px 0 6px">Goods received against this PO</h4><div style="font-size:12.5px">${grns.map(g => `<div>• <b>${escapeHtml(g.grn_no)}</b> · ${purDate(g.grn_date)} · challan ${escapeHtml(g.challan_no||'—')} · vehicle ${escapeHtml(g.vehicle_no||'—')} · ${g.source==='site'?'entered at site':'entered by office'}</div>`).join('')}</div>` : ''}`;
+  document.getElementById('poBack').onclick = () => { P.openId = null; renderPurchaseTab(project); };
+  const run = async (fn, okMsg) => { const { error } = await fn(); if(error) return purErr(error); if(okMsg) toast(okMsg); renderPurchaseTab(project); };
+  body.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { const a = b.dataset.act;
+    if(a === 'edit') return purEditForm(project, o.id);
+    if(a === 'submit') return run(() => sb.rpc('pur_po_submit', { p_id: o.id }), 'Submitted for approval.');
+    if(a === 'approve') return run(() => sb.rpc('pur_po_approve', { p_id: o.id }), 'Approved — PO number assigned.');
+    if(a === 'reject'){ const r = prompt('Reason for sending back:'); if(r === null) return; return run(() => sb.rpc('pur_po_reject', { p_id: o.id, p_reason: r || 'Please revise' }), 'Sent back to draft.'); }
+    if(a === 'issue') return run(() => sb.rpc('pur_po_issue', { p_id: o.id }), 'Marked as issued. Site can now receive goods against it.');
+    if(a === 'close'){ if(!confirm('Close this PO? No more goods can be received against it.')) return; return run(() => sb.rpc('pur_po_close', { p_id: o.id }), 'PO closed.'); }
+    if(a === 'cancel'){ if(!confirm('Cancel this PO?')) return; return run(() => sb.rpc('pur_po_cancel', { p_id: o.id }), 'PO cancelled.'); }
+    if(a === 'delete'){ if(!confirm('Delete this draft?')) return; const { error } = await sb.rpc('pur_po_delete', { p_id: o.id }); if(error) return purErr(error); P.openId = null; return renderPurchaseTab(project); }
+    if(a === 'grn') return purGrnModal(project, o, lines, recv);
+    if(a === 'print') return purPrintPO(project, o, lines);
+  });
+}
+
+function purGrnModal(project, o, lines, recv){
+  openModal(`<h3>Receive goods — ${escapeHtml(o.po_no)}</h3>
+    <div class="wo-form-grid"><div class="field"><label>Received on</label><input type="date" id="gDate" value="${new Date().toISOString().slice(0,10)}"></div>
+    <div class="field"><label>Challan / invoice no.</label><input id="gCh"></div><div class="field"><label>Vehicle no.</label><input id="gVeh"></div></div>
+    <table class="wo-doc-table" style="width:100%;font-size:12.5px"><thead><tr><th style="text-align:left">Material</th><th>Unit</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Receive now</th></tr></thead><tbody>
+    ${lines.map(l => `<tr><td>${escapeHtml(l.description)}</td><td>${escapeHtml(l.unit)}</td><td class="num">${purQ(l.qty)}</td><td class="num">${purQ(recv[l.id]||0)}</td><td class="num"><input type="number" step="any" min="0" class="gq" data-l="${l.id}" style="width:90px;text-align:right"></td></tr>`).join('')}</tbody></table>
+    <div class="field" style="margin-top:8px"><label>Remarks</label><input id="gRem"></div>
+    <div class="modal-actions"><button class="btn" id="gCancel">Cancel</button><button class="btn primary" id="gSave">Save GRN</button></div>`);
+  document.getElementById('gCancel').onclick = closeModal;
+  document.getElementById('gSave').onclick = async () => {
+    const ls = [...document.querySelectorAll('.gq')].filter(i => +i.value > 0).map(i => ({ po_line_id: i.dataset.l, qty: +i.value }));
+    if(!ls.length) return toast('Enter a received quantity for at least one item.', true);
+    const { error } = await sb.rpc('pur_grn_save', { p_po: o.id, p: { grn_date: document.getElementById('gDate').value, challan_no: document.getElementById('gCh').value, vehicle_no: document.getElementById('gVeh').value, remarks: document.getElementById('gRem').value, lines: ls } });
+    if(error) return purErr(error);
+    closeModal(); toast('GRN saved — site stock updated.'); renderPurchaseTab(project);
+  };
+}
+
+function purPrintPO(project, o, lines){
+  const s = o.ra_suppliers || {};
+  document.getElementById('printArea').innerHTML = `<div class="wo-doc">${buildPrintHeader(true)}
+    <div class="wo-doc-title">PURCHASE ORDER</div>
+    <table style="width:100%;font-size:12px;margin-bottom:10px"><tr><td><b>PO No.:</b> ${escapeHtml(o.po_no)}</td><td style="text-align:right"><b>Date:</b> ${purDate(o.po_date)}</td></tr>
+      <tr><td><b>Project:</b> ${escapeHtml(project.name)}</td><td style="text-align:right"><b>Delivery by:</b> ${purDate(o.delivery_date)}</td></tr></table>
+    <table style="width:100%;font-size:12px;margin-bottom:10px"><tr><td style="vertical-align:top;width:50%"><b>Supplier</b><br>${escapeHtml(s.name||'')}<br>${escapeHtml(s.address||'')}<br>${s.gst_no ? 'GSTIN: ' + escapeHtml(s.gst_no) : ''}${s.phone ? '<br>Ph: ' + escapeHtml(s.phone) : ''}</td>
+      <td style="vertical-align:top"><b>Deliver to</b><br>${escapeHtml(o.delivery_address||'')}<br><br><b>Payment terms:</b> ${escapeHtml(o.payment_terms||'As agreed')}</td></tr></table>
+    <table class="wo-doc-table" style="width:100%"><thead><tr><th>#</th><th style="text-align:left">Description</th><th>Unit</th><th class="num">Qty</th><th class="num">Rate ₹</th><th class="num">GST %</th><th class="num">Amount ₹</th></tr></thead><tbody>
+      ${lines.map(l => `<tr><td>${l.seq}</td><td>${escapeHtml(l.description)}${l.remarks ? '<br><small>' + escapeHtml(l.remarks) + '</small>' : ''}</td><td>${escapeHtml(l.unit)}</td><td class="num">${purQ(l.qty)}</td><td class="num">${fmtNum(l.rate)}</td><td class="num">${l.gst_pct}</td><td class="num">${fmtNum(l.qty*l.rate)}</td></tr>`).join('')}
+      <tr><td colspan="6" class="num"><b>Basic</b></td><td class="num">${fmtNum(o.total_basic)}</td></tr><tr><td colspan="6" class="num"><b>GST</b></td><td class="num">${fmtNum(o.total_gst)}</td></tr>
+      <tr><td colspan="6" class="num"><b>TOTAL</b></td><td class="num"><b>₹${fmtNum(o.total_amount)}</b></td></tr></tbody></table>
+    <div style="font-size:11px;margin-top:12px;white-space:pre-line"><b>Terms &amp; Conditions</b>\n${escapeHtml(o.terms||'')}</div>
+    <div style="display:flex;justify-content:space-between;margin-top:50px;font-size:12px"><div>Supplier acceptance<br><br>Signature &amp; seal</div><div style="text-align:right">For Cameo Constructions &amp; Infrastructure<br><br><br>Authorised CCI Representative (signature &amp; seal)</div></div>
+    ${buildPrintFooter()}</div>`;
+  setTimeout(() => printWithFilename(`CCI PO ${o.po_no.replace(/\//g,'-')}`), 100);
+}
+
+/* ---------- GRN list ---------- */
+async function purRenderGRNs(project, body){
+  const { data, error } = await withRetry(() => sb.from('pur_grn').select('*, pur_po(po_no, ra_suppliers(name)), pur_grn_lines(qty, pur_po_lines(description, unit))').eq('project_id', project.id).is('deleted_at', null).order('created_at', { ascending: false }));
+  if(error) throw error;
+  const rows = data || [];
+  body.innerHTML = `<div class="toolbar"><button class="btn tiny" id="gCsv">⬇ CSV</button></div>
+    <div class="wo-rate-note" style="margin-bottom:8px">Goods are received against an <b>issued</b> PO — from the PO screen (office) or by the site engineer on the mobile Site page. Receipts add to site stock automatically.</div>
+    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto;"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:820px;">
+    <thead><tr><th style="text-align:left">GRN</th><th>Date</th><th style="text-align:left">PO / Supplier</th><th>Challan</th><th>Vehicle</th><th style="text-align:left">Items received</th><th>By</th><th></th></tr></thead>
+    <tbody>${rows.length ? rows.map(g => `<tr><td style="font-weight:600">${escapeHtml(g.grn_no)}</td><td>${purDate(g.grn_date)}</td><td>${escapeHtml(g.pur_po?.po_no||'')}<br><small>${escapeHtml(g.pur_po?.ra_suppliers?.name||'')}</small></td>
+      <td>${escapeHtml(g.challan_no||'—')}</td><td>${escapeHtml(g.vehicle_no||'—')}</td>
+      <td style="font-size:12px">${(g.pur_grn_lines||[]).map(x => `${escapeHtml(x.pur_po_lines?.description||'')} — ${purQ(x.qty)} ${escapeHtml(x.pur_po_lines?.unit||'')}`).join('<br>')}</td>
+      <td>${g.source==='site'?'Site':'Office'}</td><td>${canPurApprove() ? `<button class="btn tiny" data-void="${g.id}">Cancel</button>` : ''}</td></tr>`).join('') : `<tr><td colspan="8" style="text-align:center;padding:18px;color:#8B8676">No goods received yet.</td></tr>`}</tbody></table></div>`;
+  body.querySelectorAll('[data-void]').forEach(b => b.onclick = async () => { if(!confirm('Cancel this GRN? Stock will be reduced accordingly.')) return;
+    const { error } = await sb.rpc('pur_grn_void', { p_id: b.dataset.void }); if(error) return purErr(error); toast('GRN cancelled.'); renderPurchaseTab(project); });
+  document.getElementById('gCsv').onclick = () => downloadCSV(`${project.name.replace(/\s+/g,'_')}_GRN_${new Date().toISOString().slice(0,10)}.csv`, ['GRN','Date','PO','Supplier','Challan','Vehicle','Material','Qty','Unit','Entered by'],
+    rows.flatMap(g => (g.pur_grn_lines||[]).map(x => ({ 'GRN': g.grn_no, 'Date': g.grn_date, 'PO': g.pur_po?.po_no||'', 'Supplier': g.pur_po?.ra_suppliers?.name||'', 'Challan': g.challan_no||'', 'Vehicle': g.vehicle_no||'', 'Material': x.pur_po_lines?.description||'', 'Qty': x.qty, 'Unit': x.pur_po_lines?.unit||'', 'Entered by': g.source }))));
+}
+
+/* ---------- Site stock ---------- */
+async function purRenderStock(project, body){
+  const [st, is] = await Promise.all([ sb.rpc('pur_stock', { p_project: project.id }),
+    sb.from('pur_issues').select('*, ra_budget_items(description)').eq('project_id', project.id).is('deleted_at', null).order('created_at', { ascending: false }).limit(60) ]);
+  if(st.error) throw st.error;
+  const rows = st.data || [], iss = is.data || [];
+  body.innerHTML = `<div class="toolbar" style="gap:8px"><button class="btn tiny" id="sCsv">⬇ CSV</button><button class="btn tiny" id="sPdf">🖨 PDF</button>${canPur() ? `<button class="btn primary" id="sIssue">− Issue / consume material</button>` : ''}</div>
+    <div class="wo-rate-note" style="margin-bottom:8px">Stock = goods received (GRN) − material issued. Site engineers record issues from the mobile Site page; office can record them here.</div>
+    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto;"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:600px;">
+    <thead><tr><th style="text-align:left">Material</th><th>Unit</th><th class="num">Received</th><th class="num">Issued</th><th class="num">In stock</th></tr></thead>
+    <tbody>${rows.length ? rows.map(r => `<tr><td>${escapeHtml(r.material)}</td><td>${escapeHtml(r.unit)}</td><td class="num">${purQ(r.received)}</td><td class="num">${purQ(r.issued)}</td><td class="num" style="font-weight:700;${r.balance<=0?'color:var(--red)':''}">${purQ(r.balance)}</td></tr>`).join('') : `<tr><td colspan="5" style="text-align:center;padding:18px;color:#8B8676">No stock yet — it appears once goods are received.</td></tr>`}</tbody></table></div>
+    <h4 style="margin:16px 0 6px">Recent issues / consumption</h4>
+    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto;"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:700px;"><thead><tr><th>Date</th><th style="text-align:left">Material</th><th class="num">Qty</th><th>Unit</th><th style="text-align:left">Used for (budget item)</th><th style="text-align:left">Remarks</th><th>By</th><th></th></tr></thead>
+    <tbody>${iss.length ? iss.map(x => `<tr><td>${purDate(x.issue_date)}</td><td>${escapeHtml(x.material)}</td><td class="num">${purQ(x.qty)}</td><td>${escapeHtml(x.unit)}</td><td>${escapeHtml(x.ra_budget_items?.description||'—')}</td><td>${escapeHtml(x.remarks||'')}</td><td>${x.source==='site'?'Site':'Office'}</td><td>${canPurApprove() ? `<button class="btn tiny" data-iv="${x.id}">Void</button>` : ''}</td></tr>`).join('') : `<tr><td colspan="8" style="text-align:center;padding:14px;color:#8B8676">Nothing issued yet.</td></tr>`}</tbody></table></div>`;
+  body.querySelectorAll('[data-iv]').forEach(b => b.onclick = async () => { if(!confirm('Void this issue entry? Stock will go back up.')) return; const { error } = await sb.rpc('pur_issue_void', { p_id: b.dataset.iv }); if(error) return purErr(error); renderPurchaseTab(project); });
+  const fb = `${project.name.replace(/\s+/g,'_')}_Site_Stock_${new Date().toISOString().slice(0,10)}`;
+  document.getElementById('sCsv').onclick = () => downloadCSV(fb + '.csv', ['Material','Unit','Received','Issued','In stock'], rows.map(r => ({ 'Material': r.material, 'Unit': r.unit, 'Received': r.received, 'Issued': r.issued, 'In stock': r.balance })));
+  document.getElementById('sPdf').onclick = () => printTable(`${project.name} — Site Stock`, `As on ${purDate(new Date())}`, ['Material','Unit','Received','Issued','In stock'], rows.map(r => ({ 'Material': r.material, 'Unit': r.unit, 'Received': purQ(r.received), 'Issued': purQ(r.issued), 'In stock': purQ(r.balance) })), `CCI Site Stock ${project.name} (${printFileDate()})`);
+  const ib = document.getElementById('sIssue');
+  if(ib) ib.onclick = () => {
+    const mats = rows.filter(r => r.balance > 0);
+    if(!mats.length) return toast('No stock available to issue.', true);
+    const items = state.budgetItems.slice().sort((a,b) => purItemLabel(a).localeCompare(purItemLabel(b)));
+    openModal(`<h3>Issue / consume material</h3>
+      <div class="field"><label>Material *</label><select id="iMat">${mats.map((m,i) => `<option value="${i}">${escapeHtml(m.material)} — ${purQ(m.balance)} ${escapeHtml(m.unit)} in stock</option>`).join('')}</select></div>
+      <div class="wo-form-grid"><div class="field"><label>Quantity *</label><input type="number" step="any" min="0" id="iQty"></div><div class="field"><label>Date</label><input type="date" id="iDate" value="${new Date().toISOString().slice(0,10)}"></div></div>
+      <div class="field"><label>Used for (budget item, optional)</label><select id="iItem"><option value="">—</option>${items.map(b => `<option value="${b.id}">${escapeHtml(purItemLabel(b))}</option>`).join('')}</select></div>
+      <div class="field"><label>Remarks</label><input id="iRem"></div>
+      <div class="modal-actions"><button class="btn" id="iCancel">Cancel</button><button class="btn primary" id="iSave">Save</button></div>`);
+    document.getElementById('iCancel').onclick = closeModal;
+    document.getElementById('iSave').onclick = async () => { const m = mats[+document.getElementById('iMat').value];
+      const { error } = await sb.rpc('pur_issue_save', { p_project: project.id, p: { material: m.material, unit: m.unit, qty: +document.getElementById('iQty').value, issue_date: document.getElementById('iDate').value, budget_item_id: document.getElementById('iItem').value, remarks: document.getElementById('iRem').value } });
+      if(error) return purErr(error); closeModal(); toast('Issue recorded.'); renderPurchaseTab(project); };
+  };
+}
+
+/* ---------- Budget vs PO ---------- */
+async function purRenderBvp(project, body){
+  const { data, error } = await sb.rpc('pur_budget', { p_project: project.id });
+  if(error) throw error;
+  const rows = (data || []).map(r => ({ ...r, path: getStagePath(r.stage_id) }));
+  const tB = rows.reduce((a,r) => a + Number(r.budget_value), 0), tC = rows.reduce((a,r) => a + Number(r.committed), 0), tR = rows.reduce((a,r) => a + Number(r.received_value), 0);
+  body.innerHTML = `<div class="wo-rate-note" style="margin-bottom:10px">Budget items that have purchase orders. <b>Committed</b> = value of POs awaiting approval, approved, issued (closed POs count only what was actually received). <b>Received</b> = GRN quantity × PO rate. Red = committed above budget.</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px;">
+      <div class="bd-card"><span class="qv-label">Budget (these items)</span><div class="bd-value">₹${fmtNum(tB)}</div></div>
+      <div class="bd-card"><span class="qv-label">PO committed</span><div class="bd-value">₹${fmtNum(tC)}</div></div>
+      <div class="bd-card"><span class="qv-label">Received at site</span><div class="bd-value bd-billed">₹${fmtNum(tR)}</div></div></div>
+    <div class="toolbar"><button class="btn tiny" id="bCsv">⬇ CSV</button><button class="btn tiny" id="bPdf">🖨 PDF</button></div>
+    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto;"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:820px;">
+    <thead><tr><th style="text-align:left">Budget item</th><th>Unit</th><th class="num">Budget ₹</th><th class="num">PO committed ₹</th><th class="num">Received ₹</th><th class="num">Balance ₹</th></tr></thead>
+    <tbody>${rows.length ? rows.map(r => { const over = Number(r.committed) > Number(r.budget_value) + 0.5; return `<tr><td>${escapeHtml(r.description)}<div style="font-size:10.5px;color:#8B8676">${escapeHtml(r.path)}</div></td><td>${escapeHtml(r.unit||'')}</td>
+      <td class="num">${r.budget_value > 0 ? fmtNum(r.budget_value) : '—'}</td><td class="num" style="${over?'color:var(--red);font-weight:600':''}">${fmtNum(r.committed)}</td><td class="num">${fmtNum(r.received_value)}</td><td class="num" style="${over?'color:var(--red);font-weight:600':''}">${over ? '− ' : ''}${fmtNum(Math.abs(r.balance))}</td></tr>`; }).join('') : `<tr><td colspan="6" style="text-align:center;padding:18px;color:#8B8676">No purchase orders against budget items yet.</td></tr>`}</tbody></table></div>`;
+  const fb = `${project.name.replace(/\s+/g,'_')}_Budget_vs_PO_${new Date().toISOString().slice(0,10)}`;
+  const H = ['WBS Path','Item','Unit','Budget','PO Committed','Received','Balance'];
+  const out = f => rows.map(r => ({ 'WBS Path': r.path, 'Item': r.description, 'Unit': r.unit||'', 'Budget': f(r.budget_value), 'PO Committed': f(r.committed), 'Received': f(r.received_value), 'Balance': f(r.balance) }));
+  document.getElementById('bCsv').onclick = () => downloadCSV(fb + '.csv', H, out(v => Number(v).toFixed(2)));
+  document.getElementById('bPdf').onclick = () => printTable(`${project.name} — Budget vs PO`, `As on ${purDate(new Date())}`, H, out(v => fmtNum(v)), `CCI Budget vs PO ${project.name} (${printFileDate()})`);
 }
 
 /* ============================================================================
