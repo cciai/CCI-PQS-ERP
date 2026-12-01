@@ -627,7 +627,17 @@ async function loadInvOptions(py) {
     sel.innerHTML = '<option value="">Not listed — type the invoice no. below</option>' + open.map(i => `<option value="${i.id}" data-no="${esc(i.invoice_no)}">${esc(i.invoice_no)} · ${esc(i.po_no)} · ${inr0(i.total)} · balance ${inr0(num(i.total) - num(i.paid) - num(i.in_pipeline))}</option>`).join('');
     if (want) { const o = [...sel.options].find(x => x.value === want || x.dataset.no === want); if (o) sel.value = o.value; }
   } catch (e) { sel.innerHTML = '<option value="">Not listed — type the invoice no. below</option>'; }
-  onBillType();
+  onBillType(); checkPoGate();
+}
+async function checkPoGate() {
+  const box = $('#rf-gatebox'); if (!box) return; const iv = $('#rf-inv'), bt = $('#rf-billtype');
+  const inv = iv && iv.value && S.ui._invs && S.ui._invs[iv.value];
+  if (!inv || !bt || bt.value !== 'other') { box.innerHTML = ''; return; }
+  try {
+    const { data } = await sb.rpc('pur_po_gate', { p_po: inv.po_id });
+    if (!data || (!data.unverified && !data.bills_pending)) box.innerHTML = '<div class="okh">Goods verified and original bill received for this PO.</div>';
+    else box.innerHTML = `<div class="warn"><b>Not ready to pay against this bill:</b> ${data.unverified} GRN(s) not yet verified by accounts · ${data.bills_pending} original bill(s) not yet received. ${isOwner() ? 'As owner you can still override.' : 'The request will be blocked until this is cleared.'}</div>`;
+  } catch (e) { box.innerHTML = ''; }
 }
 async function onPayeeChange(auto) {
   const box = $('#rf-ledger'); if (!box) return;
@@ -714,6 +724,7 @@ function reqFormHtml(r) {
     <div id="rf-pobox" class="field" style="display:none"><label>Which PO? <span style="text-transform:none;letter-spacing:0;font-weight:500">— purchase orders raised on this supplier</span></label><select id="rf-po" data-live="rabill"><option value="">Select PO…</option></select></div>
     <div id="rf-rabox" class="field" style="display:none"><label>Which RA bill?</label><select id="rf-rabill" data-live="rabill"><option value="">On account — no specific bill</option></select></div>
     <div id="rf-invbox" class="field" style="display:none"><label>Supplier invoice <span style="text-transform:none;letter-spacing:0;font-weight:500">— entered against the PO in CAMELS → Purchase</span></label><select id="rf-inv" data-live="inv"><option value="">Not listed — type the invoice no. below</option></select></div>
+    <div id="rf-gatebox"></div>
     <div id="rf-otherbox" class="field" style="display:none"><label id="rf-otherlbl">Invoice / reference no.</label><input id="rf-other" placeholder="e.g. vendor invoice number"></div>
     <div class="field"><label>Description / purpose</label><input id="rf-desc" value="${esc(r.description || '')}" placeholder="e.g. Shuttering labour, week ending 30 Oct"></div>
     <div class="grid3"><div class="field"><label>Gross amount (₹)</label><input id="rf-gross" type="number" step="0.01" min="0" value="${esc(r.gross_amount ?? '')}" data-live="gate"></div>
@@ -1350,6 +1361,10 @@ const ACT = {
     else if (bt === 'po') { const po = $('#rf-po'); const o = po && po.selectedOptions[0]; if (!po || !po.value) return toast('Select which PO this advance is against', true); bill_ref = 'Advance against PO — ' + o.dataset.no; po_id = po.value; }
     else if (bt === 'other') { const v = $('#rf-other').value.trim(); if (isSupplierPayee(p)) { const iv = $('#rf-inv') && $('#rf-inv').value, inv = iv && S.ui._invs && S.ui._invs[iv];
       if (inv) { bill_ref = 'Against bill — ' + inv.invoice_no; invoice_id = inv.id; po_id = inv.po_id; } else { if (!v) return toast('Pick the supplier invoice or type its number', true); bill_ref = 'Against bill — ' + v; } } else bill_ref = v || null; }
+    if (invoice_id) { const gg = await sb.rpc('pur_po_gate', { p_po: po_id }); const d = gg.data;
+      if (d && (d.unverified > 0 || d.bills_pending > 0)) { const why = `${d.unverified} GRN(s) not verified, ${d.bills_pending} original bill(s) not received`;
+        if (!isOwner()) return toast('Cannot raise a bill payment yet: ' + why + '. Accounts must verify the GRN and mark the original bill received in CAMELS → Purchase Desk.', true);
+        if (!confirm('Not ready: ' + why + '.\n\nOverride as owner and raise the payment anyway?')) return; } }
     const hd = headOf($('#rf-head').value); if (!hd) return toast('Select the ledger head', true);
     const row = { project_id: pid, payee_id: p.id, payee_name: p.name, category: hd.category, ledger_head_id: hd.id, bill_ref, bill_id, po_id, invoice_id, description: $('#rf-desc').value.trim() || null, gross_amount: gross, tds_amount: tds, other_deduction: oth,
       dev_reason_code: $('#rf-dreason').value || null, dev_expected_inflow_date: $('#rf-ddate').value || null,
@@ -1802,7 +1817,7 @@ document.addEventListener('input', e => {
   else if (l === 'gate') updateGate();
   else if (l === 'payee') onPayeeChange(true);
   else if (l === 'billtype') onBillType();
-  else if (l === 'rabill' || l === 'inv') { if (l === 'inv') onBillType(); refreshLedgerHint(); }
+  else if (l === 'rabill' || l === 'inv') { if (l === 'inv') { onBillType(); checkPoGate(); } refreshLedgerHint(); }
   else if (l === 'fq') { S.ui.q = el.value; const pos = el.selectionStart; renderMain(); const n = $('#f-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
   else if (l === 'payeeq') { S.ui.payeeQ = el.value; const pos = el.selectionStart; renderMain(); const n = $('#pq'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
   else if (l === 'rgq') { RG().q = el.value; const pos = el.selectionStart; renderMain(); const n = $('#rg-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
