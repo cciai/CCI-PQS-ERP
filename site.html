@@ -57,7 +57,11 @@ async function boot(){
   const { data:{ session } } = await sb.auth.getSession();
   if(!session) return loginView();
   const r = await sb.rpc('site_ctx');
-  if(r.error){ await sb.auth.signOut(); return loginView(showErr(r.error)); }
+  if(r.error){
+    // sign out only when this account really is not a site engineer; a network blip or server hiccup must never log anyone out
+    if(/not set up as a site engineer/i.test(r.error.message || '')){ await sb.auth.signOut(); return loginView(showErr(r.error)); }
+    return app(`<div class="center"><h2>Could not load</h2><p class="note">Please check your internet connection and try again. You are still signed in.</p><button class="btn" onclick="boot()">Try again</button></div>`);
+  }
   S.ctx = r.data;
   if(!S.ctx.projects.length){ return app(`<div class="center"><h2>No project assigned</h2><p class="note">Please ask the office to assign your project.</p><button class="btn alt" onclick="logout()">Sign out</button></div>`); }
   let pid = null; try{ pid = localStorage.getItem('site_project'); }catch(e){}
