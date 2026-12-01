@@ -2635,6 +2635,8 @@ function purStatusChip(s){ const [t,c] = PUR_STATUS[s] || [s,'#888']; return `<s
 function purQ(n){ return Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:3}); }
 function purItemLabel(b){ return `${getStagePath(b.stage_id)} › ${b.description}${b.unit ? ' ('+b.unit+')' : ''}`; }
 function purDate(d){ return d ? new Date(d).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—'; }
+function canInv(){ return myRole === 'owner' || myRole === 'pm' || myRole === 'qs' || myRole === 'accounts'; }
+const purPayable = m => Math.max(Number(m.received), Number(m.invoiced)) - Number(m.advance_paid) - Number(m.bill_paid);
 function purErr(e){ toast((e && e.message) ? e.message.replace(/^.*?:\s*/,'') : 'Something went wrong — please try again.', true); }
 
 async function renderPurchaseTab(project){
@@ -2663,6 +2665,7 @@ async function purRenderList(project, body){
   const { data, error } = await withRetry(() => sb.from('pur_po').select('*, ra_suppliers(name)').eq('project_id', project.id).is('deleted_at', null).order('created_at', { ascending: false }));
   if(error) throw error;
   const all = data || [];
+  const mr = await sb.rpc('pur_po_money', { p_project: project.id }); const money = {}; (mr.data || []).forEach(m => money[m.po_id] = m);
   const needle = P.q.trim().toLowerCase();
   const rows = all.filter(o => (P.status === 'all' || o.status === P.status) && (!needle || ((o.po_no||'') + ' ' + (o.ra_suppliers?.name||'')).toLowerCase().includes(needle)));
   const open = all.filter(o => ['approved','issued'].includes(o.status)).reduce((a,o) => a + Number(o.total_amount), 0);
@@ -2679,20 +2682,22 @@ async function purRenderList(project, body){
       <button class="btn tiny" id="purCsv">⬇ CSV</button>
       ${canPur() ? `<button class="btn primary" id="purNew">+ New Purchase Order</button>` : ''}
     </div>
-    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto;"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:760px;">
-      <thead><tr><th style="text-align:left">PO No.</th><th>Date</th><th style="text-align:left">Supplier</th><th class="num">Basic ₹</th><th class="num">Total ₹</th><th>Status</th><th></th></tr></thead>
+    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto;"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:1000px;">
+      <thead><tr><th style="text-align:left">PO No.</th><th>Date</th><th style="text-align:left">Supplier</th><th class="num">PO total ₹</th><th class="num">Received ₹</th><th class="num">Invoiced ₹</th><th class="num">Paid ₹</th><th class="num">Payable ₹</th><th>Status</th><th></th></tr></thead>
       <tbody>${rows.length ? rows.map(o => `<tr>
         <td style="font-weight:600">${escapeHtml(o.po_no || 'Draft')}</td><td>${purDate(o.po_date)}</td><td>${escapeHtml(o.ra_suppliers?.name||'')}</td>
-        <td class="num">${fmtNum(o.total_basic)}</td><td class="num">${fmtNum(o.total_amount)}</td>
+        <td class="num">${fmtNum(o.total_amount)}</td>${(() => { const m = money[o.id]; if(!m) return '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>'; const pay = purPayable(m);
+          return `<td class="num">${fmtNum(m.received)}</td><td class="num">${fmtNum(m.invoiced)}</td><td class="num">${fmtNum(Number(m.advance_paid) + Number(m.bill_paid))}</td><td class="num" style="font-weight:600;${pay > 0.5 ? 'color:var(--red)' : ''}">${pay < -0.5 ? 'Adv ' + fmtNum(-pay) : fmtNum(pay)}</td>`; })()}
         <td>${purStatusChip(o.status)}${o.over_budget && !['closed','cancelled'].includes(o.status) ? ' <span title="Exceeds budget on one or more items" style="color:var(--red);font-size:11px;font-weight:700">OVER BUDGET</span>' : ''}</td>
-        <td><button class="btn tiny" data-open="${o.id}">Open</button></td></tr>`).join('') : `<tr><td colspan="7" style="text-align:center;padding:18px;color:#8B8676;">No purchase orders yet.</td></tr>`}</tbody></table></div>`;
+        <td><button class="btn tiny" data-open="${o.id}">Open</button></td></tr>`).join('') : `<tr><td colspan="10" style="text-align:center;padding:18px;color:#8B8676;">No purchase orders yet.</td></tr>`}</tbody></table></div>`;
   let t; document.getElementById('purQ').oninput = e => { P.q = e.target.value; clearTimeout(t); t = setTimeout(() => renderPurchaseTab(project), 350); };
   document.getElementById('purSt').onchange = e => { P.status = e.target.value; renderPurchaseTab(project); };
   body.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { P.openId = b.dataset.open; renderPurchaseTab(project); });
   const nb = document.getElementById('purNew'); if(nb) nb.onclick = () => purNewForm(project);
   document.getElementById('purCsv').onclick = () => downloadCSV(`${project.name.replace(/\s+/g,'_')}_PO_register_${new Date().toISOString().slice(0,10)}.csv`,
-    ['PO No','Date','Supplier','Basic','GST','Total','Status'],
-    rows.map(o => ({ 'PO No': o.po_no||'Draft', 'Date': o.po_date, 'Supplier': o.ra_suppliers?.name||'', 'Basic': o.total_basic, 'GST': o.total_gst, 'Total': o.total_amount, 'Status': PUR_STATUS[o.status]?.[0]||o.status })));
+    ['PO No','Date','Supplier','Basic','GST','Total','Received','Invoiced','Paid','Payable','Status'],
+    rows.map(o => { const m = money[o.id]; return { 'PO No': o.po_no||'Draft', 'Date': o.po_date, 'Supplier': o.ra_suppliers?.name||'', 'Basic': o.total_basic, 'GST': o.total_gst, 'Total': o.total_amount,
+      'Received': m ? Number(m.received).toFixed(2) : '', 'Invoiced': m ? Number(m.invoiced).toFixed(2) : '', 'Paid': m ? (Number(m.advance_paid) + Number(m.bill_paid)).toFixed(2) : '', 'Payable': m ? purPayable(m).toFixed(2) : '', 'Status': PUR_STATUS[o.status]?.[0]||o.status }; }));
 }
 
 /* ---------- PO form ---------- */
@@ -2823,6 +2828,17 @@ async function purRenderPO(project, body){
   if(canPur() && ['pending_approval','approved','issued'].includes(o.status) && !grns.length) acts.push(btn('cancel','Cancel PO'));
   if(o.po_no) acts.push(btn('print','🖨 Print / PDF'));
   const totOrd = lines.reduce((a,l) => a + l.qty*l.rate, 0), totRec = lines.reduce((a,l) => a + (recv[l.id]||0)*l.rate, 0);
+  const [mr, ir] = await Promise.all([ sb.rpc('pur_po_money', { p_po: o.id }), sb.rpc('pur_inv_list', { p_po: o.id }) ]);
+  const m = (mr.data || [])[0], invs = ir.data || [];
+  const moneyHtml = m ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0">
+      <div class="bd-card"><span class="qv-label">PO value (incl. GST)</span><div class="bd-value">₹${fmtNum(m.ordered)}</div></div>
+      <div class="bd-card"><span class="qv-label">Goods received (incl. GST)</span><div class="bd-value">₹${fmtNum(m.received)}</div></div>
+      <div class="bd-card"><span class="qv-label">Invoiced</span><div class="bd-value">₹${fmtNum(m.invoiced)}</div></div>
+      <div class="bd-card"><span class="qv-label">Paid (advance ₹${fmtNum(m.advance_paid)} + bills ₹${fmtNum(m.bill_paid)})</span><div class="bd-value bd-billed">₹${fmtNum(Number(m.advance_paid) + Number(m.bill_paid))}</div></div>
+      <div class="bd-card"><span class="qv-label">${purPayable(m) < -0.5 ? 'Advance not yet adjusted' : 'Payable now'}</span><div class="bd-value" style="${purPayable(m) > 0.5 ? 'color:var(--red)' : ''}">₹${fmtNum(Math.abs(purPayable(m)))}</div>${Number(m.in_pipeline) > 0 ? `<div style="font-size:10.5px;color:#8B8676">+ ₹${fmtNum(m.in_pipeline)} in approval / payment sheets</div>` : ''}</div></div>` : '';
+  const invHtml = ['issued','closed'].includes(o.status) ? `<div style="display:flex;justify-content:space-between;align-items:center;margin:16px 0 6px"><h4 style="margin:0">Supplier invoices</h4>${canInv() ? '<button class="btn tiny primary" id="invAdd">+ Add invoice</button>' : ''}</div>
+    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:760px"><thead><tr><th style="text-align:left">Invoice no.</th><th>Date</th><th class="num">Basic ₹</th><th class="num">GST ₹</th><th class="num">Total ₹</th><th class="num">Paid ₹</th><th class="num">Balance ₹</th><th></th></tr></thead><tbody>
+    ${invs.length ? invs.map(i => { const bal = Number(i.total) - Number(i.paid) - Number(i.in_pipeline); return `<tr><td style="font-weight:600">${escapeHtml(i.invoice_no)}</td><td>${purDate(i.invoice_date)}</td><td class="num">${fmtNum(i.basic)}</td><td class="num">${fmtNum(i.gst)}</td><td class="num">${fmtNum(i.total)}</td><td class="num">${fmtNum(i.paid)}${Number(i.in_pipeline) > 0 ? '<div style="font-size:10px;color:#8B8676">+' + fmtNum(i.in_pipeline) + ' pending</div>' : ''}</td><td class="num" style="${bal > 0.5 ? 'font-weight:600' : 'color:#2F855A'}">${bal > 0.5 ? fmtNum(bal) : '✓ paid'}</td><td>${canPurApprove() || myRole === 'accounts' ? `<button class="btn tiny" data-invdel="${i.id}">Delete</button>` : ''}</td></tr>`; }).join('') : `<tr><td colspan="8" style="text-align:center;padding:14px;color:#8B8676">No invoices yet. Enter each supplier invoice here; accounts then raises the payment in the Payments app against it.</td></tr>`}</tbody></table></div>` : '';
   body.innerHTML = `
     <button class="btn tiny" id="poBack">← All POs</button>
     <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin:10px 0">
@@ -2840,8 +2856,11 @@ async function purRenderPO(project, body){
         <tr><td colspan="9" class="num">GST</td><td class="num">${fmtNum(o.total_gst)}</td></tr>
         <tr style="background:var(--navy);color:#fff;font-weight:700"><td colspan="9" class="num">PO TOTAL</td><td class="num">₹${fmtNum(o.total_amount)}</td></tr></tbody></table></div>
     <div style="font-size:12px;color:#6b665a;margin:8px 0">Received so far (basic): ₹${fmtNum(totRec)} of ₹${fmtNum(totOrd)}</div>
+    ${moneyHtml}${invHtml}
     ${grns.length ? `<h4 style="margin:14px 0 6px">Goods received against this PO</h4><div style="font-size:12.5px">${grns.map(g => `<div>• <b>${escapeHtml(g.grn_no)}</b> · ${purDate(g.grn_date)} · challan ${escapeHtml(g.challan_no||'—')} · vehicle ${escapeHtml(g.vehicle_no||'—')} · ${g.source==='site'?'entered at site':'entered by office'}</div>`).join('')}</div>` : ''}`;
   document.getElementById('poBack').onclick = () => { P.openId = null; renderPurchaseTab(project); };
+  const ia = document.getElementById('invAdd'); if(ia) ia.onclick = () => purInvModal(project, o, m);
+  body.querySelectorAll('[data-invdel]').forEach(b => b.onclick = async () => { if(!confirm('Delete this invoice entry?')) return; const { error } = await sb.rpc('pur_inv_void', { p_id: b.dataset.invdel }); if(error) return purErr(error); toast('Invoice deleted.'); renderPurchaseTab(project); });
   const run = async (fn, okMsg) => { const { error } = await fn(); if(error) return purErr(error); if(okMsg) toast(okMsg); renderPurchaseTab(project); };
   body.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { const a = b.dataset.act;
     if(a === 'edit') return purEditForm(project, o.id);
@@ -2857,6 +2876,22 @@ async function purRenderPO(project, body){
   });
 }
 
+function purInvModal(project, o, m){
+  openModal(`<h3>Add supplier invoice — ${escapeHtml(o.po_no)}</h3>
+    <div class="wo-form-grid"><div class="field"><label>Supplier invoice no. *</label><input id="ivNo"></div><div class="field"><label>Invoice date</label><input type="date" id="ivDate" value="${new Date().toISOString().slice(0,10)}"></div>
+    <div class="field"><label>Basic amount ₹ *</label><input type="number" step="0.01" min="0" id="ivBasic"></div><div class="field"><label>GST ₹</label><input type="number" step="0.01" min="0" id="ivGst" value="0"></div></div>
+    <div id="ivTot" style="margin:8px 0;font-weight:600"></div><div class="field"><label>Remarks</label><input id="ivRem"></div>
+    <div class="modal-actions"><button class="btn" id="ivCancel">Cancel</button><button class="btn primary" id="ivSave">Save invoice</button></div>`);
+  const v = id => parseFloat(document.getElementById(id).value) || 0;
+  const tot = () => { document.getElementById('ivTot').textContent = 'Invoice total ₹' + fmtNum(v('ivBasic') + v('ivGst')); };
+  ['ivBasic','ivGst'].forEach(id => document.getElementById(id).oninput = tot); tot();
+  document.getElementById('ivCancel').onclick = closeModal;
+  document.getElementById('ivSave').onclick = async () => {
+    const total = v('ivBasic') + v('ivGst');
+    if(m && Number(m.invoiced) + total > Number(m.received) + 1 && !confirm(`Invoiced total would become ₹${fmtNum(Number(m.invoiced) + total)} but goods received so far are only ₹${fmtNum(m.received)} (incl. GST).\n\nThe supplier may be billing for material not yet received. Save anyway?`)) return;
+    const { error } = await sb.rpc('pur_inv_save', { p: { po_id: o.id, invoice_no: document.getElementById('ivNo').value, invoice_date: document.getElementById('ivDate').value, basic: v('ivBasic'), gst: v('ivGst'), remarks: document.getElementById('ivRem').value } });
+    if(error) return purErr(error); closeModal(); toast('Invoice saved.'); renderPurchaseTab(project); };
+}
 function purGrnModal(project, o, lines, recv){
   openModal(`<h3>Receive goods — ${escapeHtml(o.po_no)}</h3>
     <div class="wo-form-grid"><div class="field"><label>Received on</label><input type="date" id="gDate" value="${new Date().toISOString().slice(0,10)}"></div>
