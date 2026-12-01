@@ -1027,7 +1027,7 @@ async function showApp(){
    carried over from the previous accounting system on the import date; it is
    informational until PO / bill tracking is built here.
 ============================================================================ */
-function canManageSuppliers(){ return myRole === 'owner' || myRole === 'pm' || myRole === 'qs'; }
+function canManageSuppliers(){ return myRole === 'owner' || myRole === 'pm' || myRole === 'qs' || myRole === 'accounts'; }
 
 async function loadSuppliers(){
   try{
@@ -1269,6 +1269,47 @@ function renderSupplierLedger(){
   document.getElementById('backToSupList').onclick = () => { state.viewingSupLedgerFor = null; renderSuppliersView(); };
 }
 
+/* ---------- TRACES flag + "share for Tally" (WhatsApp text) ---------- */
+function tracesFieldHtml(rec, id){
+  const on = rec && rec.traces_verified === true;
+  return `<div class="field"><label>PAN–Aadhaar link (TRACES)</label>
+    <label class="sc-manpower-check" style="display:flex;gap:8px;align-items:center;font-weight:500;"><input type="checkbox" id="${id}" ${on?'checked':''}> Checked on TRACES — PAN is linked with Aadhaar (operative)</label>
+    ${on && rec.traces_checked_on ? `<div style="font-size:11px;color:#8B8676;margin-top:3px">Verified on ${new Date(rec.traces_checked_on).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</div>` : `<div style="font-size:11px;color:#8B8676;margin-top:3px">Tick only after checking the PAN status on TRACES. Unlinked PAN means higher TDS.</div>`}</div>`;
+}
+function tracesPayload(checkboxId, existing){
+  const on = document.getElementById(checkboxId).checked;
+  const keep = existing && existing.traces_verified && existing.traces_checked_on;
+  return { traces_verified: on, traces_checked_on: on ? (keep ? existing.traces_checked_on : new Date().toISOString().slice(0,10)) : null };
+}
+function tallyShareText(r, type){
+  const L = [];
+  L.push('*Please create ledger in Tally*');
+  L.push('Type: ' + type);
+  L.push('Name: ' + (r.name || '—'));
+  if(r.name_as_per_pan && r.name_as_per_pan !== r.name) L.push('Name as per PAN: ' + r.name_as_per_pan);
+  L.push('PAN: ' + (r.pan_no || '—'));
+  L.push('GST: ' + (r.gst_no || 'Unregistered'));
+  L.push('PAN–Aadhaar linked (TRACES): ' + (r.traces_verified ? 'Yes' : 'Not checked'));
+  L.push('');
+  L.push('Bank details');
+  L.push('A/c No: ' + (r.bank_account_no || '—'));
+  L.push('IFSC: ' + (r.ifsc || '—'));
+  if(r.bank_name) L.push('Bank: ' + r.bank_name + (r.bank_branch ? ', ' + r.bank_branch : ''));
+  L.push('');
+  L.push('Address: ' + ([r.address, r.state].filter(Boolean).join(', ') || '—'));
+  return L.join('\n');
+}
+function openTallyShare(r, type){
+  const txt = tallyShareText(r, type);
+  openModal(`<h3>Share to create in Tally</h3>
+    <div style="font-size:12px;color:#6b665a;margin-bottom:6px">Send this to accounts on WhatsApp. Aadhaar number is not included.</div>
+    <textarea id="tsText" rows="14" style="width:100%;font-family:'IBM Plex Mono',monospace;font-size:12.5px">${escapeHtml(txt)}</textarea>
+    <div class="modal-actions"><button class="btn" id="tsClose">Close</button><button class="btn" id="tsCopy">Copy</button><button class="btn primary" id="tsWa">Send on WhatsApp</button></div>`);
+  document.getElementById('tsClose').onclick = closeModal;
+  document.getElementById('tsCopy').onclick = async () => { const t = document.getElementById('tsText').value; try{ await navigator.clipboard.writeText(t); toast('Copied.'); }catch(e){ document.getElementById('tsText').select(); document.execCommand('copy'); toast('Copied.'); } };
+  document.getElementById('tsWa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(document.getElementById('tsText').value), '_blank');
+}
+
 function renderSupplierForm(){
   const e = state.supEditingId ? (state.suppliers||[]).find(x => x.id === state.supEditingId) : null;
   const v = (k) => e ? escapeHtml(e[k] == null ? '' : String(e[k])) : '';
@@ -1291,6 +1332,7 @@ function renderSupplierForm(){
         <div class="field"><label>Email</label><input id="supEmail" type="email" value="${v('email')}"></div>
         <div class="field"><label>GST No.</label><input id="supGst" value="${v('gst_no')}" maxlength="15" style="text-transform:uppercase"></div>
         <div class="field"><label>PAN</label><input id="supPan" value="${v('pan_no')}" maxlength="10" style="text-transform:uppercase"></div>
+        ${tracesFieldHtml(e, 'supTraces')}
         <div class="field"><label>Bank account number</label><input id="supBankAcct" value="${v('bank_account_no')}"></div>
         <div class="field"><label>IFSC</label><input id="supIfsc" value="${v('ifsc')}" maxlength="11" style="text-transform:uppercase"></div>
         <div class="field"><label>Bank name</label><input id="supBankName" value="${v('bank_name')}"></div>
@@ -1300,12 +1342,17 @@ function renderSupplierForm(){
       <div class="field"><label>Notes</label><textarea id="supNotes" rows="2" placeholder="Credit terms, delivery lead time, brands supplied…">${v('notes')}</textarea></div>
       <div class="modal-actions" style="margin-top:20px;">
         <button class="btn" id="supCancelBtn">Cancel</button>
+        ${e ? `<button class="btn" id="supTallyBtn">📤 Share for Tally</button>` : ''}
         <button class="btn primary" id="supSaveBtn">${e ? 'Save Changes' : 'Create Supplier'}</button>
       </div>
     </div>`;
   const act = document.getElementById('supActive');
   if(act) act.addEventListener('change', () => { document.getElementById('supReasonField').style.display = act.value === 'false' ? 'block' : 'none'; });
   document.getElementById('supCancelBtn').onclick = () => { state.supCreating = false; state.supEditingId = null; renderSuppliersView(); };
+  const supTb = document.getElementById('supTallyBtn');
+  if(supTb) supTb.onclick = () => { const cur = { ...e }; const gv = (id) => (document.getElementById(id).value || '').trim();
+    Object.assign(cur, { name: gv('supName'), gst_no: gv('supGst').toUpperCase(), pan_no: gv('supPan').toUpperCase(), bank_account_no: gv('supBankAcct'), ifsc: gv('supIfsc').toUpperCase(), bank_name: gv('supBankName'), bank_branch: gv('supBankBranch'), address: gv('supAddress'), traces_verified: document.getElementById('supTraces').checked });
+    openTallyShare(cur, 'Supplier'); };
   document.getElementById('supSaveBtn').onclick = async () => {
     const g = (id) => (document.getElementById(id).value || '').trim();
     const name = g('supName');
@@ -1328,7 +1375,8 @@ function renderSupplierForm(){
       email: g('supEmail').toLowerCase() || null, gst_no: gst || null, pan_no: pan || null,
       bank_account_no: g('supBankAcct') || null, ifsc: ifsc || null,
       bank_name: g('supBankName') || null, bank_branch: g('supBankBranch') || null,
-      address: g('supAddress') || null, notes: g('supNotes') || null
+      address: g('supAddress') || null, notes: g('supNotes') || null,
+      ...tracesPayload('supTraces', e)
     };
     if(e){
       payload.is_active = act ? act.value === 'true' : true;
@@ -1343,6 +1391,7 @@ function renderSupplierForm(){
       state.supCreating = false; state.supEditingId = null;
       await loadSuppliers();
       renderSuppliersView();
+      if(!e) openTallyShare(payload, 'Supplier');
     } catch(err){
       toast('Could not reach the server — please try again.', true); console.error(err);
       btn.disabled = false; btn.textContent = e ? 'Save Changes' : 'Create Supplier';
@@ -2719,7 +2768,7 @@ async function loadSubcontractors(){
    SUBCONTRACTOR DIRECTORY — global module, not scoped to a project.
    canManageSubcontractors(): owner/pm/qs can add & edit (matches RLS policy)
 ============================================================================ */
-function canManageSubcontractors(){ return myRole === 'owner' || myRole === 'pm' || myRole === 'qs'; }
+function canManageSubcontractors(){ return myRole === 'owner' || myRole === 'pm' || myRole === 'qs' || myRole === 'accounts'; }
 
 async function renderSubcontractorsView(){
   if(!state.subcontractorsLoaded){
@@ -3339,6 +3388,7 @@ function renderSubcontractorForm(){
         <div class="field"><label>WhatsApp number</label><input id="scWhatsapp" value="${editing?escapeHtml(editing.whatsapp_number||''):''}"></div>
         <div class="field"><label>Aadhar number</label><input id="scAadhar" value="${editing?escapeHtml(editing.aadhar||''):''}"></div>
         <div class="field"><label>PAN number</label><input id="scPan" value="${editing?escapeHtml(editing.pan_no||''):''}"></div>
+        ${tracesFieldHtml(editing, 'scTraces')}
         <div class="field"><label>Bank account number</label><input id="scBankAcct" value="${editing?escapeHtml(editing.bank_account_no||''):''}"></div>
         <div class="field"><label>Bank IFSC</label><input id="scIfsc" value="${editing?escapeHtml(editing.ifsc||''):''}"></div>
         <div class="field"><label>Bank name</label><input id="scBankName" value="${editing?escapeHtml(editing.bank_name||''):''}"></div>
@@ -3363,6 +3413,7 @@ function renderSubcontractorForm(){
       </div>
       <div class="modal-actions" style="margin-top:20px;">
         <button class="btn" id="scCancelBtn">Cancel</button>
+        ${editing ? `<button class="btn" id="scTallyBtn">📤 Share for Tally</button>` : ''}
         <button class="btn primary" id="scSaveBtn">${editing ? 'Save Changes' : 'Create Subcontractor'}</button>
       </div>
     </div>
@@ -3375,6 +3426,9 @@ function renderSubcontractorForm(){
 
   dsWireDocScan();
   document.getElementById('scCancelBtn').onclick = () => { state.scCreating = false; state.scEditingId = null; renderSubcontractorsView(); };
+  const scTb = document.getElementById('scTallyBtn');
+  if(scTb) scTb.onclick = () => { const gv = (id) => (document.getElementById(id).value || '').trim();
+    openTallyShare({ ...editing, name: gv('scName'), name_as_per_pan: gv('scNamePan'), pan_no: gv('scPan').toUpperCase(), gst_no: gv('scGst').toUpperCase(), bank_account_no: gv('scBankAcct'), ifsc: gv('scIfsc').toUpperCase(), bank_name: gv('scBankName'), state: document.getElementById('scState').value, address: gv('scAddress'), traces_verified: document.getElementById('scTraces').checked }, 'Subcontractor'); };
   document.getElementById('scSaveBtn').onclick = async () => {
     const name = document.getElementById('scName').value.trim();
     if(!name){ toast('Name is required.', true); return; }
@@ -3397,7 +3451,8 @@ function renderSubcontractorForm(){
       address: document.getElementById('scAddress').value.trim() || null,
       manpower_type,
       is_active,
-      inactive_reason
+      inactive_reason,
+      ...tracesPayload('scTraces', editing)
     };
     const saveBtn = document.getElementById('scSaveBtn');
     saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
@@ -3407,6 +3462,7 @@ function renderSubcontractorForm(){
       state.scCreating = false; state.scEditingId = null;
       await loadSubcontractors();
       renderSubcontractorsView();
+      if(!editing) openTallyShare(payload, 'Subcontractor');
       return;
     }
     saveBtn.disabled = false; saveBtn.textContent = editing ? 'Save Changes' : 'Create Subcontractor';
