@@ -1817,7 +1817,7 @@ async function deskPO(){
   main.innerHTML = `<div class="loading">Loading…</div>`;
   try{
     const [po, ln, gr, iv, rv, mn] = await Promise.all([
-      sb.from('pur_po').select('*, ra_suppliers(name), ra_projects(name)').eq('id', id).single(),
+      sb.from('pur_po').select('*, ra_suppliers(name,gst_no,address,phone,email,contact_person), ra_projects(name)').eq('id', id).single(),
       sb.from('pur_po_lines').select('*').eq('po_id', id).order('seq'),
       sb.from('pur_grn').select('*, pur_grn_lines(po_line_id,qty,rejected_qty)').eq('po_id', id).is('deleted_at', null).order('created_at'),
       sb.rpc('pur_inv_list', { p_po: id }), sb.rpc('pur_po_revisions_list', { p_id: id }), sb.rpc('pur_po_money', { p_po: id }) ]);
@@ -1836,7 +1836,7 @@ async function deskPO(){
     ${canPurApprove()?`<div style="display:flex;gap:8px;margin-top:10px"><button class="btn tiny" style="width:auto;background:#2F855A;color:#fff;border-color:#2F855A" id="dkRevOk">Approve revision</button><button class="btn tiny" style="width:auto" id="dkRevNo">Reject</button></div>`:'<div class="meta" style="margin-top:6px">Waiting for the PM / Owner.</div>'}</div>` : '';
   main.innerHTML = `<button class="btn tiny" style="width:auto" id="dkBack">← All purchase orders</button>
     <div class="card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><h2 style="margin:0">${escapeHtml(o.po_no||'Draft')}${o.rev>0?` <span class="meta">Rev ${o.rev}</span>`:''} ${purStatusChip(o.status)}</h2><div class="meta">${escapeHtml(o.ra_projects?.name||'')} · ${escapeHtml(o.ra_suppliers?.name||'')} · PO date ${purDate(o.po_date)} · Delivery by ${purDate(o.delivery_date)} · ${escapeHtml(o.payment_terms||'Terms not set')}</div></div>
-      <div style="display:flex;gap:8px">${o.status==='pending_approval'&&canPurApprove()?'<button class="btn tiny" style="width:auto;background:#2F855A;color:#fff;border-color:#2F855A" id="dkApprove">✔ Approve PO</button><button class="btn tiny" style="width:auto" id="dkReject">Send back</button>':''}${o.status==='approved'&&canPur()?'<button class="btn tiny" style="width:auto;background:#2B6CB0;color:#fff;border-color:#2B6CB0" id="dkIssue">Issue to supplier</button>':''}${canPur() && ['approved','issued'].includes(o.status) && !o.pending_rev ? '<button class="btn tiny" style="width:auto" id="dkRevise">✎ Revise PO</button>' : ''}${canInv() && ['issued','closed'].includes(o.status) ? '<button class="btn tiny" style="width:auto" id="dkInv">＋ Add supplier invoice</button>' : ''}</div></div>
+      <div style="display:flex;gap:8px"><button class="btn tiny" style="width:auto" id="dkDownload">⬇ Download PO (PDF)</button>${o.status==='pending_approval'&&canPurApprove()?'<button class="btn tiny" style="width:auto;background:#2F855A;color:#fff;border-color:#2F855A" id="dkApprove">✔ Approve PO</button><button class="btn tiny" style="width:auto" id="dkReject">Send back</button>':''}${o.status==='approved'&&canPur()?'<button class="btn tiny" style="width:auto;background:#2B6CB0;color:#fff;border-color:#2B6CB0" id="dkIssue">Issue to supplier</button>':''}${canPur() && ['approved','issued'].includes(o.status) && !o.pending_rev ? '<button class="btn tiny" style="width:auto" id="dkRevise">✎ Revise PO</button>' : ''}${canInv() && ['issued','closed'].includes(o.status) ? '<button class="btn tiny" style="width:auto" id="dkInv">＋ Add supplier invoice</button>' : ''}</div></div>
       ${money}</div>${prHtml}
     <div class="card"><h3 style="margin:0 0 8px">Items</h3><div style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:820px"><thead><tr><th>#</th><th style="text-align:left">Item</th><th>Unit</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Rejected</th><th class="num">Pending</th><th class="num">Rate ₹</th><th class="num">GST %</th><th class="num">Amount ₹</th></tr></thead><tbody>
       ${lines.map((l,i) => `<tr><td>${i+1}</td><td>${escapeHtml(l.description)}</td><td>${escapeHtml(l.unit)}</td><td class="num">${fmtNum(l.qty)}</td><td class="num">${fmtNum(recv[l.id]||0)}</td><td class="num" style="${(rej[l.id]||0)>0?'color:var(--red)':''}">${(rej[l.id]||0)>0?fmtNum(rej[l.id]):'—'}</td><td class="num">${fmtNum(Math.max(0,l.qty-(recv[l.id]||0)))}</td><td class="num">${fmtNum(l.rate)}</td><td class="num">${fmtNum(l.gst_pct)}</td><td class="num">${fmtNum(l.qty*l.rate)}</td></tr>`).join('')}</tbody></table></div>
@@ -1852,6 +1852,7 @@ async function deskPO(){
     const mine = (qs.data || []).filter(g => g.po_id === id); gb.innerHTML = mine.map(g => dkGrnCard(g)).join('');
     dkWireGrn(gb, () => deskPO());
   }
+  const dl1 = document.getElementById('dkDownload'); if(dl1) dl1.onclick = () => purPrintPO(state.projects.find(x => x.id === o.project_id) || { name: o.ra_projects?.name || '' }, o, lines);
   const rv1 = document.getElementById('dkRevise'); if(rv1) rv1.onclick = () => deskReviseModal();
   const iv1 = document.getElementById('dkInv'); if(iv1) iv1.onclick = () => deskInvModal();
   const ap1 = document.getElementById('dkApprove'); if(ap1) ap1.onclick = async () => { const { error } = await sb.rpc('pur_po_approve', { p_id: id }); if(error) return purErr(error); toast('Approved — PO number assigned.'); deskPO(); };
@@ -3144,7 +3145,7 @@ async function renderBvbTab(project){
 function canPur(){ return myRole === 'owner' || myRole === 'pm' || myRole === 'qs'; }
 function canPurApprove(){ return myRole === 'owner' || myRole === 'pm'; }
 const PUR_STATUS = { draft:['Draft','#8B8676'], pending_approval:['Awaiting approval','#B7791F'], approved:['Approved','#2B6CB0'], issued:['Issued to supplier','#2F855A'], closed:['Closed','#4A5568'], cancelled:['Cancelled','#C53030'] };
-const PUR_TERMS = '1. Material must conform to the specification and relevant IS standards; test certificates to accompany supply.\n2. Delivery at site as per the schedule above; delivery challan must quote this PO number.\n3. Tax invoice must quote this PO number and CCI GSTIN 33AANFC6288P1ZN.\n4. CCI may reject non-conforming material; rejected material is to be lifted at the supplier\'s cost.\n5. This Purchase Order is valid only if signed by a CCI Representative with seal.';
+const PUR_TERMS = '1. Relevant DC/Invoice copy of material receipt at site to be sent to the head office.\n2. Material will be received subject to verification of quality and quantity at our site.\n3. DC Challans required in Triplicate with site stores team seal and sign.\n4. Bills to be submitted at Office strictly within 24 hours after material delivered at site along with purchase order copies and site certified delivery Challans / bills.\n5. Please mention PO no. and Project name on delivery challans/bills strictly.\n6. Please send test certificate, Batch Report, Weighment slip, etc attached to the challan. (if applicable).\n7. For every delayed delivery penalty of 2% per week will levied on the total order value.\n8. Quality and Quantity of the material will be approved by our material QC Manager, any defective material supplied should be replaced.\n9. Materials to be supplied as per our standard & specifications attached along with the order.\n10. Subject to Chennai jurisdiction.\n11. The payment shall be made as per mutually agreed terms.\n12. CCI reserves the right to cancel the purchase order with prior intimation.';
 function purStatusChip(s){ const [t,c] = PUR_STATUS[s] || [s,'#888']; return `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;color:#fff;background:${c};white-space:nowrap">${t}</span>`; }
 function purQ(n){ return Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:3}); }
 function purItemLabel(b){ return `${getStagePath(b.stage_id)} › ${b.description}${b.unit ? ' ('+b.unit+')' : ''}`; }
@@ -3216,7 +3217,7 @@ async function purRenderList(project, body){
 
 /* ---------- PO form ---------- */
 function purNewForm(project){
-  state.pur.form = { id: null, supplier_id: '', po_date: new Date().toISOString().slice(0,10), delivery_date: '', delivery_address: `${project.name}${project.location ? ', ' + project.location : ''}`,
+  state.pur.form = { id: null, supplier_id: '', po_date: new Date().toISOString().slice(0,10), delivery_date: '', delivery_address: project.site_address || `${project.name}${project.location ? ', ' + project.location : ''}`,
     payment_terms: '', terms: PUR_TERMS, remarks: '', lines: [ purBlankLine() ] };
   renderPurchaseTab(project);
 }
@@ -3320,7 +3321,7 @@ function purRenderForm(project, body){
 /* ---------- PO detail ---------- */
 async function purLoadPO(id){
   const [a, b, c] = await Promise.all([
-    sb.from('pur_po').select('*, ra_suppliers(name,gst_no,address,phone,contact_person)').eq('id', id).single(),
+    sb.from('pur_po').select('*, ra_suppliers(name,gst_no,address,phone,email,contact_person)').eq('id', id).single(),
     sb.from('pur_po_lines').select('*').eq('po_id', id).order('seq'),
     sb.from('pur_grn').select('*, pur_grn_lines(po_line_id, qty)').eq('po_id', id).is('deleted_at', null).order('created_at') ]);
   if(a.error) throw a.error;
@@ -3340,7 +3341,7 @@ async function purRenderPO(project, body){
   if(canPur() && o.status === 'issued') acts.push(btn('grn','＋ Receive goods (GRN)','primary'));
   if(canPurApprove() && o.status === 'issued') acts.push(btn('close','Close PO'));
   if(canPur() && ['pending_approval','approved','issued'].includes(o.status) && !grns.length) acts.push(btn('cancel','Cancel PO'));
-  if(o.po_no) acts.push(btn('print','🖨 Print / PDF'));
+  acts.push(btn('print','⬇ Download PO (PDF)'));
   const totOrd = lines.reduce((a,l) => a + l.qty*l.rate, 0), totRec = lines.reduce((a,l) => a + (recv[l.id]||0)*l.rate, 0);
   const [mr, ir] = await Promise.all([ sb.rpc('pur_po_money', { p_po: o.id }), sb.rpc('pur_inv_list', { p_po: o.id }) ]);
   const m = (mr.data || [])[0], invs = ir.data || [];
@@ -3424,22 +3425,52 @@ function purGrnModal(project, o, lines, recv){
   };
 }
 
+function purWords(n){
+  n = Math.round(Number(n) * 100) / 100;
+  const ones = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+  const tens = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  const two = x => x < 20 ? ones[x] : tens[Math.floor(x/10)] + (x%10 ? ' ' + ones[x%10] : '');
+  const three = x => (x >= 100 ? ones[Math.floor(x/100)] + ' Hundred' + (x%100 ? ' ' : '') : '') + (x%100 ? two(x%100) : '');
+  let r = Math.floor(n), p = Math.round((n - r) * 100), out = [];
+  const cr = Math.floor(r/10000000); r %= 10000000; const lk = Math.floor(r/100000); r %= 100000; const th = Math.floor(r/1000); r %= 1000;
+  if(cr) out.push(three(cr) + ' Crore'); if(lk) out.push(two(lk) + ' Lakh'); if(th) out.push(two(th) + ' Thousand'); if(r) out.push(three(r));
+  let w = out.join(' ') || 'Zero';
+  return 'INDIAN RUPEES ' + w.toUpperCase() + (p ? ' AND ' + two(p).toUpperCase() + ' PAISE' : '') + ' ONLY';
+}
 function purPrintPO(project, o, lines){
   const s = o.ra_suppliers || {};
-  document.getElementById('printArea').innerHTML = `<div class="wo-doc">${buildPrintHeader(true)}
-    <div class="wo-doc-title">PURCHASE ORDER</div>
-    <table style="width:100%;font-size:12px;margin-bottom:10px"><tr><td><b>PO No.:</b> ${escapeHtml(o.po_no)}</td><td style="text-align:right"><b>Date:</b> ${purDate(o.po_date)}</td></tr>
-      <tr><td><b>Project:</b> ${escapeHtml(project.name)}</td><td style="text-align:right"><b>Delivery by:</b> ${purDate(o.delivery_date)}</td></tr></table>
-    <table style="width:100%;font-size:12px;margin-bottom:10px"><tr><td style="vertical-align:top;width:50%"><b>Supplier</b><br>${escapeHtml(s.name||'')}<br>${escapeHtml(s.address||'')}<br>${s.gst_no ? 'GSTIN: ' + escapeHtml(s.gst_no) : ''}${s.phone ? '<br>Ph: ' + escapeHtml(s.phone) : ''}</td>
-      <td style="vertical-align:top"><b>Deliver to</b><br>${escapeHtml(o.delivery_address||'')}<br><br><b>Payment terms:</b> ${escapeHtml(o.payment_terms||'As agreed')}</td></tr></table>
-    <table class="wo-doc-table" style="width:100%"><thead><tr><th>#</th><th style="text-align:left">Description</th><th>Unit</th><th class="num">Qty</th><th class="num">Rate ₹</th><th class="num">GST %</th><th class="num">Amount ₹</th></tr></thead><tbody>
-      ${lines.map(l => `<tr><td>${l.seq}</td><td>${escapeHtml(l.description)}${l.remarks ? '<br><small>' + escapeHtml(l.remarks) + '</small>' : ''}</td><td>${escapeHtml(l.unit)}</td><td class="num">${purQ(l.qty)}</td><td class="num">${fmtNum(l.rate)}</td><td class="num">${l.gst_pct}</td><td class="num">${fmtNum(l.qty*l.rate)}</td></tr>`).join('')}
-      <tr><td colspan="6" class="num"><b>Basic</b></td><td class="num">${fmtNum(o.total_basic)}</td></tr><tr><td colspan="6" class="num"><b>GST</b></td><td class="num">${fmtNum(o.total_gst)}</td></tr>
-      <tr><td colspan="6" class="num"><b>TOTAL</b></td><td class="num"><b>₹${fmtNum(o.total_amount)}</b></td></tr></tbody></table>
-    <div style="font-size:11px;margin-top:12px;white-space:pre-line"><b>Terms &amp; Conditions</b>\n${escapeHtml(o.terms||'')}</div>
-    <div style="display:flex;justify-content:space-between;margin-top:50px;font-size:12px"><div>Supplier acceptance<br><br>Signature &amp; seal</div><div style="text-align:right">For Cameo Constructions &amp; Infrastructure<br><br><br>Authorised CCI Representative (signature &amp; seal)</div></div>
+  const live = ['approved','issued','closed'].includes(o.status);
+  const poNo = o.po_no || 'DRAFT';
+  const e = escapeHtml, d = v => v ? purDate(v) : '';
+  const contact = [project.pm_name, project.pm_phone].filter(Boolean).join(' · ');
+  const f2 = v => Number(v||0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  let tb = 0, tg = 0;
+  const rows = lines.map(l => { const basic = l.qty * l.rate, g = basic * (l.gst_pct||0) / 100; tb += basic; tg += g;
+    return `<tr><td>${l.seq}</td><td>${e(l.description)}${l.remarks ? '<br><small>' + e(l.remarks) + '</small>' : ''}</td><td>${e(l.unit)}</td><td class="num">${f2(l.rate)}</td><td class="num">${purQ(l.qty)}</td>
+      <td class="num">${(l.gst_pct||0)/2}%</td><td class="num">${f2(g/2)}</td><td class="num">${(l.gst_pct||0)/2}%</td><td class="num">${f2(g/2)}</td><td class="num">${f2(basic+g)}</td></tr>`; }).join('');
+  const total = o.total_amount != null && live ? Number(o.total_amount) : tb + tg;
+  const draftMark = live ? '' : `<div class="wo-doc-draftmark">DRAFT<small>NOT APPROVED</small></div><div class="wo-doc-draftnote">DRAFT PURCHASE ORDER — NOT APPROVED. For review only; not valid for supply.</div>`;
+  const terms = String(o.terms || '').split('\n').filter(x => x.trim()).map(x => x.replace(/^\s*\d+[\.\)]\s*/, ''));
+  document.getElementById('printArea').innerHTML = `<div class="wo-doc">${draftMark}${buildPrintHeader(true)}
+    <table style="width:100%;margin-bottom:10px"><tr><td style="vertical-align:top;font-size:11.5px;line-height:1.5"><b>To / Supplier:</b><br><b>${e(s.name||'')}</b><br>${e(s.address||'')}${s.phone ? '<br>Phone: ' + e(s.phone) : ''}${s.email ? '<br>Email: ' + e(s.email) : ''}${s.gst_no ? '<br>GST No: ' + e(s.gst_no) : ''}</td>
+      <td style="text-align:right;vertical-align:top"><div style="font-size:20px;font-weight:700;color:#1B3A6B;letter-spacing:.04em">PURCHASE ORDER</div><div style="font-size:20px;font-weight:700;color:#1B3A6B">#${e(poNo)}</div></td></tr></table>
+    <div class="wo-doc-meta" style="grid-template-columns:repeat(4,1fr)">
+      <div><div class="l">Ordered to location</div>${e(project.name)}${project.location ? ' - ' + e(project.location) : ''}</div><div><div class="l">Order date</div>${d(o.po_date)}</div>
+      <div><div class="l">Delivery date</div>${d(o.delivery_date) || '—'}</div><div><div class="l">PO No</div>${e(poNo)}</div>
+      <div><div class="l">Payment terms</div>${e(o.payment_terms || 'As mutually agreed')}</div><div><div class="l">Site contact (Project Manager)</div>${e(contact) || '—'}</div>
+      <div><div class="l">Revision</div>R${o.rev || 0}</div><div><div class="l">Status</div>${live ? e(o.status) : 'Draft'}</div></div>
+    <div class="wo-doc-parties"><div><h4>Billing address</h4>Cameo Constructions &amp; Infrastructure<br>187, Habibulah Road, T.Nagar,<br>Chennai - 600 017<br>GSTIN 33AANFC6288P1ZN</div>
+      <div><h4>Delivery address</h4>${e(o.delivery_address||'').replace(/\n/g,'<br>')}${contact ? '<br><b>Site contact:</b> ' + e(contact) : ''}</div></div>
+    <table class="wo-doc-table"><thead><tr><th rowspan="2">SNo</th><th rowspan="2" style="text-align:left">Material Name</th><th rowspan="2">Unit</th><th rowspan="2" class="num">Unit Price</th><th rowspan="2" class="num">Ordered Qty</th><th colspan="2">CGST</th><th colspan="2">SGST</th><th rowspan="2" class="num">Total Amount</th></tr>
+      <tr><th>%</th><th>Amt</th><th>%</th><th>Amt</th></tr></thead><tbody>${rows}</tbody></table>
+    <table class="wo-doc-table" style="margin-top:8px"><tr><th>Total taxable amount</th><th>Total tax amount</th><th>Total order amount</th></tr><tr><td class="num">₹${f2(tb)}</td><td class="num">₹${f2(tg)}</td><td class="num"><b>₹${f2(total)}</b></td></tr></table>
+    <div style="border:1px solid #000;text-align:center;font-weight:700;font-size:11px;padding:7px;margin:8px 0">${purWords(total)}</div>
+    <table class="wo-doc-table" style="margin-top:8px"><tr><th>Prepared by</th><th>Authorised by</th><th>Approved by</th></tr>
+      <tr><td style="height:46px">Created ${d(o.created_at)}</td><td>${o.approved_at ? 'Approved ' + d(o.approved_at) : 'Pending'}</td><td>${o.approved_at ? 'Approved ' + d(o.approved_at) : 'Pending'}</td></tr></table>
+    <div style="font-size:11px;margin-top:14px;page-break-inside:avoid"><b>Terms &amp; Conditions</b><ol style="margin:4px 0 0 18px;padding:0;line-height:1.5">${terms.map(t => `<li>${e(t)}</li>`).join('')}</ol></div>
+    <div style="display:flex;justify-content:space-between;margin-top:46px;font-size:12px;page-break-inside:avoid"><div>Supplier acceptance<br><br>Signature &amp; seal</div><div style="text-align:right">For Cameo Constructions &amp; Infrastructure<br><br>Authorised signatory (signature &amp; seal)</div></div>
     ${buildPrintFooter()}</div>`;
-  setTimeout(() => printWithFilename(`CCI PO ${o.po_no.replace(/\//g,'-')}`), 100);
+  setTimeout(() => printWithFilename(`CCI PO ${String(poNo).replace(/\//g,'-')}${live ? '' : ' DRAFT'} ${s.name || ''}`.trim()), 100);
 }
 
 /* ---------- GRN list ---------- */
@@ -7128,10 +7159,10 @@ async function createProject(name, location, client_name, start_year, abbreviati
   } catch(err){ toast('Could not reach the server — please try again.', true); console.error(err); return null; }
 }
 
-async function updateProject(projectId, name, location, client_name, start_year, abbreviation){
+async function updateProject(projectId, name, location, client_name, start_year, abbreviation, extra){
   try{
     const { data, error } = await withRetry(() =>
-      sb.from('ra_projects').update({ name, location, client_name, start_year, abbreviation: abbreviation || null }).eq('id', projectId).select().single()
+      sb.from('ra_projects').update({ name, location, client_name, start_year, abbreviation: abbreviation || null, ...(extra || {}) }).eq('id', projectId).select().single()
     );
     if(error){ toast(error.message, true); return null; }
     toast('Project updated.');
@@ -7493,6 +7524,11 @@ function openEditProjectModal(project){
     <div class="field"><label>Client name</label><input id="epClient" list="clientNames" value="${escapeHtml(project.client_name||'')}"></div>
     <div class="field"><label>Year of project start</label><input id="epYear" type="number" min="2000" max="2100" step="1" value="${project.start_year||''}"></div>
     <div class="field"><label>Project abbreviation (used in bill numbers for new bills; existing bill numbers do not change)</label><input id="epAbbr" maxlength="8" style="text-transform:uppercase;" value="${escapeHtml(project.abbreviation||'')}"></div>
+    <div style="font-weight:700;font-size:12px;margin:12px 0 4px;color:var(--navy)">Site contact (printed on Purchase Orders)</div>
+    <div class="field"><label>Project Manager name</label><input id="epPmName" value="${escapeHtml(project.pm_name||'')}"></div>
+    <div class="field"><label>Project Manager mobile</label><input id="epPmPhone" inputmode="tel" value="${escapeHtml(project.pm_phone||'')}"></div>
+    <div class="field"><label>Project Manager email</label><input id="epPmEmail" type="email" value="${escapeHtml(project.pm_email||'')}"></div>
+    <div class="field"><label>Site delivery address (used as default on POs)</label><textarea id="epSiteAddr" rows="2">${escapeHtml(project.site_address||'')}</textarea></div>
     <div class="modal-actions">
       <button class="btn" onclick="closeModal()">Cancel</button>
       <button class="btn primary" id="epSave">Save Changes</button>
@@ -7507,7 +7543,9 @@ function openEditProjectModal(project){
     const abbr = document.getElementById('epAbbr').value.trim().toUpperCase();
     if(!name){ toast('Project name is required.', true); return; }
     if(!/^[A-Z0-9]{2,8}$/.test(abbr)){ toast('Enter a 2–8 letter project abbreviation (letters/numbers only).', true); return; }
-    const p = await updateProject(project.id, name, loc, client || null, year, abbr);
+    const p = await updateProject(project.id, name, loc, client || null, year, abbr, {
+      pm_name: document.getElementById('epPmName').value.trim() || null, pm_phone: document.getElementById('epPmPhone').value.trim() || null,
+      pm_email: document.getElementById('epPmEmail').value.trim() || null, site_address: document.getElementById('epSiteAddr').value.trim() || null });
     if(p){ closeModal(); await loadProjects(); }
   };
 }
