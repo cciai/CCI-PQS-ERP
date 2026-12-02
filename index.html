@@ -3257,7 +3257,7 @@ function purRenderForm(project, body){
         <td><button class="btn tiny" data-del="${i}" title="Remove line">✕</button></td></tr>`).join('')}</tbody></table></div>
     <button class="btn tiny" id="pfAdd">+ Add line</button>
     <div id="pfTot" style="text-align:right;margin:10px 0;font-size:13px"></div>
-    <div class="field"><label>Terms &amp; conditions</label><textarea id="pfTerms" rows="5">${escapeHtml(F.terms)}</textarea></div>
+    <div class="field"><label>Terms &amp; conditions</label><textarea id="pfTerms" rows="12">${escapeHtml(F.terms)}</textarea></div>
     <div class="field"><label>Internal remarks (not printed)</label><input id="pfRem" value="${escapeHtml(F.remarks)}"></div>
     <div class="modal-actions" style="margin-top:14px;">
       <button class="btn" id="pfCancel">Cancel</button>
@@ -3450,7 +3450,7 @@ function purPrintPO(project, o, lines){
       <td class="num">${(l.gst_pct||0)/2}%</td><td class="num">${f2(g/2)}</td><td class="num">${(l.gst_pct||0)/2}%</td><td class="num">${f2(g/2)}</td><td class="num">${f2(basic+g)}</td></tr>`; }).join('');
   const total = o.total_amount != null && live ? Number(o.total_amount) : tb + tg;
   const draftMark = live ? '' : `<div class="wo-doc-draftmark">DRAFT<small>NOT APPROVED</small></div><div class="wo-doc-draftnote">DRAFT PURCHASE ORDER — NOT APPROVED. For review only; not valid for supply.</div>`;
-  const terms = String(o.terms || '').split('\n').filter(x => x.trim()).map(x => x.replace(/^\s*\d+[\.\)]\s*/, ''));
+  const terms = String(o.terms || PUR_TERMS).split('\n').filter(x => x.trim()).map(x => x.replace(/^\s*\d+[\.\)]\s*/, ''));
   document.getElementById('printArea').innerHTML = `<div class="wo-doc">${draftMark}${buildPrintHeader(true)}
     <table style="width:100%;margin-bottom:10px"><tr><td style="vertical-align:top;font-size:11.5px;line-height:1.5"><b>To / Supplier:</b><br><b>${e(s.name||'')}</b><br>${e(s.address||'')}${s.phone ? '<br>Phone: ' + e(s.phone) : ''}${s.email ? '<br>Email: ' + e(s.email) : ''}${s.gst_no ? '<br>GST No: ' + e(s.gst_no) : ''}</td>
       <td style="text-align:right;vertical-align:top"><div style="font-size:20px;font-weight:700;color:#1B3A6B;letter-spacing:.04em">PURCHASE ORDER</div><div style="font-size:20px;font-weight:700;color:#1B3A6B">#${e(poNo)}</div></td></tr></table>
