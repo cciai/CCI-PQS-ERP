@@ -2988,6 +2988,7 @@ function renderBudgetTab(project){
       <button class="btn tiny" id="budgetExportPdfBtn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> PDF</button>
       <button class="btn tiny" id="budMatBtn">Materials budget</button>
       ${canEditBudgetItems() ? `<button class="btn tiny" id="budGenBtn">Generate materials from norms</button>` : ''}
+      ${canEditBudgetItems() && !state.stages.some(x => x.name === 'Common (site-wide)' && !x.parent_stage_id) ? `<button class="btn tiny" id="budCommonBtn" title="One site-wide stage for plant & machinery, supervision and bulk materials">＋ Common (site-wide) stage</button>` : ''}
       <span id="copyToolbar"></span>
     </div>
     <div class="blueprint" style="border:1px solid var(--paper-line); background:#fff;">
@@ -2999,6 +3000,11 @@ function renderBudgetTab(project){
   tabContent.querySelectorAll('[data-bt]').forEach(b => b.onclick = () => { state.budType = b.dataset.bt; renderBudgetTab(project); });
   document.getElementById('budMatBtn').onclick = () => budMaterialsModal(project);
   const gb = document.getElementById('budGenBtn'); if(gb) gb.onclick = () => budGenModal(project);
+  const cb2 = document.getElementById('budCommonBtn'); if(cb2) cb2.onclick = async () => {
+    const { data: id, error } = await sb.rpc('pur_common_stage', { p_project: project.id }); if(error) return purErr(error);
+    const { data: st } = await sb.from('ra_wbs_stages').select('*').eq('id', id).single(); if(st && !state.stages.some(x => x.id === st.id)) state.stages.push(st);
+    state.expanded[id] = true; toast('Common (site-wide) stage added — add P, Z and bulk M lines under it.'); renderMain();
+  };
   document.getElementById('addRootStageBtn').onclick = () => {
     state.addingStageTo = (state.addingStageTo && state.addingStageTo.parentId === null) ? null : { projectId: project.id, parentId: null };
     renderBudgetTab(project);
@@ -6769,7 +6775,7 @@ function renderStageNode(stage){
     ${directlyLocked ? `<span class="lock-badge lock-badge-own" title="${stage.lock_reason ? escapeHtml(stage.lock_reason) : 'Billing locked by Owner'}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Locked</span>` : ''}
     ${inheritedLock ? `<span class="lock-badge lock-badge-inherited" title="A stage above this one is locked"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Inherited</span>` : ''}
     <span class="stage-actions">
-      ${canEditBudgetItems() && stage.category_type==='billable' ? `<button class="icon-btn add-item">+ Item</button>` : ''}
+      ${canEditBudgetItems() ? `<button class="icon-btn add-item">+ Item</button>` : ''}
       ${canEditBudgetItems() ? `<button class="icon-btn add-sub">+ Stage</button>` : ''}
       ${canMove ? `<button class="icon-btn mv-up" title="Move up">▲</button><button class="icon-btn mv-down" title="Move down">▼</button><button class="icon-btn mv-out" title="Outdent — move one level up">◀</button><button class="icon-btn mv-in" title="Indent — move inside the stage above">▶</button>` : ''}
       ${canEditBudgetItems() ? `<button class="icon-btn dup">⧉ Duplicate</button>` : ''}
@@ -6825,7 +6831,7 @@ function renderStageNode(stage){
   wrap.appendChild(row);
 
   if(expanded){
-    const showTable = items.length > 0 || state.addingItemToStage === stage.id;
+    const showTable = items.length > 0 || state.addingItemToStage === stage.id || (canEditBudgetItems() && (state.budType || 'ALL') !== 'ALL');
     if(showTable){
       const itemsWrap = document.createElement('div');
       itemsWrap.className = 'budget-items';
@@ -6901,7 +6907,7 @@ function renderStageNode(stage){
         itemsWrap.appendChild(r);
       });
 
-      if(items.length && canEditBudgetItems() && stage.category_type==='billable' && state.addingItemToStage !== stage.id){
+      if((items.length || (state.budType || 'ALL') !== 'ALL') && canEditBudgetItems() && state.addingItemToStage !== stage.id){
         const addTrigger = document.createElement('div');
         addTrigger.className = 'bitem-add-trigger';
         addTrigger.innerHTML = `<button class="icon-btn">+ Add item</button>`;
@@ -6910,11 +6916,13 @@ function renderStageNode(stage){
       }
 
       if(state.addingItemToStage === stage.id){
+        const defType = ['L','M','P','Z'].includes(state.budType) && (state.budType !== 'L' || stage.category_type === 'billable') ? state.budType : (stage.category_type === 'billable' ? 'L' : 'M');
         const addRow = document.createElement('div');
         addRow.className = 'bitem bitem-add';
         addRow.innerHTML = `
-          <div class="bi-desc-wrap">
-            <input class="bi-desc" placeholder="Select a standard task or type your own" autocomplete="off">
+          <div class="bi-desc-wrap" style="display:flex;gap:6px;align-items:center">
+            <select class="bi-type" title="Cost type" style="width:58px;flex:none">${['L','M','P','Z'].filter(k => k !== 'L' || stage.category_type === 'billable').map(k => `<option value="${k}" ${k===defType?'selected':''}>${k} · ${BT[k][0]}</option>`).join('')}</select>
+            <input class="bi-desc" style="flex:1;min-width:0" placeholder="${defType==='L'?'Select a standard task or type your own':'Item description'}" autocomplete="off">
           </div>
           <select class="bi-unit">
             <option value="" disabled selected>Unit</option>
@@ -6929,6 +6937,7 @@ function renderStageNode(stage){
             <option value="MT">MT</option>
             <option value="kg">kg</option>
             <option value="P.sft">P.sft</option>
+            <option value="KG">KG</option><option value="Nos">Nos</option><option value="Ltr">Ltr</option><option value="Bag">Bag</option><option value="Rft">Rft</option><option value="Roll">Roll</option><option value="Set">Set</option><option value="Month">Month</option>
           </select>
           <input class="bi-qty" type="number" inputmode="decimal" step="0.001" placeholder="Qty">
           <input class="bi-rate" type="number" inputmode="decimal" step="0.01" placeholder="Rate ₹">
@@ -7002,7 +7011,7 @@ function renderStageNode(stage){
           const rate = rateInput.value ? parseFloat(rateInput.value) : null;
           if(!description || !unit || isNaN(qty)){ toast('Description, unit and quantity are required.', true); return; }
           addRow.querySelector('.bi-save').disabled = true;
-          const created = await createBudgetItem(stage.id, description, unit, qty, rate);
+          const created = await createBudgetItem(stage.id, description, unit, qty, rate, addRow.querySelector('.bi-type').value);
           addRow.querySelector('.bi-save').disabled = false;
           if(created){
             // Optimistic local update — no network round-trip, no reload flicker.
