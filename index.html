@@ -7525,8 +7525,9 @@ function openEditProjectModal(project){
     <div class="field"><label>Year of project start</label><input id="epYear" type="number" min="2000" max="2100" step="1" value="${project.start_year||''}"></div>
     <div class="field"><label>Project abbreviation (used in bill numbers for new bills; existing bill numbers do not change)</label><input id="epAbbr" maxlength="8" style="text-transform:uppercase;" value="${escapeHtml(project.abbreviation||'')}"></div>
     <div style="font-weight:700;font-size:12px;margin:12px 0 4px;color:var(--navy)">Site contact (printed on Purchase Orders)</div>
-    <div class="field"><label>Project Manager name</label><input id="epPmName" value="${escapeHtml(project.pm_name||'')}"></div>
-    <div class="field"><label>Project Manager mobile</label><input id="epPmPhone" inputmode="tel" value="${escapeHtml(project.pm_phone||'')}"></div>
+    <div class="field"><label>Project Manager (from EAGLES staff)</label><select id="epPmStaff"><option value="">Loading staff…</option></select></div>
+    <div class="field"><label>Project Manager mobile (fills automatically)</label><input id="epPmPhone" inputmode="tel" value="${escapeHtml(project.pm_phone||'')}"></div>
+    <input type="hidden" id="epPmName" value="${escapeHtml(project.pm_name||'')}">
     <div class="field"><label>Project Manager email</label><input id="epPmEmail" type="email" value="${escapeHtml(project.pm_email||'')}"></div>
     <div class="field"><label>Site delivery address (used as default on POs)</label><textarea id="epSiteAddr" rows="2">${escapeHtml(project.site_address||'')}</textarea></div>
     <div class="modal-actions">
@@ -7534,6 +7535,14 @@ function openEditProjectModal(project){
       <button class="btn primary" id="epSave">Save Changes</button>
     </div>
   `);
+  (async () => {
+    const sel = document.getElementById('epPmStaff');
+    const { data } = await sb.from('staff_directory').select('ea_user_id,name,phone').eq('active', true).order('name');
+    const staff = data || [];
+    sel.innerHTML = `<option value="">— not assigned —</option>` + staff.map(x => `<option value="${x.ea_user_id}" ${x.ea_user_id === project.pm_staff_id ? 'selected' : ''}>${escapeHtml(x.name)}</option>`).join('');
+    if(project.pm_name && !project.pm_staff_id) sel.insertAdjacentHTML('beforeend', `<option value="" selected>${escapeHtml(project.pm_name)} (typed earlier)</option>`);
+    sel.onchange = () => { const x = staff.find(z => z.ea_user_id === sel.value); document.getElementById('epPmName').value = x ? x.name : ''; document.getElementById('epPmPhone').value = x ? (x.phone || '') : ''; };
+  })();
   document.getElementById('epSave').onclick = async () => {
     const name = document.getElementById('epName').value.trim();
     const loc = document.getElementById('epLoc').value.trim();
@@ -7544,7 +7553,7 @@ function openEditProjectModal(project){
     if(!name){ toast('Project name is required.', true); return; }
     if(!/^[A-Z0-9]{2,8}$/.test(abbr)){ toast('Enter a 2–8 letter project abbreviation (letters/numbers only).', true); return; }
     const p = await updateProject(project.id, name, loc, client || null, year, abbr, {
-      pm_name: document.getElementById('epPmName').value.trim() || null, pm_phone: document.getElementById('epPmPhone').value.trim() || null,
+      pm_staff_id: document.getElementById('epPmStaff').value || null, pm_name: document.getElementById('epPmName').value.trim() || null, pm_phone: document.getElementById('epPmPhone').value.trim() || null,
       pm_email: document.getElementById('epPmEmail').value.trim() || null, site_address: document.getElementById('epSiteAddr').value.trim() || null });
     if(p){ closeModal(); await loadProjects(); }
   };
