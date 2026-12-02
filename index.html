@@ -416,6 +416,7 @@
   .overlay{ position:fixed; inset:0; background:rgba(10,15,25,0.55); display:none; align-items:center; justify-content:center; z-index:50; }
   .overlay.show{ display:flex; }
   .modal{ background:#fff; border-radius:12px; padding:24px 26px; width:380px; max-width:90vw; box-shadow:0 30px 80px rgba(0,0,0,0.4); }
+  .modal.wide{ width:min(1040px,94vw); max-width:94vw; max-height:90vh; overflow:auto; }
   .modal h3{ font-family:'Barlow Condensed',sans-serif; margin:0 0 16px; font-size:17px; }
   .radio-row{ display:flex; gap:10px; }
   .radio-row label{ display:flex; align-items:center; gap:6px; font-size:13px; font-weight:500; text-transform:none; letter-spacing:0; color:var(--ink); }
@@ -2930,13 +2931,13 @@ function budTypeStrip(){
   return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 4px">${card('ALL','ALL COSTS',all,(state.budgetItems||[]).length,'#4A4538')}${['L','M','P','Z'].map(k => card(k, k + ' · ' + BT[k][0].toUpperCase(), tot[k], cnt[k], BT[k][1])).join('')}</div><div class="meta" style="margin:0 0 12px;font-size:11.5px">${cur==='ALL'?'Showing every cost type. New lines are added as <b>L</b> (labour) — pick M, P or Z above to add those.':'Showing <b>'+BT[cur][0]+'</b> lines only. New lines are added as <b>'+cur+'</b>.'}</div>`;
 }
 async function budMaterialsModal(project){
-  openModal(`<h3>Materials budget</h3><div class="loading">Loading…</div>`);
+  openWideModal(`<h3>Materials budget</h3><div class="loading">Loading…</div>`);
   const { data, error } = await sb.rpc('pur_mat_budget_summary', { p_project: project.id });
-  if(error){ openModal(`<h3>Materials budget</h3><div class="locked-note">${escapeHtml(error.message)}</div><div class="modal-actions"><button class="btn" onclick="closeModal()">Close</button></div>`); return; }
+  if(error){ openWideModal(`<h3>Materials budget</h3><div class="locked-note">${escapeHtml(error.message)}</div><div class="modal-actions"><button class="btn" onclick="closeModal()">Close</button></div>`); return; }
   const st = data.stage || [], cm = data.common || [], unp = st.reduce((a,x) => a + x.unpriced, 0) + cm.filter(x => x.unpriced).length;
   const left = (b, o) => b > 0 ? Math.round((1 - o / b) * 100) : null;
   const bar = (b, o) => { const p = b > 0 ? Math.min(100, o / b * 100) : 0, over = b > 0 && o > b; return `<div style="height:5px;background:#EFEAD9;border-radius:3px;min-width:70px"><div style="height:5px;width:${p}%;border-radius:3px;background:${over?'#C53030':'#B7791F'}"></div></div>`; };
-  openModal(`<div style="min-width:min(980px,92vw)"><h3 style="margin-bottom:2px">Materials budget — ${escapeHtml(project.name)}</h3>
+  openWideModal(`<div><h3 style="margin-bottom:2px">Materials budget — ${escapeHtml(project.name)}</h3>
    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 14px">
      <div class="bd-card" style="flex:1"><span class="qv-label">TOTAL MATERIALS BUDGET</span><div class="bd-value">₹${fmtNum(data.total_budget)}</div>${unp ? `<div class="meta" style="color:#B7791F">${unp} line${unp===1?'':'s'} without a rate — total will rise once priced</div>` : ''}</div>
      <div class="bd-card" style="flex:1"><span class="qv-label">ORDERED SO FAR</span><div class="bd-value">₹${fmtNum(data.total_ordered)}</div><div class="meta">${data.total_budget>0?Math.round(data.total_ordered/data.total_budget*100)+'% of budget':''}</div></div></div>
@@ -2948,12 +2949,12 @@ async function budMaterialsModal(project){
    <div class="modal-actions"><button class="btn" onclick="closeModal()">Close</button></div></div>`);
 }
 async function budGenModal(project){
-  openModal(`<h3>Generate materials from norms</h3><div class="loading">Reading budget…</div>`);
+  openWideModal(`<h3>Generate materials from norms</h3><div class="loading">Reading budget…</div>`);
   const [pv, nl] = await Promise.all([ sb.rpc('pur_mat_budget_gen', { p_project: project.id, p_apply: false }), sb.rpc('pur_norm_list') ]);
-  if(pv.error){ openModal(`<h3>Generate materials from norms</h3><div class="locked-note">${escapeHtml(pv.error.message)}</div><div class="modal-actions"><button class="btn" onclick="closeModal()">Close</button></div>`); return; }
+  if(pv.error){ openWideModal(`<h3>Generate materials from norms</h3><div class="locked-note">${escapeHtml(pv.error.message)}</div><div class="modal-actions"><button class="btn" onclick="closeModal()">Close</button></div>`); return; }
   const rows = pv.data || [], norms = nl.data || [], c = a => rows.filter(r => r.action === a).length, todo = c('new') + c('update');
   const chip = a => ({ new:['New','#2F855A'], update:['Update','#B7791F'], same:['Up to date','#8B8676'], kept:['Edited by hand — kept','#2B6CB0'] }[a]);
-  openModal(`<div style="min-width:min(900px,92vw)"><h3 style="margin-bottom:4px">Generate materials from norms</h3>
+  openWideModal(`<div><h3 style="margin-bottom:4px">Generate materials from norms</h3>
    <div class="meta" style="margin-bottom:10px">Material lines are worked out from your labour lines using the norms below, and placed under the same stage. Nothing changes until you press Apply. Lines you edit by hand are never overwritten.</div>
    <div style="border:1px solid var(--paper-line);margin-bottom:12px"><table class="wo-doc-table" style="width:100%;font-size:12.5px"><thead><tr><th style="text-align:left">Norm</th><th style="text-align:left">Applies to</th><th style="width:110px">Factor</th><th style="width:70px">Save</th></tr></thead><tbody>
    ${norms.map(n => `<tr><td>${escapeHtml(n.material)} <span class="meta">${escapeHtml(n.unit)}</span></td><td class="meta">${escapeHtml(n.parent_like.replace('%',''))} lines (${n.basis==='MT'?'per MT':'per m²'})</td><td><input type="number" step="any" value="${n.factor}" data-nf="${n.id}" style="width:80px" ${(myRole==='owner'||myRole==='pm')?'':'disabled'}></td><td>${(myRole==='owner'||myRole==='pm')?`<button class="btn tiny" style="width:auto" data-ns="${n.id}">Save</button>`:''}</td></tr>`).join('')}</tbody></table></div>
@@ -7453,7 +7454,8 @@ function ordinal(n){ const s=['th','st','nd','rd']; const v=n%100; return (s[(v-
    MODALS
 ============================================================================ */
 function openModal(html){ document.getElementById('modalBody').innerHTML = html; document.getElementById('overlay').classList.add('show'); }
-function closeModal(){ document.getElementById('overlay').classList.remove('show'); }
+function closeModal(){ document.getElementById('overlay').classList.remove('show'); document.getElementById('modalBody').classList.remove('wide'); }
+function openWideModal(html){ openModal(html); document.getElementById('modalBody').classList.add('wide'); }
 document.getElementById('overlay').addEventListener('click', (e)=>{ if(e.target.id === 'overlay') closeModal(); });
 
 // Keyboard support for every modal, without needing to wire each one individually:
