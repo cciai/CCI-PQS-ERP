@@ -106,7 +106,7 @@ async function loadProject(){
   const [a,b] = await Promise.all([ sb.rpc('site_subs',{p_project:S.project.id}), sb.rpc('site_floors',{p_project:S.project.id}) ]);
   if(a.error || b.error){ return app(`<div class="center"><div class="err">${esc(showErr(a.error||b.error))}</div><button class="btn" onclick="boot()">Try again</button></div>`); }
   S.subs = a.data || []; S.floors = b.data || []; S.lines = []; S.pick = { floor:'', item:'', flats:[], wl:'', qty:'' };
-  S.subId = ''; S.woId = ''; M.pos = null; M.items = null; M.po = null; M.issue = null; render();
+  S.subId = ''; S.woId = ''; M.pos = null; M.items = null; M.isubs = null; M.po = null; M.issue = null; render();
 }
 function header(){
   const multi = S.ctx.projects.length > 1;
@@ -327,11 +327,13 @@ function matFix(seg){
 }
 async function matStock(seg){
   if(!M.items){ const r = await sb.rpc('site_budget_items',{p_project:S.project.id}); M.items = r.error ? [] : (r.data || []); }
+  if(!M.isubs){ const r = await sb.rpc('site_issue_subs',{p_project:S.project.id}); M.isubs = r.error ? [] : (r.data || []); }
   let h = seg;
   if(M.issue){
     const m = M.issue;
     h += `<div class="card"><b>Issue / use material</b><div class="note">${esc(m.material)} · in stock ${fnum(m.balance)} ${esc(m.unit)}</div>
       <label>Quantity used (${esc(m.unit)})</label><input id="iq" type="number" inputmode="decimal" step="any">
+      <label>Issue to (subcontractor)</label><select id="isub"><option value="">— Own use / not to a subcontractor —</option>${(M.isubs||[]).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
       <label>Used for (optional)</label><select id="ib"><option value="">—</option>${M.items.map(b => `<option value="${b.id}">${esc(b.description)}</option>`).join('')}</select>
       <label>Remarks (optional)</label><input id="ir" placeholder="e.g. 3rd floor slab">
       <button class="btn" id="isave" ${S.ctx.preview?'disabled':''}>${S.ctx.preview?'Disabled in preview':'Save'}</button><button class="btn alt" id="icancel">Back</button></div>`;
@@ -339,7 +341,7 @@ async function matStock(seg){
     h += M.stock.length ? M.stock.map((r,i) => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><b>${esc(r.material)}</b><div class="note">Received ${fnum(r.received)} · used ${fnum(r.issued)} ${esc(r.unit)}</div></div>
       <div style="text-align:right"><div style="font:700 21px 'Barlow',sans-serif;${r.balance<=0?'color:var(--red)':''}">${fnum(r.balance)}</div><div class="note" style="margin:0">${esc(r.unit)}</div></div></div>
       ${r.balance>0?`<button class="btn alt" style="padding:10px;margin-top:8px" data-iss="${i}">Issue / use</button>`:''}</div>`).join('') : `<div class="card note">No stock yet. It appears here once goods are received.</div>`;
-    if(M.recent.issues.length) h += `<h2 style="font-size:19px;margin-top:18px">Recently used</h2>` + M.recent.issues.slice(0,8).map(x => `<div class="line"><div>${esc(x.material)}<div class="note">${new Date(x.issue_date).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}${x.remarks?' · '+esc(x.remarks):''}</div></div><b>${fnum(x.qty)} ${esc(x.unit)}</b></div>`).join('');
+    if(M.recent.issues.length) h += `<h2 style="font-size:19px;margin-top:18px">Recently used</h2>` + M.recent.issues.slice(0,8).map(x => `<div class="line"><div>${esc(x.material)}<div class="note">${new Date(x.issue_date).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}${x.issued_to?' · to '+esc(x.issued_to):''}${x.remarks?' · '+esc(x.remarks):''}</div></div><b>${fnum(x.qty)} ${esc(x.unit)}</b></div>`).join('');
   }
   $('body').innerHTML = h;
   document.querySelectorAll('[data-iss]').forEach(b => b.onclick = () => { M.issue = M.stock[+b.dataset.iss]; matView(); });
@@ -347,7 +349,7 @@ async function matStock(seg){
   const is = $('isave'); if(is) is.onclick = async () => {
     const q = parseFloat($('iq').value); if(!(q > 0)){ S.msg = { ok:false, t:'Enter the quantity used.' }; return render(); }
     is.disabled = true;
-    const { error } = await sb.rpc('site_issue_submit', { p_project:S.project.id, p:{ material:M.issue.material, unit:M.issue.unit, qty:q, budget_item_id:$('ib').value, remarks:$('ir').value } });
+    const { error } = await sb.rpc('site_issue_submit', { p_project:S.project.id, p:{ material:M.issue.material, unit:M.issue.unit, qty:q, budget_item_id:$('ib').value, subcontractor_id:$('isub').value, remarks:$('ir').value } });
     if(error){ S.msg = { ok:false, t:showErr(error) }; return render(); }
     S.msg = { ok:true, t:'Saved. Stock updated.' }; M.issue = null; M.pos = null; render(); window.scrollTo(0,0);
   };
