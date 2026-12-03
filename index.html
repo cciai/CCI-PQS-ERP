@@ -7883,7 +7883,7 @@ function printTable(title, subtitle, headers, rows, filename){
    SALES — customers, issuing companies, sales invoices, receipts (Owner / Accounts)
 ============================================================================ */
 function canSales(){ return myRole === 'owner' || myRole === 'accounts'; }
-const SAL = { tab:'invoices', companies:[], customers:[], invoices:[], f:{ company:'', status:'', q:'' }, openId:null, ed:null };
+const SAL = { tab:'invoices', companies:[], banks:[], customers:[], invoices:[], f:{ company:'', status:'', q:'' }, openId:null, ed:null };
 const salF2 = v => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits:2, maximumFractionDigits:2 });
 const salStatus = { draft:['Draft','#8B8676'], issued:['Issued','#2F855A'], cancelled:['Cancelled','#C53030'] };
 function salChip(st, extra){ const x = salStatus[st] || [st,'#888']; return `<span style="display:inline-block;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;background:${extra ? extra[1] : x[1]}">${extra ? extra[0] : x[0]}</span>`; }
@@ -7891,9 +7891,9 @@ function salWords(n){
   return purWords(n).toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace('Indian Rupees', 'Indian Rupee').replace(/ And /g, ' and ');
 }
 async function salLoad(){
-  const [co, cu, iv] = await Promise.all([ sb.rpc('sal_company_list'), sb.rpc('sal_customer_list'), sb.rpc('sal_invoice_list', { p_company: SAL.f.company || null, p_status: SAL.f.status || null }) ]);
-  const err = co.error || cu.error || iv.error; if(err){ purErr(err); }
-  SAL.companies = co.data || []; SAL.customers = cu.data || []; SAL.invoices = iv.data || [];
+  const [co, cu, iv, bk] = await Promise.all([ sb.rpc('sal_company_list'), sb.rpc('sal_customer_list'), sb.rpc('sal_invoice_list', {}), sb.rpc('sal_bank_list') ]);
+  const err = co.error || cu.error || iv.error || bk.error; if(err){ purErr(err); }
+  SAL.companies = co.data || []; SAL.customers = cu.data || []; SAL.invoices = iv.data || []; SAL.banks = bk.data || [];
 }
 async function renderSalesView(){
   const main = document.getElementById('main');
@@ -7912,27 +7912,29 @@ async function renderSalesView(){
 function salInvoicesTab(){
   const body = document.getElementById('salBody');
   const q = SAL.f.q.trim().toLowerCase();
-  const rows = SAL.invoices.filter(i => !q || [i.invoice_no, i.customer_name, i.project_ref, i.po_ref].join(' ').toLowerCase().includes(q));
+  const inCo = SAL.invoices.filter(i => !SAL.f.company || i.company_id === SAL.f.company);
+  const rows = inCo.filter(i => (!SAL.f.status || i.status === SAL.f.status) && (!q || [i.invoice_no, i.customer_name, i.project_ref, i.po_ref].join(' ').toLowerCase().includes(q)));
   const issued = rows.filter(i => i.status === 'issued');
   const billed = issued.reduce((t,i) => t + Number(i.total), 0), recv = issued.reduce((t,i) => t + Number(i.received), 0);
   const today = new Date(new Date().toDateString());
   const overdue = issued.filter(i => Number(i.total) - Number(i.received) > 0.5 && i.due_date && new Date(i.due_date) < today).reduce((t,i) => t + Number(i.total) - Number(i.received), 0);
   const card = (l, v, c) => `<div class="card" style="padding:14px 16px"><div class="meta" style="text-transform:uppercase;letter-spacing:.06em;font-size:10.5px">${l}</div><div style="font:700 22px 'Barlow Condensed',sans-serif;${c ? 'color:' + c : ''}">${v}</div></div>`;
-  body.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">
+  const coTab = (id, name) => { const n = SAL.invoices.filter(i => !id || i.company_id === id).length; const on = (SAL.f.company || '') === id; return `<button class="btn tiny ${on ? 'primary' : ''}" style="width:auto;padding:7px 14px;font-size:12.5px" data-salco-tab="${id}">${escapeHtml(name)} <span style="opacity:.7">(${n})</span></button>`; };
+  body.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${coTab('', 'All companies')}${SAL.companies.filter(c => c.active || SAL.invoices.some(i => i.company_id === c.id)).map(c => coTab(c.id, c.name)).join('')}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">
       ${card('Invoiced (issued)', '₹' + fmtRs(billed))}${card('Received', '₹' + fmtRs(recv), 'var(--green)')}${card('Outstanding', '₹' + fmtRs(billed - recv), billed - recv > 0.5 ? 'var(--red)' : '')}${card('Overdue', '₹' + fmtRs(overdue), overdue > 0.5 ? 'var(--red)' : '')}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
       <input id="salQ" placeholder="Search invoice no., customer, reference…" value="${escapeHtml(SAL.f.q)}" style="flex:1;min-width:220px">
-      <select id="salFCo" style="width:auto"><option value="">All companies</option>${SAL.companies.map(c => `<option value="${c.id}" ${SAL.f.company === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select>
       <select id="salFSt" style="width:auto"><option value="">All statuses</option>${Object.keys(salStatus).map(s => `<option value="${s}" ${SAL.f.status === s ? 'selected' : ''}>${salStatus[s][0]}</option>`).join('')}</select></div>
     <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px;min-width:820px"><thead><tr><th style="text-align:left">Invoice no.</th><th>Date</th><th style="text-align:left">Customer</th><th style="text-align:left">Company</th><th class="num">Total ₹</th><th class="num">Received ₹</th><th class="num">Balance ₹</th><th>Due</th><th>Status</th></tr></thead><tbody>
     ${rows.length ? rows.map(i => { const bal = Number(i.total) - Number(i.received); const od = i.status === 'issued' && bal > 0.5 && i.due_date && new Date(i.due_date) < today;
       return `<tr data-salinv="${i.id}" style="cursor:pointer"><td style="font-weight:600;white-space:nowrap">${escapeHtml(i.invoice_no || 'DRAFT')}</td><td style="white-space:nowrap">${purDate(i.invoice_date)}</td><td>${escapeHtml(i.customer_name)}</td><td>${escapeHtml(i.company_name)}</td><td class="num">${salF2(i.total)}</td><td class="num">${i.status === 'issued' ? salF2(i.received) : ''}</td><td class="num" style="${bal > 0.5 && i.status === 'issued' ? 'font-weight:600' : ''}">${i.status === 'issued' ? (bal > 0.5 ? salF2(bal) : '✓ paid') : ''}</td><td style="white-space:nowrap;${od ? 'color:#C53030;font-weight:700' : ''}">${i.status === 'issued' ? purDate(i.due_date) : ''}</td><td>${salChip(i.status, od ? ['Overdue','#C53030'] : (i.status === 'issued' && bal <= 0.5 ? ['Paid','#2F855A'] : null))}</td></tr>`; }).join('')
       : `<tr><td colspan="9" style="text-align:center;padding:18px;color:#8B8676">No invoices yet. Click “＋ New invoice”.</td></tr>`}</tbody></table></div>`;
   document.getElementById('salQ').oninput = e => { SAL.f.q = e.target.value; const p = e.target.selectionStart; salInvoicesTab(); const x = document.getElementById('salQ'); x.focus(); x.setSelectionRange(p, p); };
-  document.getElementById('salFCo').onchange = e => { SAL.f.company = e.target.value; renderSalesView(); };
-  document.getElementById('salFSt').onchange = e => { SAL.f.status = e.target.value; renderSalesView(); };
+  body.querySelectorAll('[data-salco-tab]').forEach(b => b.onclick = () => { SAL.f.company = b.dataset.salcoTab; salInvoicesTab(); });
+  document.getElementById('salFSt').onchange = e => { SAL.f.status = e.target.value; salInvoicesTab(); };
   body.querySelectorAll('[data-salinv]').forEach(tr => tr.onclick = () => { SAL.openId = tr.dataset.salinv; renderSalesView(); });
-  const nb = document.getElementById('salNewInv'); if(nb) nb.onclick = () => salInvoiceEditor(null);
+  const nb = document.getElementById('salNewInv'); if(nb) nb.onclick = () => salInvoiceEditor(null, SAL.f.company ? { company_id: SAL.f.company } : null);
 }
 function salCustomersTab(){
   const body = document.getElementById('salBody');
@@ -7948,8 +7950,12 @@ function salCompaniesTab(){
       <div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:16px">${escapeHtml(c.name)}</b><span class="meta">Series ${escapeHtml(c.series_prefix)} yy-yy/NN</span></div>
       <div class="meta" style="white-space:pre-line;margin:6px 0">${escapeHtml(c.address || '')}</div>
       <div class="meta">PAN ${escapeHtml(c.pan || '—')} · GSTIN ${escapeHtml(c.gstin || '—')}</div>
-      <div class="meta">Bank: ${escapeHtml(c.bank_company_name || '')} · A/c ${escapeHtml(c.bank_account_no || '—')} · ${escapeHtml(c.bank_ifsc || '')} · ${escapeHtml(c.bank_branch || '')}</div></div>`).join('') || '<div class="wo-lines-empty">No companies yet.</div>'}</div>`;
+      <div class="meta" style="margin-top:6px">Number example: <b>${escapeHtml(c.series_prefix + (c.no_sep == null ? ' ' : c.no_sep) + '26-27/' + String(c.start_no || 1).padStart(c.no_pad || 2, '0'))}</b></div>
+      <div style="margin-top:8px"><div class="meta" style="font-weight:700">Bank accounts</div>${SAL.banks.filter(b => b.company_id === c.id).map(b => `<div class="meta" style="display:flex;justify-content:space-between;gap:6px;padding:3px 0"><span>${escapeHtml(b.label)}${b.is_default ? ' <b>(default)</b>' : ''}${b.active ? '' : ' (inactive)'}</span>${isOwner() ? `<a href="#" data-salbank="${b.id}" style="font-weight:600">edit</a>` : ''}</div>`).join('') || '<div class="meta">No bank added.</div>'}
+        ${isOwner() ? `<a href="#" data-saladdbank="${c.id}" style="font-size:12px;font-weight:600">＋ Add bank</a>` : ''}</div></div>`).join('') || '<div class="wo-lines-empty">No companies yet.</div>'}</div>`;
   body.querySelectorAll('[data-salco]').forEach(el => el.onclick = () => salCompanyModal(SAL.companies.find(c => c.id === el.dataset.salco)));
+  body.querySelectorAll('[data-salbank]').forEach(a => a.onclick = e => { e.preventDefault(); e.stopPropagation(); salBankModal(SAL.banks.find(b => b.id === a.dataset.salbank)); });
+  body.querySelectorAll('[data-saladdbank]').forEach(a => a.onclick = e => { e.preventDefault(); e.stopPropagation(); salBankModal({ company_id: a.dataset.saladdbank }); });
   const b = document.getElementById('salNewCo'); if(b) b.onclick = () => salCompanyModal(null);
 }
 function salCustomerModal(c, after){
@@ -7969,6 +7975,20 @@ function salCustomerModal(c, after){
   const d = document.getElementById('cuDel');
   if(d) d.onclick = async () => { if(!confirm('Remove this customer?')) return; const { error } = await sb.rpc('sal_customer_archive', { p_id: c.id }); if(error) return purErr(error); closeModal(); renderSalesView(); };
 }
+function salBankModal(b){
+  b = b || {};
+  openModal(`<h3>${b.id ? 'Edit bank' : 'Add bank'}</h3>
+    <div class="field"><label>Short name * (shown in the invoice's bank list)</label><input id="bkLabel" value="${escapeHtml(b.label || '')}" placeholder="e.g. ICICI T.Nagar"></div>
+    <div class="field"><label>Details printed on the invoice *</label><textarea id="bkDet" rows="6" placeholder="Company name&#10;Bank, branch&#10;A/c: …&#10;IFSC: …&#10;PAN: …">${escapeHtml(b.details || '')}</textarea></div>
+    <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="bkDef" ${b.is_default ? 'checked' : ''}> Default bank for this company</label>
+    <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="bkAct" ${b.active === false ? '' : 'checked'}> Active</label>
+    <div class="modal-actions">${b.id ? '<button class="btn" id="bkDel" style="margin-right:auto;color:#C53030">Remove</button>' : ''}<button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="bkSave">Save bank</button></div>`);
+  document.getElementById('bkSave').onclick = async () => {
+    const { error } = await sb.rpc('sal_bank_save', { p: { id: b.id || null, company_id: b.company_id, label: document.getElementById('bkLabel').value, details: document.getElementById('bkDet').value, is_default: document.getElementById('bkDef').checked, active: document.getElementById('bkAct').checked } });
+    if(error) return purErr(error); closeModal(); toast('Bank saved.'); renderSalesView(); };
+  const d = document.getElementById('bkDel');
+  if(d) d.onclick = async () => { if(!confirm('Remove this bank? Issued invoices keep the bank details they were printed with.')) return; const { error } = await sb.rpc('sal_bank_delete', { p_id: b.id }); if(error) return purErr(error); closeModal(); renderSalesView(); };
+}
 function salCompanyModal(c){
   c = c || {};
   const f = (id, label, val) => `<div class="field"><label>${label}</label><input id="${id}" value="${escapeHtml(val == null ? '' : val)}"></div>`;
@@ -7976,13 +7996,17 @@ function salCompanyModal(c){
     <div class="wo-form-grid">${f('coName', 'Company name *', c.name)}${f('coPrefix', 'Invoice number prefix * (e.g. CCIPRO)', c.series_prefix)}</div>
     <div class="field"><label>Address (printed under the name)</label><textarea id="coAddr" rows="2">${escapeHtml(c.address || '')}</textarea></div>
     <div class="wo-form-grid">${f('coPan', 'PAN', c.pan)}${f('coGstin', 'GSTIN (if registered)', c.gstin)}</div>
-    <div class="wo-form-grid">${f('coBName', 'Bank — account name', c.bank_company_name)}${f('coBAcc', 'Account no.', c.bank_account_no)}${f('coBIfsc', 'IFSC', c.bank_ifsc)}${f('coBBranch', 'Branch', c.bank_branch)}</div>
-    <div class="wo-form-grid">${f('coForm', 'Form code (printed in footer)', c.form_code)}${f('coStart', 'Next invoice number in a new financial year starts at', c.start_no == null ? 1 : c.start_no)}</div>
+    <div class="meta" style="margin-bottom:6px">Bank accounts are added from the company card (＋ Add bank) and chosen on each invoice.</div>
+    <div class="wo-form-grid">${f('coForm', 'Form code (printed in footer, optional)', c.form_code)}${f('coStart', 'Next invoice number in a new financial year starts at', c.start_no == null ? 1 : c.start_no)}</div>
+    <div class="wo-form-grid">${f('coSep', 'Between prefix and year (blank = none)', c.no_sep == null ? ' ' : c.no_sep)}${f('coPad', 'Digits in the serial (2 = 07, 3 = 041)', c.no_pad || 2)}${f('coSign', 'Signatory name (printed above Authorized Signature)', c.signatory)}${f('coShip', 'Label for site address on invoice', c.ship_label || 'Ship To')}</div>
+    <div class="field"><label>Footer line (optional)</label><input id="coFoot" value="${escapeHtml(c.footer_text || '')}" placeholder="This is a Computer Generated Invoice"></div>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;margin:6px 0"><label><input type="checkbox" id="coRound" ${c.round_off ? 'checked' : ''}> Round total to nearest rupee</label><label><input type="checkbox" id="coTerms" ${c.show_terms === false ? '' : 'checked'}> Show terms &amp; due date</label><label><input type="checkbox" id="coBal" ${c.show_balance === false ? '' : 'checked'}> Show balance due</label></div>
     <div class="meta">Numbers continue automatically within a financial year (Apr–Mar). The “starts at” value is used only for a financial year with no invoice issued yet.</div>
     <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="coSave">Save company</button></div>`);
   const g = id => document.getElementById(id).value;
   document.getElementById('coSave').onclick = async () => {
-    const { error } = await sb.rpc('sal_company_save', { p: { id: c.id || null, name: g('coName'), series_prefix: g('coPrefix'), address: g('coAddr'), pan: g('coPan'), gstin: g('coGstin'), bank_company_name: g('coBName'), bank_account_no: g('coBAcc'), bank_ifsc: g('coBIfsc'), bank_branch: g('coBBranch'), form_code: g('coForm'), start_no: g('coStart') } });
+    const { error } = await sb.rpc('sal_company_save', { p: { id: c.id || null, name: g('coName'), series_prefix: g('coPrefix'), address: g('coAddr'), pan: g('coPan'), gstin: g('coGstin'), bank_company_name: c.bank_company_name, bank_account_no: c.bank_account_no, bank_ifsc: c.bank_ifsc, bank_branch: c.bank_branch, form_code: g('coForm'), start_no: g('coStart'),
+      no_sep: g('coSep'), no_pad: g('coPad'), signatory: g('coSign'), ship_label: g('coShip'), footer_text: g('coFoot'), bank_text: c.bank_text, round_off: document.getElementById('coRound').checked, show_terms: document.getElementById('coTerms').checked, show_balance: document.getElementById('coBal').checked } });
     if(error) return purErr(error); closeModal(); toast('Company saved.'); renderSalesView(); };
 }
 /* ---- invoice editor (draft) ---- */
@@ -7997,9 +8021,9 @@ async function salInvoiceEditor(id, preset){
   if(id){ const { data, error } = await sb.rpc('sal_invoice_get', { p_id: id }); if(error) return purErr(error); inv = data.invoice; lines = data.lines; }
   if(preset){ inv = Object.assign({}, inv || {}, preset); lines = (preset.lines && preset.lines.length) ? preset.lines : lines; }
   const today = new Date().toISOString().slice(0, 10);
-  if(!SAL.companies.length || !SAL.customers.length){ await salLoad(); }
+  if(!SAL.companies.length || !SAL.customers.length || !SAL.banks){ await salLoad(); }
   const projects = (state.projects || []).filter(p => !p.is_overhead);
-  const E = SAL.ed = { lines: (lines.length ? lines : [{ description:'', uom:'', qty:'', rate:'' }]).map(l => ({ description: l.description || '', uom: l.uom || '', qty: l.qty === '' ? '' : Number(l.qty), debit: Number(l.rate) < 0, rate: l.rate === '' ? '' : Math.abs(Number(l.rate)) })) };
+  const E = SAL.ed = { lines: (lines.length ? lines : [{ description:'', uom:'', qty:'', rate:'' }]).map(l => ({ description: l.description || '', uom: l.uom || '', sac: l.sac || '', qty: l.qty === '' ? '' : Number(l.qty), debit: Number(l.rate) < 0, rate: l.rate === '' ? '' : Math.abs(Number(l.rate)) })) };
   const v = k => inv ? inv[k] : '';
   const terms = (inv && inv.terms) || 'Due on Receipt';
   openWideModal(`<h3>${id ? 'Edit draft invoice' : 'New sales invoice'}</h3>
@@ -8011,13 +8035,17 @@ async function salInvoiceEditor(id, preset){
       <div class="field"><label>Terms</label><input id="siTerms" list="siTermsL" value="${escapeHtml(terms)}"><datalist id="siTermsL"><option value="Due on Receipt"><option value="Net 15"><option value="Net 30"><option value="Net 45"></datalist></div>
       <div class="field"><label>Due date</label><input type="date" id="siDue" value="${v('due_date') || ''}"></div>
       <div class="field"><label>P.O. #</label><input id="siPo" value="${escapeHtml(v('po_ref') || '')}"></div>
-      <div class="field"><label>CCI project reference</label><input id="siRef" value="${escapeHtml(v('project_ref') || '')}"></div></div>
-    <div class="field"><label>Ship to / site (printed on the invoice)</label><textarea id="siShip" rows="3">${escapeHtml(v('ship_to') || '')}</textarea></div>
-    <div style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px;min-width:760px"><thead><tr><th style="width:34px">#</th><th style="text-align:left">Item &amp; description</th><th style="width:80px">UOM</th><th style="width:90px">Qty</th><th style="width:110px">Rate ₹</th><th style="width:60px" title="Debit lines reduce the invoice (recoveries)">Debit</th><th class="num" style="width:120px">Amount ₹</th><th style="width:30px"></th></tr></thead><tbody id="siLines"></tbody></table></div>
+      <div class="field"><label>CCI project reference</label><input id="siRef" value="${escapeHtml(v('project_ref') || '')}"></div>
+      <div class="field"><label>W.O. #</label><input id="siWo" value="${escapeHtml(v('wo_ref') || '')}"></div>
+      <div class="field"><label>Place of supply</label><input id="siPos" value="${escapeHtml(inv ? (inv.place_of_supply || '') : 'Tamil Nadu (33)')}"></div>
+      <div class="field"><label>Project name (printed)</label><input id="siPname" value="${escapeHtml(v('project_name') || '')}"></div>
+      <div class="field"><label>Bank to print on invoice</label><select id="siBank"></select></div></div>
+    <div class="field"><label>Site / project location (printed on the invoice)</label><textarea id="siShip" rows="3">${escapeHtml(v('ship_to') || '')}</textarea></div>
+    <div style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px;min-width:760px"><thead><tr><th style="width:34px">#</th><th style="text-align:left">Item &amp; description</th><th style="width:80px">UOM</th><th style="width:84px">SAC</th><th style="width:90px">Qty</th><th style="width:110px">Rate ₹</th><th style="width:60px" title="Debit lines reduce the invoice (recoveries)">Debit</th><th class="num" style="width:120px">Amount ₹</th><th style="width:30px"></th></tr></thead><tbody id="siLines"></tbody></table></div>
     <div style="display:flex;gap:8px;margin:8px 0"><button class="btn tiny" style="width:auto" id="siAdd">＋ Add line</button><button class="btn tiny" style="width:auto" id="siAddDr">＋ Add debit line</button></div>
     <div style="display:grid;grid-template-columns:minmax(260px,1fr) minmax(260px,340px);gap:18px;align-items:start">
       <div><div class="wo-form-grid"><div class="field"><label>GST</label><select id="siGst"><option value="none" ${(inv && inv.gst_mode) === 'none' || !inv ? 'selected' : ''}>No GST</option><option value="intra" ${(inv && inv.gst_mode) === 'intra' ? 'selected' : ''}>CGST + SGST (same state)</option><option value="inter" ${(inv && inv.gst_mode) === 'inter' ? 'selected' : ''}>IGST (other state)</option></select></div>
-        <div class="field"><label>GST % (total)</label><input type="number" id="siPct" step="0.01" min="0" value="${inv && Number(inv.gst_pct) ? inv.gst_pct : 18}"></div><div class="field"><label>SAC / HSN</label><input id="siSac" value="${escapeHtml(v('sac') || '')}"></div></div>
+        <div class="field"><label>GST % (total)</label><input type="number" id="siPct" step="0.01" min="0" value="${inv && Number(inv.gst_pct) ? inv.gst_pct : 18}"></div><div class="field"><label>Default SAC / HSN (fills blank lines)</label><input id="siSac" value="${escapeHtml(v('sac') || '')}"></div></div>
         <div class="field"><label>Notes</label><textarea id="siNotes" rows="2">${escapeHtml(inv ? (inv.notes || '') : 'Thanks for your business.')}</textarea></div></div>
       <div id="siTot" style="background:#F7F4EC;border-radius:10px;padding:12px 14px"></div></div>
     <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn" style="width:auto" id="siSave">Save draft</button><button class="btn primary" style="width:auto" id="siIssue">Save &amp; issue</button></div>`);
@@ -8025,25 +8053,28 @@ async function salInvoiceEditor(id, preset){
   const amt = l => Math.round((Number(l.qty) || 0) * (Number(l.rate) || 0) * (l.debit ? -1 : 1) * 100) / 100;
   const totals = () => {
     const sub = E.lines.reduce((t, l) => t + amt(l), 0), mode = g('siGst').value, pct = mode === 'none' ? 0 : (Number(g('siPct').value) || 0);
-    const cg = mode === 'intra' ? Math.round(sub * pct / 200 * 100) / 100 : 0, ig = mode === 'inter' ? Math.round(sub * pct / 100 * 100) / 100 : 0, tot = sub + cg * 2 + ig;
-    g('siTot').innerHTML = `<div style="display:flex;justify-content:space-between"><span>Sub total</span><b>₹${salF2(sub)}</b></div>${mode === 'intra' ? `<div style="display:flex;justify-content:space-between"><span>CGST ${pct / 2}%</span><span>₹${salF2(cg)}</span></div><div style="display:flex;justify-content:space-between"><span>SGST ${pct / 2}%</span><span>₹${salF2(cg)}</span></div>` : ''}${mode === 'inter' ? `<div style="display:flex;justify-content:space-between"><span>IGST ${pct}%</span><span>₹${salF2(ig)}</span></div>` : ''}<div style="display:flex;justify-content:space-between;font-size:17px;margin-top:6px;border-top:1px solid #D8D2C6;padding-top:6px"><b>Total</b><b>₹${salF2(tot)}</b></div><div class="meta" style="margin-top:6px">${tot > 0 ? escapeHtml(salWords(tot)) : ''}</div>`;
+    const cg = mode === 'intra' ? Math.round(sub * pct / 200 * 100) / 100 : 0, ig = mode === 'inter' ? Math.round(sub * pct / 100 * 100) / 100 : 0, raw = sub + cg * 2 + ig, coSel = SAL.companies.find(c => c.id === g('siCo').value), rnd = coSel && coSel.round_off ? Math.round(raw) - raw : 0, tot = raw + rnd;
+    g('siTot').innerHTML = `<div style="display:flex;justify-content:space-between"><span>Sub total</span><b>₹${salF2(sub)}</b></div>${mode === 'intra' ? `<div style="display:flex;justify-content:space-between"><span>CGST ${pct / 2}%</span><span>₹${salF2(cg)}</span></div><div style="display:flex;justify-content:space-between"><span>SGST ${pct / 2}%</span><span>₹${salF2(cg)}</span></div>` : ''}${mode === 'inter' ? `<div style="display:flex;justify-content:space-between"><span>IGST ${pct}%</span><span>₹${salF2(ig)}</span></div>` : ''}${rnd ? `<div style="display:flex;justify-content:space-between"><span>Rounding</span><span>${salF2(rnd)}</span></div>` : ''}<div style="display:flex;justify-content:space-between;font-size:17px;margin-top:6px;border-top:1px solid #D8D2C6;padding-top:6px"><b>Total</b><b>₹${salF2(tot)}</b></div><div class="meta" style="margin-top:6px">${tot > 0 ? escapeHtml(salWords(tot)) : ''}</div>`;
     g('siPct').disabled = mode === 'none'; return tot;
   };
   const draw = () => {
-    g('siLines').innerHTML = E.lines.map((l, i) => `<tr><td style="text-align:center">${i + 1}</td><td><textarea data-k="description" data-i="${i}" rows="2" style="width:100%">${escapeHtml(l.description)}</textarea></td><td><input data-k="uom" data-i="${i}" value="${escapeHtml(l.uom)}"></td><td><input type="number" step="any" data-k="qty" data-i="${i}" value="${l.qty}" style="text-align:right"></td><td><input type="number" step="any" min="0" data-k="rate" data-i="${i}" value="${l.rate}" style="text-align:right"></td><td style="text-align:center"><input type="checkbox" data-k="debit" data-i="${i}" ${l.debit ? 'checked' : ''}></td><td class="num" id="siAmt${i}" style="${l.debit ? 'color:#C53030' : ''}">${salF2(amt(l))}</td><td><button class="btn tiny" data-rm="${i}" style="width:auto;color:#C53030">✕</button></td></tr>`).join('');
+    g('siLines').innerHTML = E.lines.map((l, i) => `<tr><td style="text-align:center">${i + 1}</td><td><textarea data-k="description" data-i="${i}" rows="2" style="width:100%">${escapeHtml(l.description)}</textarea></td><td><input data-k="uom" data-i="${i}" value="${escapeHtml(l.uom)}"></td><td><input data-k="sac" data-i="${i}" value="${escapeHtml(l.sac || '')}"></td><td><input type="number" step="any" data-k="qty" data-i="${i}" value="${l.qty}" style="text-align:right"></td><td><input type="number" step="any" min="0" data-k="rate" data-i="${i}" value="${l.rate}" style="text-align:right"></td><td style="text-align:center"><input type="checkbox" data-k="debit" data-i="${i}" ${l.debit ? 'checked' : ''}></td><td class="num" id="siAmt${i}" style="${l.debit ? 'color:#C53030' : ''}">${salF2(amt(l))}</td><td><button class="btn tiny" data-rm="${i}" style="width:auto;color:#C53030">✕</button></td></tr>`).join('');
     g('siLines').querySelectorAll('[data-k]').forEach(el => el.oninput = el.onchange = () => { const l = E.lines[+el.dataset.i]; l[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; const a = g('siAmt' + el.dataset.i); a.textContent = salF2(amt(l)); a.style.color = l.debit ? '#C53030' : ''; totals(); });
     g('siLines').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { if(E.lines.length > 1) E.lines.splice(+b.dataset.rm, 1); else E.lines = [{ description:'', uom:'', qty:'', rate:'', debit:false }]; draw(); totals(); });
   };
   draw(); totals();
   g('siAdd').onclick = () => { E.lines.push({ description:'', uom:'', qty:'', rate:'', debit:false }); draw(); totals(); };
   g('siAddDr').onclick = () => { E.lines.push({ description:'Debit - ( ', uom:'', qty:'', rate:'', debit:true }); draw(); totals(); };
+  const bankFill = () => { const co = g('siCo').value, list = SAL.banks.filter(b => b.company_id === co && (b.active || (inv && inv.bank_id === b.id))), cur = (inv && inv.company_id === co && inv.bank_id) || (list.find(b => b.is_default) || list[0] || {}).id;
+    g('siBank').innerHTML = `<option value="">— none —</option>` + list.map(b => `<option value="${b.id}" ${b.id === cur ? 'selected' : ''}>${escapeHtml(b.label)}${b.is_default ? ' (default)' : ''}</option>`).join(''); };
+  bankFill(); g('siCo').onchange = () => { bankFill(); totals(); };
   g('siGst').onchange = g('siPct').oninput = totals;
   const setDue = () => { const d = salDueFromTerms(g('siDate').value, g('siTerms').value); if(d) g('siDue').value = d; };
   g('siTerms').onchange = g('siDate').onchange = setDue; if(!inv) setDue();
-  g('siProj').onchange = () => { const p = projects.find(x => x.id === g('siProj').value); if(p && !g('siShip').value.trim()) g('siShip').value = 'Project: ' + p.name + (p.site_address ? '\n' + p.site_address : (p.location ? '\n' + p.location : '')); };
+  g('siProj').onchange = () => { const p = projects.find(x => x.id === g('siProj').value); if(p && !g('siPname').value.trim()) g('siPname').value = p.name; if(p && !g('siShip').value.trim()) g('siShip').value = 'Project: ' + p.name + (p.site_address ? '\n' + p.site_address : (p.location ? '\n' + p.location : '')); };
   g('siNewCust').onclick = e => { e.preventDefault(); const keep = payload(); salCustomerModal(null, async newId => { await salLoad(); keep.customer_id = newId; salInvoiceEditor(id, keep); }); };
-  const payload = () => ({ id: id || null, company_id: g('siCo').value, customer_id: g('siCust').value, project_id: g('siProj').value || null, invoice_date: g('siDate').value, terms: g('siTerms').value, due_date: g('siDue').value || null, po_ref: g('siPo').value, project_ref: g('siRef').value, ship_to: g('siShip').value, gst_mode: g('siGst').value, gst_pct: g('siGst').value === 'none' ? 0 : g('siPct').value, sac: g('siSac').value, notes: g('siNotes').value,
-    lines: E.lines.filter(l => String(l.description).trim()).map(l => ({ description: l.description, uom: l.uom, qty: Number(l.qty) || 0, rate: (Number(l.rate) || 0) * (l.debit ? -1 : 1) })) });
+  const payload = () => ({ id: id || null, company_id: g('siCo').value, customer_id: g('siCust').value, project_id: g('siProj').value || null, invoice_date: g('siDate').value, terms: g('siTerms').value, due_date: g('siDue').value || null, po_ref: g('siPo').value, project_ref: g('siRef').value, wo_ref: g('siWo').value, place_of_supply: g('siPos').value, project_name: g('siPname').value, bank_id: g('siBank').value || null, ship_to: g('siShip').value, gst_mode: g('siGst').value, gst_pct: g('siGst').value === 'none' ? 0 : g('siPct').value, sac: g('siSac').value, notes: g('siNotes').value,
+    lines: E.lines.filter(l => String(l.description).trim()).map(l => ({ description: l.description, uom: l.uom, qty: Number(l.qty) || 0, rate: (Number(l.rate) || 0) * (l.debit ? -1 : 1), sac: (l.sac || '').trim() || g('siSac').value.trim() })) });
   const save = async issue => {
     const { data, error } = await sb.rpc('sal_invoice_save', { p: payload() }); if(error) return purErr(error);
     let msg = 'Draft saved.';
@@ -8067,13 +8098,14 @@ async function salInvoiceView(id){
         ${draft ? '<button class="btn tiny" style="width:auto" id="salEdit">✎ Edit</button><button class="btn tiny primary" style="width:auto" id="salIssue">Issue invoice</button>' : ''}
         ${issued ? '<button class="btn tiny primary" style="width:auto" id="salRcpt">＋ Record receipt</button>' : ''}
         ${inv.status !== 'cancelled' ? `<button class="btn tiny" style="width:auto;color:#C53030" id="salCancel">${draft ? 'Delete draft' : 'Cancel invoice'}</button>` : ''}</div></div>
-    <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px">${kv('Invoice date', purDate(inv.invoice_date))}${kv('Terms', escapeHtml(inv.terms || ''))}${kv('Due date', issued || inv.due_date ? purDate(inv.due_date) : '')}${kv('P.O. #', escapeHtml(inv.po_ref || ''))}${kv('CCI project reference', escapeHtml(inv.project_ref || ''))}${kv('Total', '₹' + salF2(inv.total))}${issued ? kv('Received', '₹' + salF2(recv)) + kv('Balance due', '<span style="color:' + (bal > 0.5 ? '#C53030' : '#2F855A') + '">₹' + salF2(bal) + '</span>') : ''}</div>
-    <div class="card"><div style="display:grid;grid-template-columns:1fr 1fr;gap:18px"><div><div class="meta">BILL TO</div><div style="white-space:pre-line">${escapeHtml(inv.bill_to || '')}</div></div><div><div class="meta">SHIP TO</div><div style="white-space:pre-line">${escapeHtml(inv.ship_to || '—')}</div></div></div></div>
+    <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px">${kv('Invoice date', purDate(inv.invoice_date))}${kv('Terms', escapeHtml(inv.terms || ''))}${kv('Due date', issued || inv.due_date ? purDate(inv.due_date) : '')}${kv('P.O. #', escapeHtml(inv.po_ref || ''))}${kv('CCI project reference', escapeHtml(inv.project_ref || ''))}${inv.wo_ref ? kv('W.O. #', escapeHtml(inv.wo_ref)) : ''}${inv.place_of_supply ? kv('Place of supply', escapeHtml(inv.place_of_supply)) : ''}${inv.project_name ? kv('Project', escapeHtml(inv.project_name)) : ''}${kv('Total', '₹' + salF2(inv.total))}${issued ? kv('Received', '₹' + salF2(recv)) + kv('Balance due', '<span style="color:' + (bal > 0.5 ? '#C53030' : '#2F855A') + '">₹' + salF2(bal) + '</span>') : ''}</div>
+    <div class="card"><div style="display:grid;grid-template-columns:1fr 1fr;gap:18px"><div><div class="meta">BILL TO</div><div style="white-space:pre-line">${escapeHtml(inv.bill_to || '')}</div></div><div><div class="meta">${escapeHtml((co.ship_label || 'Ship To').toUpperCase())}</div><div style="white-space:pre-line">${escapeHtml(inv.ship_to || '—')}</div></div></div></div>
     <div class="card" style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px"><thead><tr><th>#</th><th style="text-align:left">Item &amp; description</th><th>UOM</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount ₹</th></tr></thead><tbody>
       ${lines.map(l => `<tr><td>${l.seq}</td><td style="white-space:pre-line">${escapeHtml(l.description)}</td><td>${escapeHtml(l.uom || '')}</td><td class="num">${salF2(l.qty)}</td><td class="num">${salF2(l.rate)}</td><td class="num" style="${Number(l.amount) < 0 ? 'color:#C53030' : ''}">${salF2(l.amount)}</td></tr>`).join('')}
       <tr><td colspan="5" class="num">Sub total</td><td class="num">${salF2(inv.subtotal)}</td></tr>
       ${inv.gst_mode === 'intra' ? `<tr><td colspan="5" class="num">CGST ${inv.gst_pct / 2}%</td><td class="num">${salF2(inv.cgst)}</td></tr><tr><td colspan="5" class="num">SGST ${inv.gst_pct / 2}%</td><td class="num">${salF2(inv.sgst)}</td></tr>` : ''}${inv.gst_mode === 'inter' ? `<tr><td colspan="5" class="num">IGST ${inv.gst_pct}%</td><td class="num">${salF2(inv.igst)}</td></tr>` : ''}
-      <tr><td colspan="5" class="num"><b>Total</b></td><td class="num"><b>₹${salF2(inv.total)}</b></td></tr></tbody></table><div class="meta" style="margin-top:8px"><i>${escapeHtml(salWords(inv.total))}</i></div></div>
+      ${Number(inv.round_amt) ? `<tr><td colspan="5" class="num">Rounding</td><td class="num">${salF2(inv.round_amt)}</td></tr>` : ''}
+      <tr><td colspan="5" class="num"><b>Total</b></td><td class="num"><b>₹${salF2(inv.total)}</b></td></tr></tbody></table><div class="meta" style="margin-top:8px"><i>${escapeHtml(salWords(inv.total))}</i></div>${inv.bank_text ? `<div class="meta" style="margin-top:8px;white-space:pre-line"><b>Bank:</b> ${escapeHtml(inv.bank_text.split('\n').slice(0, 3).join(' · '))}</div>` : ''}</div>
     ${issued || rc.length ? `<div class="card"><h3 style="margin:0 0 8px">Receipts</h3>${rc.length ? `<table class="wo-doc-table" style="width:100%;font-size:13px"><thead><tr><th style="text-align:left">Date</th><th style="text-align:left">Mode</th><th style="text-align:left">Reference</th><th class="num">Amount ₹</th><th></th></tr></thead><tbody>${rc.map(r => `<tr><td>${purDate(r.receipt_date)}</td><td>${escapeHtml(r.mode || '')}</td><td>${escapeHtml([r.reference, r.note].filter(Boolean).join(' · '))}</td><td class="num">${salF2(r.amount)}</td><td>${issued ? `<button class="btn tiny" style="width:auto" data-rvoid="${r.id}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="meta">No receipts recorded yet.</div>'}</div>` : ''}
     ${inv.status === 'cancelled' ? `<div class="locked-note">Cancelled — ${escapeHtml(inv.cancel_reason || '')}</div>` : ''}`;
   const on = (x, fn) => { const e = document.getElementById(x); if(e) e.onclick = fn; };
@@ -8107,25 +8139,26 @@ function salPrintInvoice(d){
   const issued = inv.status === 'issued', recv = Number(d.received), bal = Number(inv.total) - recv;
   const dt = x => x ? new Date(x).toLocaleDateString('en-GB') : '';
   const bt = (inv.bill_to || '').split('\n'), billName = bt.shift() || '';
-  const rows = lines.map(l => { const parts = String(l.description).split('\n'); return `<tr><td class="c">${l.seq}</td><td>${e(parts[0])}${parts.slice(1).map(x => '<br>' + e(x)).join('')}</td><td>${e(l.uom || '')}</td><td class="r">${f2(l.qty)}</td><td class="r">${f2(l.rate)}</td><td class="r">${f2(l.amount)}</td></tr>`; }).join('');
+  const lineSac = lines.some(l => l.sac), tax = inv.gst_mode !== 'none' && co.gstin;
+  const rows = lines.map(l => { const parts = String(l.description).split('\n'); return `<tr><td class="c">${l.seq}</td><td>${e(parts[0])}${parts.slice(1).map(x => '<br>' + e(x)).join('')}${l.sac ? '<br><span class="inv-mut">SAC: ' + e(l.sac) + '</span>' : ''}</td><td>${e(l.uom || '')}</td><td class="r">${f2(l.qty)}</td><td class="r">${f2(l.rate)}</td><td class="r">${f2(l.amount)}</td></tr>`; }).join('');
   const gstRows = inv.gst_mode === 'intra' ? `<div class="invt"><span>CGST (${inv.gst_pct / 2}%)</span><span>${f2(inv.cgst)}</span></div><div class="invt"><span>SGST (${inv.gst_pct / 2}%)</span><span>${f2(inv.sgst)}</span></div>` : inv.gst_mode === 'inter' ? `<div class="invt"><span>IGST (${inv.gst_pct}%)</span><span>${f2(inv.igst)}</span></div>` : '';
   const live = inv.status === 'issued';
   document.getElementById('printArea').innerHTML = `<div class="inv-doc">${live ? '' : `<div class="wo-doc-draftmark">${inv.status === 'cancelled' ? 'CANCELLED' : 'DRAFT'}</div>`}
     <div class="inv-box">
-      <div class="inv-head"><div class="inv-logo">${logoSrc ? `<img src="${logoSrc}">` : ''}</div><div class="inv-co"><div class="inv-coname">${e(co.name)}</div><div style="white-space:pre-line">${e(co.address || '')}${co.gstin ? '<br>GSTIN ' + e(co.gstin) : ''}</div></div><div class="inv-title">INVOICE</div></div>
+      <div class="inv-head"><div class="inv-logo">${logoSrc ? `<img src="${logoSrc}">` : ''}</div><div class="inv-co"><div class="inv-coname">${e(co.name)}</div><div style="white-space:pre-line">${e(co.address || '')}${co.gstin ? '<br>GSTIN ' + e(co.gstin) : ''}</div></div><div class="inv-title">${tax ? 'TAX INVOICE' : 'INVOICE'}</div></div>
       <div class="inv-meta"><div class="inv-metal"><table>
-        <tr><td>#</td><td><b>: ${e(inv.invoice_no || 'DRAFT')}</b></td></tr><tr><td>Invoice Date</td><td><b>: ${dt(inv.invoice_date)}</b></td></tr><tr><td>Terms</td><td><b>: ${e(inv.terms || '')}</b></td></tr><tr><td>Due Date</td><td><b>: ${dt(inv.due_date)}</b></td></tr>${inv.po_ref ? `<tr><td>P.O.#</td><td><b>: ${e(inv.po_ref)}</b></td></tr>` : ''}${inv.sac ? `<tr><td>SAC / HSN</td><td><b>: ${e(inv.sac)}</b></td></tr>` : ''}</table></div>
-        <div class="inv-metar">${inv.project_ref ? `<table><tr><td>CCI Project Reference</td><td><b>: ${e(inv.project_ref)}</b></td></tr></table>` : ''}</div></div>
-      <div class="inv-parties"><div class="inv-ph">Bill To</div><div class="inv-ph">Ship To</div>
+        <tr><td>#</td><td><b>: ${e(inv.invoice_no || 'DRAFT')}</b></td></tr><tr><td>Invoice Date</td><td><b>: ${dt(inv.invoice_date)}</b></td></tr>${co.show_terms === false ? '' : `<tr><td>Terms</td><td><b>: ${e(inv.terms || '')}</b></td></tr><tr><td>Due Date</td><td><b>: ${dt(inv.due_date)}</b></td></tr>`}${inv.po_ref ? `<tr><td>P.O.#</td><td><b>: ${e(inv.po_ref)}</b></td></tr>` : ''}${inv.wo_ref ? `<tr><td>W.O.#</td><td><b>: ${e(inv.wo_ref)}</b></td></tr>` : ''}${inv.place_of_supply ? `<tr><td>Place Of Supply</td><td><b>: ${e(inv.place_of_supply)}</b></td></tr>` : ''}${inv.sac && !lineSac ? `<tr><td>SAC / HSN</td><td><b>: ${e(inv.sac)}</b></td></tr>` : ''}</table></div>
+        <div class="inv-metar">${(inv.project_ref || inv.project_name) ? `<table>${inv.project_ref ? `<tr><td>CCI Project Reference</td><td><b>: ${e(inv.project_ref)}</b></td></tr>` : ''}${inv.project_name ? `<tr><td>Project</td><td><b>: ${e(inv.project_name)}</b></td></tr>` : ''}</table>` : ''}</div></div>
+      <div class="inv-parties"><div class="inv-ph">Bill To</div><div class="inv-ph">${e(co.ship_label || 'Ship To')}</div>
         <div class="inv-pb"><b>${e(billName)}</b><div style="white-space:pre-line">${e(bt.join('\n'))}</div></div><div class="inv-pb" style="white-space:pre-line">${e(inv.ship_to || '')}</div></div>
       <table class="inv-items"><thead><tr><th style="width:34px">#</th><th style="text-align:left">Item &amp; Description</th><th style="width:70px;text-align:left">UOM</th><th style="width:80px">Qty</th><th style="width:90px">Rate</th><th style="width:100px">Amount</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="inv-bottom"><div class="inv-left"><div style="margin-bottom:10px">Total In Words<br><b><i>${e(salWords(inv.total))}</i></b></div>
           ${inv.notes ? `<div class="inv-mut">Notes</div><div style="white-space:pre-line;margin-bottom:10px">${e(inv.notes)}</div>` : ''}
-          ${co.bank_account_no ? `<div>Bank Details:<br>Company Name - ${e(co.bank_company_name || co.name)}<br>Account No - ${e(co.bank_account_no)}<br>IFSC Code - ${e(co.bank_ifsc || '')}<br>Branch - ${e(co.bank_branch || '')}${co.pan ? '<br>PAN: ' + e(co.pan) : ''}</div>` : (co.pan ? `<div>PAN: ${e(co.pan)}</div>` : '')}</div>
-        <div class="inv-right"><div class="inv-tot"><div class="invt"><span>Sub Total</span><span>${f2(inv.subtotal)}</span></div>${gstRows}<div class="invt b"><span>Total</span><span>₹${f2(inv.total)}</span></div>${issued && recv > 0 ? `<div class="invt"><span>Payment Made</span><span>(-) ${f2(recv)}</span></div>` : ''}<div class="invt b big"><span>Balance Due</span><span>₹${f2(issued ? bal : inv.total)}</span></div></div>
-          <div class="inv-sign">Authorized Signature</div></div></div>
+          ${inv.bank_text ? `<div style="white-space:pre-line">${/^bank details/i.test(inv.bank_text) ? '' : 'Bank Details: <br>'}${e(inv.bank_text)}</div>` : (co.pan ? `<div>PAN: ${e(co.pan)}</div>` : '')}</div>
+        <div class="inv-right"><div class="inv-tot"><div class="invt"><span>Sub Total</span><span>${f2(inv.subtotal)}</span></div>${gstRows}${Number(inv.round_amt) ? `<div class="invt"><span>Rounding</span><span>${f2(inv.round_amt)}</span></div>` : ''}<div class="invt b"><span>Total</span><span>₹${f2(inv.total)}</span></div>${issued && recv > 0 ? `<div class="invt"><span>Payment Made</span><span>(-) ${f2(recv)}</span></div>` : ''}${co.show_balance === false ? '' : `<div class="invt b big"><span>Balance Due</span><span>₹${f2(issued ? bal : inv.total)}</span></div>`}</div>
+          <div class="inv-sign">${co.signatory ? `<div style="font-weight:600;margin-bottom:34px;color:#222">${e(co.signatory)}</div>` : ''}Authorized Signature</div></div></div>
     </div>
-    <div class="inv-foot"><span>Client 01 Copy /Commercial Dept. 01 Copy/Projects 01 Copy</span><span>${e(co.form_code || '')}</span></div></div>`;
+    <div class="inv-foot"><span>${co.form_code ? 'Client 01 Copy /Commercial Dept. 01 Copy/Projects 01 Copy' : e(co.footer_text || '')}</span><span>${e(co.form_code || '')}</span></div></div>`;
   setTimeout(() => printWithFilename((inv.invoice_no || 'Draft invoice').replace(/[\/\\]/g, '-')), 100);
 }
 
