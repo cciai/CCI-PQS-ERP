@@ -1847,6 +1847,7 @@ async function deskPO(){
       <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div class="field" style="margin:0"><label>Transportation / freight ₹</label><input id="dkFr" type="number" step="any" min="0" value="${Number(o.freight_amount) || ''}" placeholder="0" style="width:130px"></div>
         <div class="field" style="margin:0"><label>GST %</label><input id="dkFrG" type="number" step="any" min="0" value="${o.freight_gst_pct ?? 18}" style="width:70px"></div>
         <button class="btn tiny" style="width:auto" id="dkFrSave">Save freight</button>
+        <button class="btn tiny" style="width:auto" id="dkEdit">✎ Edit items &amp; details</button>
         <button class="btn primary" style="width:auto;margin-left:auto" id="dkSubmit">Send for approval →</button></div></div>` : ''}
     ${o.revised_after_submit && o.status === 'pending_approval' ? `<div class="locked-note" style="margin:8px 0;color:#B7791F">Lines were added to this PO after it was submitted (merged from an indent). Please re-check the items and total before approving.</div>` : ''}
     <div class="card"><h3 style="margin:0 0 8px">Items</h3><div style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:820px"><thead><tr><th>#</th><th style="text-align:left">Item</th><th>Unit</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Rejected</th><th class="num">Pending</th><th class="num">Rate ₹</th><th class="num">GST %</th><th class="num">Amount ₹</th></tr></thead><tbody>
@@ -1867,6 +1868,7 @@ async function deskPO(){
   const rv1 = document.getElementById('dkRevise'); if(rv1) rv1.onclick = () => deskReviseModal();
   const iv1 = document.getElementById('dkInv'); if(iv1) iv1.onclick = () => deskInvModal();
   const fs1 = document.getElementById('dkFrSave'); if(fs1) fs1.onclick = async () => { const { error } = await sb.rpc('pur_po_set_freight', { p_id: id, p_amount: +document.getElementById('dkFr').value || 0, p_gst: document.getElementById('dkFrG').value === '' ? 18 : +document.getElementById('dkFrG').value }); if(error) return purErr(error); toast('Freight saved.'); D.openId = id; renderDeskView(); };
+  const ed1 = document.getElementById('dkEdit'); if(ed1) ed1.onclick = () => deskEditDraft();
   const sb1 = document.getElementById('dkSubmit'); if(sb1) sb1.onclick = async () => { sb1.disabled = true; const { data: r, error } = await sb.rpc('pur_po_submit', { p_id: id }); if(error){ sb1.disabled = false; return purErr(error); }
     toast(r && r.needs_owner ? 'Sent to owner for approval' + (r.over_budget ? ' (over budget).' : ' (above PM limit).') : 'Sent for approval.'); D.openId = id; renderDeskView(); };
   const ap1 = document.getElementById('dkApprove'); if(ap1) ap1.onclick = async () => { const { error } = await sb.rpc('pur_po_approve', { p_id: id }); if(error) return purErr(error); toast('Approved — PO number assigned.'); deskPO(); };
@@ -1874,6 +1876,40 @@ async function deskPO(){
   const is1 = document.getElementById('dkIssue'); if(is1) is1.onclick = async () => { const { error } = await sb.rpc('pur_po_issue', { p_id: id }); if(error) return purErr(error); toast('PO issued to supplier — site can now receive against it.'); deskPO(); };
   const ok = document.getElementById('dkRevOk'); if(ok) ok.onclick = async () => { const { error } = await sb.rpc('pur_po_rev_decide', { p_id: id, p_approve: true }); if(error) return purErr(error); toast('Revision approved and applied.'); deskPO(); };
   const no = document.getElementById('dkRevNo'); if(no) no.onclick = async () => { const why = prompt('Reason for rejecting?') ; if(why === null) return; const { error } = await sb.rpc('pur_po_rev_decide', { p_id: id, p_approve: false, p_note: why }); if(error) return purErr(error); toast('Revision rejected.'); deskPO(); };
+}
+function deskEditDraft(){
+  const D = deskState(), { o, lines } = D.cur; const F = lines.map(l => ({ ...l }));
+  const ln = () => F.map((l,i) => `<tr data-i="${i}"><td>${i+1}</td><td><input class="el-d" value="${escapeHtml(l.description)}" style="width:100%"></td><td><input class="el-u" value="${escapeHtml(l.unit)}" style="width:56px"></td>
+    <td><input class="el-q" type="number" step="any" min="0" value="${l.qty}" style="width:80px;text-align:right"></td><td><input class="el-r" type="number" step="any" min="0" value="${l.rate}" style="width:80px;text-align:right"></td>
+    <td><input class="el-g" type="number" step="any" min="0" value="${l.gst_pct}" style="width:52px;text-align:right"></td><td class="num el-a" style="white-space:nowrap"></td><td><button class="btn tiny" data-x="${i}" title="Remove line">✕</button></td></tr>`).join('');
+  openWideModal(`<h3>Edit draft ${escapeHtml(o.ra_projects?.name || '')} · ${escapeHtml(o.ra_suppliers?.name || '')}</h3>
+    <div class="wo-form-grid"><div class="field"><label>Delivery required by</label><input type="date" id="edDel" value="${o.delivery_date || ''}"></div><div class="field"><label>Payment terms</label><input id="edPay" value="${escapeHtml(o.payment_terms || '')}"></div></div>
+    <div class="field"><label>Delivery address</label><input id="edAddr" value="${escapeHtml(o.delivery_address || '')}"></div>
+    <div style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:640px"><thead><tr><th>#</th><th style="text-align:left">Material</th><th>Unit</th><th class="num">Qty</th><th class="num">Rate ₹</th><th class="num">GST %</th><th class="num">Amount</th><th></th></tr></thead><tbody id="edRows">${ln()}</tbody></table></div>
+    <div id="edTot" style="text-align:right;margin:8px 0;font-size:13px"></div>
+    <div class="field"><label>Remarks</label><input id="edRem" value="${escapeHtml(o.remarks || '')}"></div>
+    <div class="field"><label>Terms &amp; conditions</label><textarea id="edTerms" rows="8">${escapeHtml(o.terms || PUR_TERMS)}</textarea></div>
+    <div class="meta" style="margin-bottom:8px">Need another material? Raise it from the indent and choose “Add to” this draft.</div>
+    <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="edSave">Save draft</button></div>`);
+  const body = document.getElementById('edRows');
+  const bind = () => { const trs = [...body.querySelectorAll('tr')]; let b = 0, g = 0;
+    trs.forEach((tr,i) => { const l = F[i]; const a = (+l.qty||0)*(+l.rate||0); b += a; g += a*(+l.gst_pct||0)/100; tr.querySelector('.el-a').textContent = a ? fmtNum(a) : '—'; });
+    const fr = Number(o.freight_amount) || 0, fg = fr*(Number(o.freight_gst_pct ?? 18))/100;
+    document.getElementById('edTot').innerHTML = `Basic ₹${fmtNum(b)}${fr ? ' + Freight ₹' + fmtNum(fr) : ''} + GST ₹${fmtNum(g+fg)} = <b>₹${fmtNum(b+fr+g+fg)}</b>`; return trs; };
+  const wire = () => { const trs = bind();
+    trs.forEach((tr,i) => { const l = F[i];
+      tr.querySelector('.el-d').oninput = e => l.description = e.target.value; tr.querySelector('.el-u').oninput = e => l.unit = e.target.value;
+      tr.querySelector('.el-q').oninput = e => { l.qty = e.target.value; bind(); }; tr.querySelector('.el-r').oninput = e => { l.rate = e.target.value; bind(); }; tr.querySelector('.el-g').oninput = e => { l.gst_pct = e.target.value; bind(); };
+      tr.querySelector('[data-x]').onclick = () => { if(F.length < 2) return toast('A PO needs at least one line.', true); F.splice(i,1); body.innerHTML = ln(); wire(); }; }); };
+  wire();
+  document.getElementById('edSave').onclick = async () => {
+    const bad = F.findIndex(l => !(+l.qty > 0) || !(l.rate !== '' && +l.rate >= 0) || !String(l.description).trim() || !String(l.unit).trim());
+    if(bad >= 0) return toast(`Line ${bad+1}: description, unit, quantity and rate are required.`, true);
+    const payload = { id: o.id, project_id: o.project_id, supplier_id: o.supplier_id, po_date: o.po_date, delivery_date: document.getElementById('edDel').value, delivery_address: document.getElementById('edAddr').value,
+      payment_terms: document.getElementById('edPay').value, terms: document.getElementById('edTerms').value, remarks: document.getElementById('edRem').value, freight_amount: Number(o.freight_amount) || 0, freight_gst_pct: Number(o.freight_gst_pct ?? 18),
+      lines: F.map(l => ({ budget_item_id: l.budget_item_id, description: String(l.description).trim(), unit: String(l.unit).trim(), qty: +l.qty, rate: +l.rate, gst_pct: +l.gst_pct || 0, remarks: l.remarks })) };
+    const { error } = await sb.rpc('pur_po_save', { p: payload }); if(error) return purErr(error);
+    closeModal(); toast('Draft saved.'); D.openId = o.id; renderDeskView(); };
 }
 function deskReviseModal(){
   const D = deskState(), { o, lines, grns } = D.cur, recv = {}; grns.forEach(g => (g.pur_grn_lines||[]).forEach(l => recv[l.po_line_id] = (recv[l.po_line_id]||0) + Number(l.qty)));
