@@ -966,6 +966,7 @@ let state = {
 
 const MANPOWER_TYPES = ['All rounder','Gypsum','Masonry','MEP','Mivan','Reinforcement','Shuttering','Tiles','Tiling','Unskilled'];
 const PAYING_COMPANIES = ['Cameo','CCI Urban Infra','CCI Projects','CCI Contracting Services','CCI Contracts','CCI Technical Services','CCI Engineering Services'];
+const payerOf = p => p.paid_by_customer_id ? 'Paid by customer directly' : (p.paying_company || '');
 const PAYMENT_TYPE_LABELS = { advance:'Advance', against_ra_bill:'Against RA Bill', retention_release:'Retention Release', final_settlement:'Final Settlement', other:'Other' };
 const INDIAN_STATES = ['Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chhattisgarh','Goa','Gujarat','Haryana','Himachal Pradesh','Jharkhand','Karnataka','Kerala','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal','Andaman and Nicobar Islands','Chandigarh','Dadra and Nagar Haveli and Daman and Diu','Delhi','Jammu and Kashmir','Ladakh','Lakshadweep','Puducherry'];
 
@@ -1315,11 +1316,11 @@ function renderSupplierLedger(){
   const sp = state.viewingSupLedgerFor, pays = state.supLedgerPayments || [], invs = state.supLedgerInvoices || [];
   const billed = invs.reduce((t,i) => t + Number(i.total||0), 0), owed = invs.reduce((t,i) => t + Math.max(Number(i.total||0) - Number(i.paid||0), 0), 0);
   const paid = pays.reduce((t,p) => t + Number(p.amount_paid||0), 0), tds = pays.reduce((t,p) => t + Number(p.tds_amount||0), 0);
-  const byCo = {}; pays.forEach(p => { const k = p.paying_company || 'Company not tagged'; byCo[k] = (byCo[k]||0) + Number(p.amount_paid||0) + Number(p.tds_amount||0); });
+  const byCo = {}; pays.forEach(p => { const k = payerOf(p) || 'Company not tagged'; byCo[k] = (byCo[k]||0) + Number(p.amount_paid||0) + Number(p.tds_amount||0); });
   const cell = (l, v, c) => `<div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">${l}</span><span style="font-size:16px;font-weight:700;${c?'color:'+c+';':''}">${v}</span></div>`;
   document.getElementById('main').innerHTML = `
     <button class="btn tiny" id="backToSupList" style="margin-bottom:14px;">← Back to Suppliers</button>
-    <div class="proj-header"><div><h1>${escapeHtml(sp.name)}</h1><div class="meta">${escapeHtml(sp.acct_code||'')} · Supplier ledger — bills entered against POs and payments made through the Payments app</div></div></div>
+    <div class="proj-header"><div><h1>${escapeHtml(sp.name)}</h1><div class="meta">${escapeHtml(sp.acct_code||'')} · Supplier ledger — bills entered against POs and payments made through the Payments app</div></div>${canSales() ? '<button class="btn" id="supCustDirectBtn" title="Payment made by the customer straight to this supplier and debited to CCI">Paid by customer directly</button>' : ''}</div>
     <div class="bill-summary" style="max-width:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:16px;">
       ${cell('Bills entered', invs.length)}
       ${cell('Billed (incl. GST)', '₹'+fmtRs(billed))}
@@ -1339,13 +1340,15 @@ function renderSupplierLedger(){
       ${pays.map(p => `<div class="bitem" style="grid-template-columns:1fr 1fr 1.2fr 1fr 1fr 1.4fr;">
         <span class="desc">${p.date_paid}</span>
         <span class="unit">${escapeHtml((p.ra_projects||{}).name||'')}</span>
-        <span class="unit"><b>${escapeHtml(p.paying_company||'—')}</b></span>
+        <span class="unit"><b ${p.paid_by_customer_id ? 'style="color:#B7791F"' : ''}>${escapeHtml(payerOf(p)||'—')}</b></span>
         <span class="qty">₹${fmtRs(p.amount_paid)}</span>
         <span class="qty">₹${fmtRs(p.tds_amount||0)}</span>
         <span class="unit">${escapeHtml(p.mode||'—')}${p.notes ? ' · '+escapeHtml(p.notes) : ''}</span>
       </div>`).join('')}
     ` : `<div class="wo-lines-empty">No payments yet. Payments marked Paid in the Payments app appear here automatically.</div>`}`;
   document.getElementById('backToSupList').onclick = () => { state.viewingSupLedgerFor = null; renderSuppliersView(); };
+  const scd = document.getElementById('supCustDirectBtn');
+  if(scd) scd.onclick = () => custDirectModal({ supplier_id: sp.id }, async () => { await loadSupplierLedger(sp.id); renderSupplierLedger(); });
   purInvWire(document.getElementById('main'), () => {});
 }
 
@@ -1647,12 +1650,13 @@ async function renderBrsView(){
   if(!B.from){ const d = new Date(), y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'); B.from = `${y}-${m}-01`; B.to = d.toISOString().slice(0,10); }
   main.innerHTML = `<div class="proj-header"><div><h1>BRS — ${escapeHtml(B.company)}</h1><div class="meta">Type or paste bank payments here. Each UTR is checked against the Payments app.</div></div><button class="btn tiny" id="brsBackAll">← All companies</button></div>
     <div id="brsStrip"></div>
-    <div style="display:flex;gap:6px;margin-bottom:12px"><button class="btn tiny ${B.tab==='entry'?'primary':''}" data-bt="entry">Entry sheet</button><button class="btn tiny ${B.tab==='recon'?'primary':''}" data-bt="recon">Reconciliation</button><button class="btn tiny ${B.tab==='bal'?'primary':''}" data-bt="bal">Bank balance</button></div><div id="brsBody"></div>`;
+    <div style="display:flex;gap:6px;margin-bottom:12px"><button class="btn tiny ${B.tab==='entry'?'primary':''}" data-bt="entry">Entry sheet</button><button class="btn tiny ${B.tab==='recon'?'primary':''}" data-bt="recon">Reconciliation</button><button class="btn tiny ${B.tab==='bal'?'primary':''}" data-bt="bal">Bank balance</button><button class="btn tiny ${B.tab==='direct'?'primary':''}" data-bt="direct" title="Payments made by customers straight to our subcontractors/suppliers (not through our bank)">Customer-direct payments</button></div><div id="brsBody"></div>`;
   document.getElementById('brsBackAll').onclick = () => { B.company = null; renderBrsView(); };
   brsBankStrip();
   main.querySelectorAll('[data-bt]').forEach(b => b.onclick = () => { B.tab = b.dataset.bt; renderBrsView(); });
   if(B.tab === 'recon') return brsRecon();
   if(B.tab === 'bal') return brsBalance();
+  if(B.tab === 'direct') return brsDirect();
   const body = document.getElementById('brsBody');
   body.innerHTML = `<datalist id="brsParties">${[...(state.subcontractors||[]).map(s => s.name), ...(state.suppliers||[]).filter(s => s.is_active !== false).map(s => s.name)].map(n => `<option value="${escapeHtml(n)}">`).join('')}</datalist>
     <datalist id="brsBills">${BRS_BILL.map(b => `<option value="${b}">`).join('')}</datalist>
@@ -4103,14 +4107,14 @@ async function loadSubcontractorLedger(subcontractorId){
 function downloadLedgerCsv(sc, bills, payments, t){
   const rows = [];
   bills.forEach(b => rows.push({ 'Section':'Bill', 'Date': b.period_to||'', 'Project': b._projectName||'', 'Reference': `${b._woRef||''} · ${b.bill_ref||('Bill '+(b.bill_no||''))} (Project bill ${b.project_bill_no||''})`, 'Type / Status': b.status, 'Paying Company':'', 'Billed (Net)': Number(b._net).toFixed(2), 'Paid':'', 'TDS':'', 'Mode / Notes':'' }));
-  [...payments].reverse().forEach(p => rows.push({ 'Section':'Payment', 'Date': p.date_paid, 'Project': (p.ra_projects||{}).name||'', 'Reference':'', 'Type / Status': PAYMENT_TYPE_LABELS[p.payment_type]||'', 'Paying Company': p.paying_company||'', 'Billed (Net)':'', 'Paid': Number(p.amount_paid).toFixed(2), 'TDS': Number(p.tds_amount||0).toFixed(2), 'Mode / Notes': [p.mode, p.notes].filter(Boolean).join(' · ') }));
+  [...payments].reverse().forEach(p => rows.push({ 'Section':'Payment', 'Date': p.date_paid, 'Project': (p.ra_projects||{}).name||'', 'Reference':'', 'Type / Status': PAYMENT_TYPE_LABELS[p.payment_type]||'', 'Paying Company': payerOf(p), 'Billed (Net)':'', 'Paid': Number(p.amount_paid).toFixed(2), 'TDS': Number(p.tds_amount||0).toFixed(2), 'Mode / Notes': [p.mode, p.notes].filter(Boolean).join(' · ') }));
   rows.push({ 'Section':'TOTAL', 'Billed (Net)': t.totalBilled.toFixed(2), 'Paid': t.totalPaidToVendor.toFixed(2), 'TDS': t.totalTds.toFixed(2), 'Mode / Notes': 'Outstanding ' + t.outstanding.toFixed(2) });
   downloadCSV(`${(sc.acct_code||'')}_${sc.name.replace(/\s+/g,'_')}_Ledger_${new Date().toISOString().slice(0,10)}.csv`,
     ['Section','Date','Project','Reference','Type / Status','Paying Company','Billed (Net)','Paid','TDS','Mode / Notes'], rows);
 }
 function printSubcontractorLedger(sc, bills, payments, t){
   const bRows = bills.map(b => `<tr><td>${escapeHtml(b._projectName||'')}</td><td>${escapeHtml(b._woRef||'')} · ${escapeHtml(b.bill_ref||('Bill '+(b.bill_no||'')))}</td><td>${b.period_to||''}</td><td>${escapeHtml(b.status)}</td><td class="num">${fmtNum(b._net)}</td></tr>`).join('') || '<tr><td colspan="5">No bills</td></tr>';
-  const pRows = [...payments].reverse().map(p => `<tr><td>${p.date_paid}</td><td>${escapeHtml((p.ra_projects||{}).name||'')}</td><td>${escapeHtml(PAYMENT_TYPE_LABELS[p.payment_type]||'—')}</td><td>${escapeHtml(p.paying_company||'—')}</td><td class="num">${fmtNum(p.amount_paid)}</td><td class="num">${fmtNum(p.tds_amount||0)}</td><td>${escapeHtml([p.mode,p.notes].filter(Boolean).join(' · '))}</td></tr>`).join('') || '<tr><td colspan="7">No payments</td></tr>';
+  const pRows = [...payments].reverse().map(p => `<tr><td>${p.date_paid}</td><td>${escapeHtml((p.ra_projects||{}).name||'')}</td><td>${escapeHtml(PAYMENT_TYPE_LABELS[p.payment_type]||'—')}</td><td>${escapeHtml(payerOf(p)||'—')}</td><td class="num">${fmtNum(p.amount_paid)}</td><td class="num">${fmtNum(p.tds_amount||0)}</td><td>${escapeHtml([p.mode,p.notes].filter(Boolean).join(' · '))}</td></tr>`).join('') || '<tr><td colspan="7">No payments</td></tr>';
   document.getElementById('printArea').innerHTML = `
     <div class="wo-doc">
       ${buildPrintHeader(false)}
@@ -4184,6 +4188,7 @@ function renderSubcontractorLedger(){
       </div>
       <div class="field"><label>Notes (optional)</label><input id="ledgerPayNotes" placeholder="e.g. against RA Bill #4"></div>
       <button class="btn primary" id="ledgerRecordPayBtn">Record Payment</button>
+      ${canSales() ? '<button class="btn" id="ledgerCustDirectBtn" style="margin-left:8px" title="Payment made by the customer straight to this subcontractor and debited to CCI — no CCI bank entry">Paid by customer directly</button>' : ''}
     ` : ''}
 
     <h4 class="wo-lines-title">Bills (${bills.length})</h4>
@@ -4205,7 +4210,7 @@ function renderSubcontractorLedger(){
         <span class="desc">${p.date_paid}</span>
         <span class="unit">${escapeHtml((p.ra_projects||{}).name || '')}</span>
         <span class="unit">${escapeHtml(PAYMENT_TYPE_LABELS[p.payment_type] || '—')}</span>
-        <span class="unit"><b>${escapeHtml(p.paying_company || '—')}</b></span>
+        <span class="unit"><b ${p.paid_by_customer_id ? 'style="color:#B7791F"' : ''}>${escapeHtml(payerOf(p) || '—')}</b></span>
         <span class="qty">₹${fmtRs(p.amount_paid)}</span>
         <span class="qty">₹${fmtRs(p.tds_amount||0)}</span>
         <span class="unit">${escapeHtml(p.mode||'—')}${p.notes ? ' · '+escapeHtml(p.notes) : ''}</span>
@@ -4217,6 +4222,8 @@ function renderSubcontractorLedger(){
   const ledgerTotals = { totalBilled, totalPaidToVendor, totalTds, tdsCredited, outstanding };
   document.getElementById('ledgerCsvBtn').onclick = () => downloadLedgerCsv(sc, bills, payments, ledgerTotals);
   document.getElementById('ledgerPdfBtn').onclick = () => printSubcontractorLedger(sc, bills, payments, ledgerTotals);
+  const cdBtn = document.getElementById('ledgerCustDirectBtn');
+  if(cdBtn) cdBtn.onclick = () => custDirectModal({ subcontractor_id: sc.id }, async () => { await loadSubcontractorLedger(sc.id); renderSubcontractorLedger(); });
   const recordBtn = document.getElementById('ledgerRecordPayBtn');
   if(recordBtn) recordBtn.onclick = async () => {
     const projectId = document.getElementById('ledgerPayProject').value;
@@ -8190,6 +8197,46 @@ async function salInvoiceView(id){
     const r = await sb.rpc('sal_invoice_cancel', { p_id: id, p_reason: reason }); if(r.error) return purErr(r.error); toast('Invoice cancelled.'); salInvoiceView(id); });
   main.querySelectorAll('[data-rvoid]').forEach(b => b.onclick = async () => { if(!confirm('Remove this receipt?')) return; const r = await sb.rpc('sal_receipt_void', { p_id: b.dataset.rvoid }); if(r.error) return purErr(r.error); salInvoiceView(id); });
 }
+/* ---- payments made by the customer straight to our subcontractors / suppliers ---- */
+async function custDirectModal(preset, after){
+  preset = preset || {};
+  if(!SAL.customers.length || !SAL.banks){ await salLoad(); }
+  const projects = (state.projects || []).filter(p => !p.is_overhead), subs = state.subcontractors || [], sups = (state.suppliers || []).filter(x => x.is_active !== false);
+  const kind0 = preset.supplier_id ? 'supplier' : 'subcontractor';
+  openWideModal(`<h3>Paid by customer directly</h3>
+    <div class="meta" style="margin-bottom:8px">The customer paid this subcontractor/supplier from their own account and recovers it from CCI. It settles the vendor's ledger but is <b>not</b> a CCI bank transaction (nothing to reconcile in BRS, no payment approval). Deduct it later as a debit on the customer's statement.</div>
+    <div class="co-grid">
+      <div class="field"><label>Customer who paid *</label><select id="cdCust"><option value="">Select customer</option>${SAL.customers.map(c => `<option value="${c.id}" ${preset.customer_id === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>
+      <div class="field"><label>Project *</label><select id="cdProj"><option value="">Select project</option>${projects.map(p => `<option value="${p.id}" ${preset.project_id === p.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}</select></div>
+      <div class="field"><label>Paid to</label><select id="cdKind"><option value="subcontractor" ${kind0 === 'subcontractor' ? 'selected' : ''}>Subcontractor</option><option value="supplier" ${kind0 === 'supplier' ? 'selected' : ''}>Supplier</option></select></div>
+      <div class="field span2"><label>Name *</label><select id="cdParty"></select></div>
+      <div class="field"><label>Payment type</label><select id="cdType"><option value="against_ra_bill">Against RA Bill</option><option value="advance">Advance</option><option value="retention_release">Retention Release</option><option value="final_settlement">Final Settlement</option><option value="other">Other</option></select></div>
+      <div class="field"><label>Date paid *</label><input type="date" id="cdDate" value="${new Date().toISOString().slice(0, 10)}"></div>
+      <div class="field"><label>Amount ₹ *</label><input type="number" step="0.01" min="0" id="cdAmt"></div>
+      <div class="field"><label>Customer's reference (UTR / letter no.)</label><input id="cdRef"></div>
+      <div class="field span2"><label>Notes</label><input id="cdNotes" placeholder="e.g. RA bill 4 part payment"></div></div>
+    <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="cdSave">Save payment</button></div>`);
+  const g = x => document.getElementById(x);
+  const fill = () => { const sub = g('cdKind').value === 'subcontractor', L = sub ? subs : sups, cur = sub ? preset.subcontractor_id : preset.supplier_id;
+    g('cdParty').innerHTML = '<option value="">Select…</option>' + L.map(x => `<option value="${x.id}" ${cur === x.id ? 'selected' : ''}>${escapeHtml(x.name)}</option>`).join(''); g('cdType').disabled = !sub; };
+  fill(); g('cdKind').onchange = () => { preset.subcontractor_id = preset.supplier_id = null; fill(); };
+  g('cdSave').onclick = async () => {
+    const sub = g('cdKind').value === 'subcontractor';
+    const { error } = await sb.rpc('cust_direct_save', { p: { customer_id: g('cdCust').value, project_id: g('cdProj').value, subcontractor_id: sub ? g('cdParty').value : null, supplier_id: sub ? null : g('cdParty').value, payment_type: sub ? g('cdType').value : 'other', date_paid: g('cdDate').value, amount: g('cdAmt').value, customer_ref: g('cdRef').value, notes: g('cdNotes').value } });
+    if(error) return purErr(error); closeModal(); toast('Saved — shown in the vendor ledger as “Paid by customer directly”.'); if(after) after(); };
+}
+async function brsDirect(){
+  const body = document.getElementById('brsBody');
+  body.innerHTML = '<div class="loading">Loading…</div>';
+  const { data, error } = await sb.rpc('cust_direct_list', {}); if(error) return purErr(error);
+  const L = data || [], tot = L.reduce((t, x) => t + Number(x.amount_paid), 0), open = L.filter(x => !x.stmt_invoice_id).reduce((t, x) => t + Number(x.amount_paid), 0);
+  body.innerHTML = `<div class="wo-rate-note" style="margin:0 0 10px">Payments the <b>customer made directly</b> to our subcontractors/suppliers and debited to CCI. They are <b>not bank entries</b>: they never appear in the bank statement, so they are excluded from reconciliation. They settle the vendor's ledger and are deducted on the customer's receivable statement.</div>
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px"><button class="btn primary" style="width:auto" id="cdNew">＋ Record customer-direct payment</button><span class="meta">Total ₹${salF2(tot)} · Not yet deducted on a customer statement ₹${salF2(open)}</span></div>
+    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px;min-width:860px"><thead><tr><th style="text-align:left">Date</th><th style="text-align:left">Customer</th><th style="text-align:left">Paid to</th><th style="text-align:left">Project</th><th style="text-align:left">Reference</th><th class="num">Amount ₹</th><th style="text-align:left">Customer statement</th><th></th></tr></thead><tbody>
+    ${L.length ? L.map(x => `<tr><td style="white-space:nowrap">${purDate(x.date_paid)}</td><td>${escapeHtml(x.customer_name)}</td><td>${escapeHtml(x.payee_name || '')} <span class="meta">${x.payee_kind}</span></td><td>${escapeHtml(x.project_name || '')}</td><td>${escapeHtml(x.customer_ref || '')}</td><td class="num">${salF2(x.amount_paid)}</td><td>${x.stmt_invoice_id ? 'Deducted on ' + escapeHtml(x.linked_invoice_no || '') : '<span style="color:#B7791F">Not yet deducted</span>'}</td><td>${x.stmt_invoice_id ? '' : `<button class="btn tiny" style="width:auto;color:#C53030" data-cddel="${x.id}">Remove</button>`}</td></tr>`).join('') : '<tr><td colspan="8" style="text-align:center;padding:18px;color:#8B8676">None recorded yet.</td></tr>'}</tbody></table></div>`;
+  document.getElementById('cdNew').onclick = () => custDirectModal({}, () => brsDirect());
+  body.querySelectorAll('[data-cddel]').forEach(b => b.onclick = async () => { if(!confirm('Remove this payment from the vendor ledger?')) return; const r = await sb.rpc('cust_direct_delete', { p_id: b.dataset.cddel }); if(r.error) return purErr(r.error); brsDirect(); });
+}
 function salStmtCard(inv, st, recv){
   const row = (l, v, o) => `<tr style="${o && o.b ? 'font-weight:700;background:#F7F4EC' : ''}"><td>${l}</td><td class="num" style="${o && o.neg ? 'color:#C53030' : ''}">${o && o.neg ? '(−) ' : ''}${salF2(v)}</td></tr>`;
   const body = st.set ? `<table class="wo-doc-table" style="width:100%;max-width:560px;font-size:13px"><tbody>
@@ -8202,13 +8249,14 @@ function salStmtCard(inv, st, recv){
   return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0">Customer receivable statement</h3><button class="btn tiny ${st.set ? '' : 'primary'}" style="width:auto" id="salStmt">${st.set ? '✎ Edit statement details' : '＋ Add customer statement details'}</button></div>${body}</div>`;
 }
 function salStmtModal(id, inv, st){
-  const E = { debits: (st.set ? st.debits : []).map(d => ({ description: d.description, amount: d.amount })) };
+  const E = { debits: (st.set ? st.debits : []).map(d => ({ description: d.description, amount: d.amount, direct_payment_id: d.direct_payment_id || null })), avail: [] };
   openWideModal(`<h3>Customer statement details — ${escapeHtml(inv.invoice_no || '')}</h3>
     <div class="co-grid"><div class="field"><label>TDS % (on basic)</label><input type="number" step="0.01" id="stTds" value="${st.set ? st.tds_pct : 2}"></div>
       <div class="field"><label>Retention receivable % (on basic)</label><input type="number" step="0.01" id="stRet" value="${st.set ? st.ret_pct : 5}"></div>
       <div class="field"><label>Mobilization advance adjustment ₹</label><input type="number" step="0.01" min="0" id="stMob" value="${st.set && Number(st.mob_adv) ? st.mob_adv : ''}"></div></div>
     <div class="meta" style="margin:8px 0 4px"><b>Debits</b> (cement issued, recoveries, etc.)</div>
     <div id="stDeb"></div><button class="btn tiny" style="width:auto;margin:6px 0 10px" id="stAdd">＋ Add debit</button>
+    <div id="stDirect" style="margin:4px 0 10px"></div>
     <div id="stPrev" style="background:#F7F4EC;border-radius:10px;padding:12px 14px;max-width:520px"></div>
     <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="stSave">Save statement details</button></div>`);
   const g = x => document.getElementById(x), basic = Number(inv.subtotal), total = Number(inv.total);
@@ -8216,10 +8264,14 @@ function salStmtModal(id, inv, st){
     const r = k => Math.round(k * 100) / 100; return { tds: r(tds), ret: r(ret), mob, deb, rec: r(total - r(tds) - r(ret) - mob - deb) }; };
   const prev = () => { const c = calc(), ln = (l, v, b, n) => `<div style="display:flex;justify-content:space-between;${b ? 'font-weight:700;border-top:1px solid #D8D2C6;margin-top:4px;padding-top:4px' : ''}"><span>${l}</span><span style="${n ? 'color:#C53030' : ''}">${n ? '(−) ' : ''}₹${salF2(v)}</span></div>`;
     g('stPrev').innerHTML = ln('Invoice total (basic ₹' + salF2(basic) + ' + GST)', total) + ln('TDS', c.tds, 0, 1) + ln('Retention receivable', c.ret, 0, 1) + ln('Debits', c.deb, 0, 1) + ln('Mobilization advance adjustment', c.mob, 0, 1) + ln('Invoice receivable', c.rec, 1); };
-  const draw = () => { g('stDeb').innerHTML = E.debits.map((d, i) => `<div style="display:grid;grid-template-columns:1fr 160px 36px;gap:8px;margin-bottom:6px"><input data-k="description" data-i="${i}" value="${escapeHtml(d.description)}" placeholder="Debit description"><input type="number" step="0.01" min="0" data-k="amount" data-i="${i}" value="${d.amount}" placeholder="Amount ₹" style="text-align:right"><button class="btn tiny" data-rm="${i}" style="width:auto;color:#C53030">✕</button></div>`).join('') || '<div class="meta">No debits.</div>';
+  const draw = () => { g('stDeb').innerHTML = E.debits.map((d, i) => `<div style="display:grid;grid-template-columns:1fr 160px 36px;gap:8px;margin-bottom:6px"><input data-k="description" data-i="${i}" value="${escapeHtml(d.description)}" placeholder="Debit description"><input type="number" step="0.01" min="0" data-k="amount" data-i="${i}" value="${d.amount}" placeholder="Amount ₹" style="text-align:right" ${d.direct_payment_id ? 'readonly title="Customer-direct payment — amount fixed"' : ''}><button class="btn tiny" data-rm="${i}" style="width:auto;color:#C53030">✕</button></div>`).join('') || '<div class="meta">No debits.</div>';
     g('stDeb').querySelectorAll('[data-k]').forEach(el => el.oninput = () => { E.debits[+el.dataset.i][el.dataset.k] = el.value; prev(); });
-    g('stDeb').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { E.debits.splice(+b.dataset.rm, 1); draw(); prev(); }); };
-  draw(); prev(); g('stAdd').onclick = () => { E.debits.push({ description: '', amount: '' }); draw(); prev(); };
+    g('stDeb').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { E.debits.splice(+b.dataset.rm, 1); draw(); prev(); if(typeof drawAvail === 'function') drawAvail(); }); };
+  const drawAvail = () => { const used = new Set(E.debits.map(d => d.direct_payment_id)); const L = E.avail.filter(x => !used.has(x.id));
+    g('stDirect').innerHTML = L.length ? `<div class="meta" style="margin-bottom:4px"><b>Paid by this customer directly</b> — not yet deducted on any statement:</div>` + L.map(x => `<div style="display:flex;gap:8px;align-items:center;margin:3px 0;font-size:13px"><button class="btn tiny" style="width:auto" data-adddir="${x.id}">＋ Deduct</button><span>${escapeHtml(new Date(x.date_paid).toLocaleDateString('en-GB'))} · ${escapeHtml(x.payee_name || '')} <span class="meta">(${escapeHtml(x.project_name || '')}${x.customer_ref ? ' · ' + escapeHtml(x.customer_ref) : ''})</span></span><b style="margin-left:auto">₹${salF2(x.amount_paid)}</b></div>`).join('') : '';
+    g('stDirect').querySelectorAll('[data-adddir]').forEach(b => b.onclick = () => { const x = E.avail.find(y => y.id === b.dataset.adddir); E.debits.push({ description: 'Paid directly to ' + (x.payee_name || '') + ' (' + (x.project_name || '') + ') on ' + new Date(x.date_paid).toLocaleDateString('en-GB') + (x.customer_ref ? ' - ref ' + x.customer_ref : ''), amount: x.amount_paid, direct_payment_id: x.id }); draw(); prev(); drawAvail(); }); };
+  sb.rpc('cust_direct_list', { p_customer: inv.customer_id, p_unlinked: true }).then(r => { E.avail = r.data || []; drawAvail(); });
+  draw(); prev(); g('stAdd').onclick = () => { E.debits.push({ description: '', amount: '', direct_payment_id: null }); draw(); prev(); };
   g('stTds').oninput = g('stRet').oninput = g('stMob').oninput = prev;
   g('stSave').onclick = async () => { const { error } = await sb.rpc('sal_invoice_stmt_save', { p: { id, tds_pct: g('stTds').value, ret_pct: g('stRet').value, mob_adv: g('stMob').value || 0, debits: E.debits } });
     if(error) return purErr(error); closeModal(); toast('Statement details saved.'); salInvoiceView(id); };

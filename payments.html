@@ -294,6 +294,7 @@ async function loadAll() {
       qry(sb.from('pay_project_opening').select('*'))
     ]);
     S.payees = payees; S.projects = projects; S.receipts = receipts; S.adjustments = adjustments; S.openings = openings;
+    try { S.custs = await rpc('sal_customer_list'); S.direct = await rpc('cust_direct_list'); } catch (e) { S.custs = []; S.direct = []; }
   }
   if (r === 'owner') S.users = await qry(sb.from('pay_user_roles').select('*').order('role'));
 }
@@ -542,7 +543,7 @@ async function loadLedger(subId) {
   const [bills, pays] = await Promise.all([
     qry(sb.from('ra_bills').select('id,bill_no,bill_ref,period_from,period_to,status,debit_amount,gst_pct,ra_work_orders!inner(wo_ref,subcontractor_id,retention_pct,tds_pct,safety_pct,safety_amount,gst_pct,ra_projects(name)),ra_bill_line_entries(this_qty,ra_wo_line_items(agreed_rate))')
       .eq('ra_work_orders.subcontractor_id', subId).in('status', ['submitted', 'approved', 'paid']).is('deleted_at', null).order('period_to', { ascending: true })),
-    qry(sb.from('ra_payments').select('id,bill_id,amount_paid,tds_amount,date_paid,payment_type,paying_company').eq('subcontractor_id', subId).order('date_paid', { ascending: true }))
+    qry(sb.from('ra_payments').select('id,bill_id,amount_paid,tds_amount,date_paid,payment_type,paying_company,paid_by_customer_id').eq('subcontractor_id', subId).order('date_paid', { ascending: true }))
   ]);
   const B = (bills || []).map(b => {
     const wo = b.ra_work_orders || {};
@@ -589,7 +590,7 @@ function ledgerHtml(py, d, c) {
       ${c.modTotal ? `<span>Paid through Payments app, not yet in ledger</span><b class="amt">${inr0(c.modTotal)}</b>` : ''}
       <span>Outstanding on bills</span><b class="amt">${inr0(c.outstanding)}</b>
       ${c.pipe.length ? `<span>Already requested, not yet paid (${c.pipe.length})</span><b class="amt">${inr0(c.pipeTotal)}</b><span>Available to request</span><b class="amt">${inr0(c.available)}</b>` : ''}</div>
-    ${(() => { const m = {}; (d.pays || []).forEach(x => { const k = x.paying_company || 'Company not tagged'; m[k] = (m[k] || 0) + num(x.amount_paid) + num(x.tds_amount); }); const e = Object.entries(m); return e.length ? `<div style="margin:6px 0;font-size:12.5px"><b>Paid by company:</b> ${e.map(([k, v]) => esc(k) + ' ' + inr0(v)).join(' · ')}</div>` : ''; })()}
+    ${(() => { const m = {}; (d.pays || []).forEach(x => { const k = x.paid_by_customer_id ? 'Paid by customer directly' : (x.paying_company || 'Company not tagged'); m[k] = (m[k] || 0) + num(x.amount_paid) + num(x.tds_amount); }); const e = Object.entries(m); return e.length ? `<div style="margin:6px 0;font-size:12.5px"><b>Paid by company:</b> ${e.map(([k, v]) => esc(k) + ' ' + inr0(v)).join(' · ')}</div>` : ''; })()}
     ${d.excess > 0.5 ? `<div class="okh">Payments exceed bills by ${inr0(d.excess)} — advance still to be adjusted.</div>` : ''}
     <div id="rf-lghint"></div></div>`;
 }
@@ -980,6 +981,17 @@ function vInflow() {
     <div class="grid3"><div class="field"><label>Project</label><select id="ad-project"><option value="">Select…</option>${proj.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Amount (+ adds headroom, − reduces)</label><input id="ad-amt" type="number" step="0.01"></div><div class="field"><label>Reason</label><input id="ad-reason" placeholder="e.g. Cash wages paid on site 02 Nov"></div></div>
     <button class="btn p" data-act="addadj">Add adjustment</button></div>` : ''}
+  <div class="card"><h3 style="margin-bottom:8px">Paid directly by the customer</h3>
+    <p class="mut" style="font-size:12.5px;margin:0 0 8px">The customer paid a subcontractor/supplier from their own account and debits it to CCI. It settles that vendor's ledger (statement shows <b>Paid by customer directly</b>) but is <b>not a CCI payment</b>: no approval, no bank file, no effect on headroom, nothing to reconcile in BRS. Deduct it later as a debit on the customer's statement in CAMELS → Sales.</p>
+    <div class="grid3"><div class="field"><label>Customer who paid</label><select id="cd-cust"><option value="">Select…</option>${(S.custs || []).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+      <div class="field"><label>Project</label><select id="cd-project"><option value="">Select…</option>${proj.filter(p => !p.is_overhead).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
+      <div class="field"><label>Paid to (subcontractor / supplier)</label><select id="cd-payee"><option value="">Select…</option>${S.payees.filter(p => p.is_active !== false && (p.subcontractor_id || p.supplier_id)).map(p => `<option value="${p.subcontractor_id ? 's:' + p.subcontractor_id : 'p:' + p.supplier_id}">${esc(p.name)} (${p.subcontractor_id ? 'subcontractor' : 'supplier'})</option>`).join('')}</select></div></div>
+    <div class="grid3"><div class="field"><label>Amount (₹)</label><input id="cd-amt" type="number" step="0.01" min="0"></div>
+      <div class="field"><label>Date paid</label><input id="cd-date" type="date" value="${todayISO()}" max="${todayISO()}"></div>
+      <div class="field"><label>Customer's reference (UTR / letter)</label><input id="cd-ref"></div></div>
+    <div class="field"><label>Notes (optional)</label><input id="cd-note" placeholder="e.g. RA bill 4 part payment"></div>
+    <button class="btn p" data-act="adddirect">Record customer-direct payment</button>
+    ${(S.direct || []).length ? `<div class="tw" style="margin-top:12px"><table><thead><tr><th>Date</th><th>Customer</th><th>Paid to</th><th>Project</th><th class="r">Amount</th><th>Reference</th></tr></thead><tbody>${S.direct.slice(0, 12).map(x => `<tr><td>${fdate(x.date_paid)}</td><td>${esc(x.customer_name)}</td><td>${esc(x.payee_name || '')}</td><td>${esc(x.project_name || '')}</td><td class="r amt">${inr(x.amount_paid)}</td><td>${esc(x.customer_ref || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>
   <div class="card"><h3 style="margin-bottom:8px">Enter past payments (already paid)</h3>
     <p class="mut" style="font-size:12.5px;margin:0 0 8px">For outflows already made, so each project's headroom is correct. These skip the approval flow, are marked <b>Past entry</b> and are logged. Payments dated before a project's opening-position date are already inside that opening figure and are not counted again.</p>
     <div class="grid3"><div class="field"><label>Project</label><select id="pp-project"><option value="">Select…</option>${proj.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
@@ -1540,6 +1552,11 @@ const ACT = {
     const project_id = $('#rc-project').value, amount = num($('#rc-amt').value), receipt_date = $('#rc-date').value;
     if (!project_id || amount <= 0 || !receipt_date) return toast('Project, amount and date are required', true);
     await guard(async () => { const { data: { user } } = await sb.auth.getUser(); await qry(sb.from('ra_client_receipts').insert({ project_id, amount, receipt_date, notes: $('#rc-note').value.trim() || null, created_by: user.id })); toast('Receipt added'); await refresh(); });
+  },
+  async adddirect() {
+    const v = id => $('#' + id).value, pay = v('cd-payee');
+    if (!v('cd-cust') || !v('cd-project') || !pay || num(v('cd-amt')) <= 0) return toast('Customer, project, payee and amount are required', true);
+    await guard(async () => { await rpc('cust_direct_save', { p: { customer_id: v('cd-cust'), project_id: v('cd-project'), subcontractor_id: pay[0] === 's' ? pay.slice(2) : null, supplier_id: pay[0] === 'p' ? pay.slice(2) : null, amount: v('cd-amt'), date_paid: v('cd-date'), customer_ref: v('cd-ref'), notes: v('cd-note') } }); toast('Recorded — shown as "Paid by customer directly" in the vendor ledger'); await refresh(); });
   },
   async saveopening() {
     const project_id = $('#op-project').value; if (!project_id || $('#op-amt').value === '') return toast('Project and opening amount are required', true);
