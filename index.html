@@ -2992,12 +2992,11 @@ async function sbRenderEngineers(project){
     const full_name = document.getElementById('seName').value.trim(), email = document.getElementById('seEmail').value.trim();
     const project_ids = [...document.querySelectorAll('.seProj:checked')].map(x => x.value);
     if(!full_name || !email){ toast('Enter name and email.', true); return; } if(!project_ids.length){ toast('Choose at least one project.', true); return; }
-    const r = await sb.functions.invoke('admin-users', { body:{ action:'create_site', full_name, email, phone:document.getElementById('sePhone').value.trim(), project_ids } });
-    const err = (r.data && r.data.error) || (r.error && r.error.message); if(err){ toast(err, true); return; }
-    showPw(r.data.email, r.data.password); renderSiteBillsTab(project);
+    let d; try{ d = await adminUsersCall({ action:'create_site', full_name, email, phone:document.getElementById('sePhone').value.trim(), project_ids }); }catch(e){ toast(/already|registered|exists/i.test(e.message) ? 'This email already has a login. Use a different email, or ask me to add the existing login as a site user.' : e.message, true); return; }
+    showPw(d.email, d.password); renderSiteBillsTab(project);
   };
-  el.querySelectorAll('.sbEPw').forEach(b => b.onclick = async () => { if(!confirm('Reset this engineer\'s password?')) return; const r = await sb.functions.invoke('admin-users', { body:{ action:'reset_password', user_id:b.dataset.u } }); const err = (r.data && r.data.error) || (r.error && r.error.message); if(err){ toast(err, true); return; } alert('New password: ' + r.data.password); });
-  el.querySelectorAll('.sbEAct').forEach(b => b.onclick = async () => { const r = await sb.functions.invoke('admin-users', { body:{ action:'set_active', user_id:b.dataset.u, active: b.dataset.a === '1' } }); const err = (r.data && r.data.error) || (r.error && r.error.message); if(err){ toast(err, true); return; } renderSiteBillsTab(project); });
+  el.querySelectorAll('.sbEPw').forEach(b => b.onclick = async () => { if(!confirm('Reset this engineer\'s password?')) return; try{ const d = await adminUsersCall({ action:'reset_password', user_id:b.dataset.u }); alert('New password: ' + d.password + '\n\nShare it with the engineer. It is shown only now.'); }catch(e){ toast(e.message, true); } });
+  el.querySelectorAll('.sbEAct').forEach(b => b.onclick = async () => { try{ await adminUsersCall({ action:'set_active', user_id:b.dataset.u, active: b.dataset.a === '1' }); renderSiteBillsTab(project); }catch(e){ toast(e.message, true); } });
 }
 
 
