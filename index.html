@@ -7887,7 +7887,7 @@ function printTable(title, subtitle, headers, rows, filename){
    SALES — customers, issuing companies, sales invoices, receipts (Owner / Accounts)
 ============================================================================ */
 function canSales(){ return myRole === 'owner' || myRole === 'accounts'; }
-const SAL = { tab:'invoices', companies:[], banks:[], customers:[], invoices:[], f:{ company:'', status:'', q:'', customer:'' }, openId:null, ed:null };
+const SAL = { tab:'invoices', companies:[], banks:[], customers:[], invoices:[], f:{ company:'', status:'', q:'', customer:'', fy:null }, openId:null, ed:null };
 const salF2 = v => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits:2, maximumFractionDigits:2 });
 const salStatus = { draft:['Draft','#8B8676'], issued:['Sent','#2F855A'], cancelled:['Cancelled','#C53030'] };
 function salChip(st, extra){ const x = salStatus[st] || [st,'#888']; return `<span style="display:inline-block;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;background:${extra ? extra[1] : x[1]}">${extra ? extra[0] : x[0]}</span>`; }
@@ -7916,63 +7916,95 @@ async function renderSalesView(){
 function salInvoicesTab(){
   const body = document.getElementById('salBody');
   const q = SAL.f.q.trim().toLowerCase();
-  const inCo = SAL.invoices.filter(i => !SAL.f.company || i.company_id === SAL.f.company);
+  if(SAL.f.fy === null) SAL.f.fy = salFyOf(new Date());
+  const fys = [...new Set(SAL.invoices.map(i => salFyOf(i.invoice_date)).concat([salFyOf(new Date())]))].sort().reverse();
+  const inCo = SAL.invoices.filter(i => (!SAL.f.company || i.company_id === SAL.f.company) && (!SAL.f.fy || salFyOf(i.invoice_date) === SAL.f.fy));
   const rows = inCo.filter(i => (!SAL.f.status || i.status === SAL.f.status) && (!SAL.f.customer || i.customer_id === SAL.f.customer) && (!q || [i.invoice_no, i.customer_name, i.project_ref, i.po_ref].join(' ').toLowerCase().includes(q)));
   const issued = rows.filter(i => i.status === 'issued');
-  const billed = issued.reduce((t,i) => t + Number(i.total), 0), recv = issued.reduce((t,i) => t + Number(i.received), 0);
+  const billed = issued.reduce((t,i) => t + Number(i.total), 0), netr = issued.reduce((t,i) => t + salRecv(i), 0), recv = issued.reduce((t,i) => t + Number(i.received), 0);
   const today = new Date(new Date().toDateString());
-  const overdue = issued.filter(i => Number(i.total) - Number(i.received) > 0.5 && i.due_date && new Date(i.due_date) < today).reduce((t,i) => t + Number(i.total) - Number(i.received), 0);
+  const overdue = issued.filter(i => salRecv(i) - Number(i.received) > 0.5 && i.due_date && new Date(i.due_date) < today).reduce((t,i) => t + salRecv(i) - Number(i.received), 0);
   const card = (l, v, c) => `<div class="card" style="padding:14px 16px"><div class="meta" style="text-transform:uppercase;letter-spacing:.06em;font-size:10.5px">${l}</div><div style="font:700 22px 'Barlow Condensed',sans-serif;${c ? 'color:' + c : ''}">${v}</div></div>`;
   const coTab = (id, name) => { const n = SAL.invoices.filter(i => !id || i.company_id === id).length; const on = (SAL.f.company || '') === id; return `<button class="btn tiny ${on ? 'primary' : ''}" style="width:auto;padding:7px 14px;font-size:12.5px" data-salco-tab="${id}">${escapeHtml(name)} <span style="opacity:.7">(${n})</span></button>`; };
   body.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">${coTab('', 'All companies')}${SAL.companies.filter(c => c.active || SAL.invoices.some(i => i.company_id === c.id)).map(c => coTab(c.id, c.name)).join('')}</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">
-      ${card('Invoiced (issued)', '₹' + fmtRs(billed))}${card('Received', '₹' + fmtRs(recv), 'var(--green)')}${card('Outstanding', '₹' + fmtRs(billed - recv), billed - recv > 0.5 ? 'var(--red)' : '')}${card('Overdue', '₹' + fmtRs(overdue), overdue > 0.5 ? 'var(--red)' : '')}</div>
+      ${card('Invoiced (sent)', '₹' + fmtRs(billed))}${card('Net receivable', '₹' + fmtRs(netr))}${card('Received', '₹' + fmtRs(recv), 'var(--green)')}${card('Outstanding', '₹' + fmtRs(netr - recv), netr - recv > 0.5 ? 'var(--red)' : '')}${card('Overdue', '₹' + fmtRs(overdue), overdue > 0.5 ? 'var(--red)' : '')}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
       <input id="salQ" placeholder="Search invoice no., customer, reference…" value="${escapeHtml(SAL.f.q)}" style="flex:1;min-width:220px">
+      <select id="salFFy" style="width:auto"><option value="">All years</option>${fys.map(y => `<option value="${y}" ${SAL.f.fy === y ? 'selected' : ''}>FY ${y}</option>`).join('')}</select>
       <select id="salFCu" style="width:auto;max-width:240px"><option value="">All customers</option>${SAL.customers.map(c => `<option value="${c.id}" ${SAL.f.customer === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select>
       <select id="salFSt" style="width:auto"><option value="">All statuses</option>${Object.keys(salStatus).map(s => `<option value="${s}" ${SAL.f.status === s ? 'selected' : ''}>${salStatus[s][0]}</option>`).join('')}</select>
-      <button class="btn tiny" style="width:auto" id="salExpCo" title="Download the list below, grouped company by company with sub-totals">⬇ Company-wise</button><button class="btn tiny" style="width:auto" id="salExpCu" title="Download the list below, grouped customer by customer with sub-totals">⬇ Customer-wise</button></div>
-    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px;min-width:820px"><thead><tr><th style="text-align:left">Invoice no.</th><th>Date</th><th style="text-align:left">Customer</th><th style="text-align:left">Company</th><th class="num">Total ₹</th><th class="num">Received ₹</th><th class="num">Balance ₹</th><th>Due</th><th>Status</th></tr></thead><tbody>
-    ${rows.length ? rows.map(i => { const bal = Number(i.total) - Number(i.received); const od = i.status === 'issued' && bal > 0.5 && i.due_date && new Date(i.due_date) < today;
-      return `<tr data-salinv="${i.id}" style="cursor:pointer"><td style="font-weight:600;white-space:nowrap">${escapeHtml(i.invoice_no || 'DRAFT')}</td><td style="white-space:nowrap">${purDate(i.invoice_date)}</td><td>${escapeHtml(i.customer_name)}</td><td>${escapeHtml(i.company_name)}</td><td class="num">${salF2(i.total)}</td><td class="num">${i.status === 'issued' ? salF2(i.received) : ''}</td><td class="num" style="${bal > 0.5 && i.status === 'issued' ? 'font-weight:600' : ''}">${i.status === 'issued' ? (bal > 0.5 ? salF2(bal) : '✓ paid') : ''}</td><td style="white-space:nowrap;${od ? 'color:#C53030;font-weight:700' : ''}">${i.status === 'issued' ? purDate(i.due_date) : ''}</td><td>${salChip(i.status, od ? ['Overdue','#C53030'] : (i.status === 'issued' && bal <= 0.5 ? ['Paid','#2F855A'] : null))}</td></tr>`; }).join('')
-      : `<tr><td colspan="9" style="text-align:center;padding:18px;color:#8B8676">No invoices yet. Click “＋ New invoice”.</td></tr>`}</tbody></table></div>`;
+      <button class="btn tiny primary" style="width:auto" id="salExpSt" title="Customer receivable statement for the selected financial year (TDS, retention, debits, mobilization advance, receivable)">⬇ Receivable statement</button><button class="btn tiny" style="width:auto" id="salExpCo" title="Download the list below, grouped company by company with sub-totals">⬇ Company-wise</button><button class="btn tiny" style="width:auto" id="salExpCu" title="Download the list below, grouped customer by customer with sub-totals">⬇ Customer-wise</button></div>
+    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px;min-width:920px"><thead><tr><th style="text-align:left">Invoice no.</th><th>Date</th><th style="text-align:left">Customer</th><th style="text-align:left">Company</th><th class="num">Total ₹</th><th class="num">Net receivable ₹</th><th class="num">Received ₹</th><th class="num">Balance ₹</th><th>Due</th><th>Status</th></tr></thead><tbody>
+    ${rows.length ? rows.map(i => { const bal = salRecv(i) - Number(i.received); const od = i.status === 'issued' && bal > 0.5 && i.due_date && new Date(i.due_date) < today;
+      return `<tr data-salinv="${i.id}" style="cursor:pointer"><td style="font-weight:600;white-space:nowrap">${escapeHtml(i.invoice_no || 'DRAFT')}</td><td style="white-space:nowrap">${purDate(i.invoice_date)}</td><td>${escapeHtml(i.customer_name)}</td><td>${escapeHtml(i.company_name)}</td><td class="num">${salF2(i.total)}</td><td class="num">${i.status === 'issued' ? salF2(salRecv(i)) : ''}${i.status === 'issued' && !(i.stmt && i.stmt.set) ? '<div class="meta" style="font-size:10px">details pending</div>' : ''}</td><td class="num">${i.status === 'issued' ? salF2(i.received) : ''}</td><td class="num" style="${bal > 0.5 && i.status === 'issued' ? 'font-weight:600' : ''}">${i.status === 'issued' ? (bal > 0.5 ? salF2(bal) : '✓ paid') : ''}</td><td style="white-space:nowrap;${od ? 'color:#C53030;font-weight:700' : ''}">${i.status === 'issued' ? purDate(i.due_date) : ''}</td><td>${salChip(i.status, od ? ['Overdue','#C53030'] : (i.status === 'issued' && bal <= 0.5 ? ['Paid','#2F855A'] : null))}</td></tr>`; }).join('')
+      : `<tr><td colspan="10" style="text-align:center;padding:18px;color:#8B8676">No invoices yet. Click “＋ New invoice”.</td></tr>`}</tbody></table></div>`;
   document.getElementById('salQ').oninput = e => { SAL.f.q = e.target.value; const p = e.target.selectionStart; salInvoicesTab(); const x = document.getElementById('salQ'); x.focus(); x.setSelectionRange(p, p); };
   body.querySelectorAll('[data-salco-tab]').forEach(b => b.onclick = () => { SAL.f.company = b.dataset.salcoTab; salInvoicesTab(); });
   document.getElementById('salFSt').onchange = e => { SAL.f.status = e.target.value; salInvoicesTab(); };
+  document.getElementById('salFFy').onchange = e => { SAL.f.fy = e.target.value; salInvoicesTab(); };
+  document.getElementById('salExpSt').onclick = () => salStatementExport(rows, SAL.f.fy);
   document.getElementById('salFCu').onchange = e => { SAL.f.customer = e.target.value; salInvoicesTab(); };
   document.getElementById('salExpCo').onclick = () => salExport('company', rows);
   document.getElementById('salExpCu').onclick = () => salExport('customer', rows);
   body.querySelectorAll('[data-salinv]').forEach(tr => tr.onclick = () => { SAL.openId = tr.dataset.salinv; renderSalesView(); });
   const nb = document.getElementById('salNewInv'); if(nb) nb.onclick = () => salInvoiceEditor(null, SAL.f.company ? { company_id: SAL.f.company } : null);
 }
+const salFyOf = d => { const x = new Date(d), y = x.getFullYear(), m = x.getMonth() + 1, s0 = m >= 4 ? y : y - 1; return s0 + '-' + String((s0 + 1) % 100).padStart(2, '0'); };
+const salRecv = i => Number(i.stmt ? i.stmt.receivable : i.total);
+function salDownloadCsv(name, lines){
+  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const salCsvEsc = v => { const t = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+const salN = v => v === null || v === undefined || v === '' ? '' : Number(v).toFixed(2);
+const salD = v => v ? new Date(v).toLocaleDateString('en-GB') : '';
 function salExport(kind, rows){
   if(!rows.length) return toast('Nothing to export for this selection.', true);
   const key = kind === 'company' ? 'company_name' : 'customer_name';
   const sorted = rows.slice().sort((a, b) => String(a[key]).localeCompare(String(b[key])) || String(a.invoice_date).localeCompare(String(b.invoice_date)) || String(a.invoice_no || '').localeCompare(String(b.invoice_no || '')));
-  const H = ['Company','Customer','Customer GSTIN','Invoice no.','Pro forma no.','Invoice date','Due date','Status','Project','W.O.','Project ref','Sub total','CGST','SGST','IGST','Rounding','Total','Received','Balance'];
-  const n = v => v === null || v === undefined || v === '' ? '' : Number(v).toFixed(2), d = v => v ? new Date(v).toLocaleDateString('en-GB') : '';
-  const esc = v => { const t = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const H = ['Company','Customer','Customer GSTIN','Invoice no.','Pro forma no.','Invoice date','Due date','Status','Project','W.O.','Project ref','Sub total','CGST','SGST','IGST','Rounding','Total','Net receivable','Received','Balance'];
   const out = [H.join(',')]; let grp = null, acc = null;
-  const flush = () => { if(acc) out.push(['Sub-total (sent invoices): ' + grp, '', '', '', '', '', '', '', '', '', '', n(acc.sub), n(acc.cg), n(acc.sg), n(acc.ig), n(acc.rd), n(acc.tot), n(acc.rec), n(acc.tot - acc.rec)].map(esc).join(',')); out.push(''); };
-  const grand = { sub:0, cg:0, sg:0, ig:0, rd:0, tot:0, rec:0 };
+  const Z = () => ({ sub:0, cg:0, sg:0, ig:0, rd:0, tot:0, nr:0, rec:0 });
+  const add = (A, i) => { A.sub += +i.subtotal; A.cg += +i.cgst; A.sg += +i.sgst; A.ig += +i.igst; A.rd += +i.round_amt; A.tot += +i.total; A.nr += salRecv(i); A.rec += +i.received; };
+  const tot = (label, A) => [label, '', '', '', '', '', '', '', '', '', '', salN(A.sub), salN(A.cg), salN(A.sg), salN(A.ig), salN(A.rd), salN(A.tot), salN(A.nr), salN(A.rec), salN(A.nr - A.rec)].map(salCsvEsc).join(',');
+  const flush = () => { if(acc){ out.push(tot('Sub-total (sent invoices): ' + grp, acc)); out.push(''); } };
+  const grand = Z();
   sorted.forEach(i => {
-    if(grp !== i[key]){ if(acc) flush(); grp = i[key]; acc = { sub:0, cg:0, sg:0, ig:0, rd:0, tot:0, rec:0 }; }
-    const sent = i.status === 'issued', bal = Number(i.total) - Number(i.received);
-    if(sent){ acc.sub += +i.subtotal; acc.cg += +i.cgst; acc.sg += +i.sgst; acc.ig += +i.igst; acc.rd += +i.round_amt; acc.tot += +i.total; acc.rec += +i.received; grand.sub += +i.subtotal; grand.cg += +i.cgst; grand.sg += +i.sgst; grand.ig += +i.igst; grand.rd += +i.round_amt; grand.tot += +i.total; grand.rec += +i.received; }
-    out.push([i.company_name, i.customer_name, i.customer_gstin, i.invoice_no || '', i.pf_no || '', d(i.invoice_date), d(i.due_date), salStatus[i.status] ? salStatus[i.status][0] : i.status, i.project_name, i.wo_ref, i.project_ref, n(i.subtotal), n(i.cgst), n(i.sgst), n(i.igst), n(i.round_amt), n(i.total), sent ? n(i.received) : '', sent ? n(bal) : ''].map(esc).join(','));
+    if(grp !== i[key]){ flush(); grp = i[key]; acc = Z(); }
+    const sent = i.status === 'issued'; if(sent){ add(acc, i); add(grand, i); }
+    out.push([i.company_name, i.customer_name, i.customer_gstin, i.invoice_no || '', i.pf_no || '', salD(i.invoice_date), salD(i.due_date), salStatus[i.status] ? salStatus[i.status][0] : i.status, i.project_name, i.wo_ref, i.project_ref, salN(i.subtotal), salN(i.cgst), salN(i.sgst), salN(i.igst), salN(i.round_amt), salN(i.total), sent ? salN(salRecv(i)) : '', sent ? salN(i.received) : '', sent ? salN(salRecv(i) - Number(i.received)) : ''].map(salCsvEsc).join(','));
   });
-  flush();
-  out.push(['GRAND TOTAL (sent invoices)', '', '', '', '', '', '', '', '', '', '', n(grand.sub), n(grand.cg), n(grand.sg), n(grand.ig), n(grand.rd), n(grand.tot), n(grand.rec), n(grand.tot - grand.rec)].map(esc).join(','));
-  const blob = new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-  a.download = 'Sales invoices - ' + (kind === 'company' ? 'company-wise' : 'customer-wise') + ' ' + new Date().toISOString().slice(0, 10) + '.csv';
-  document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  flush(); out.push(tot('GRAND TOTAL (sent invoices)', grand));
+  salDownloadCsv('Sales invoices - ' + (kind === 'company' ? 'company-wise' : 'customer-wise') + ' ' + new Date().toISOString().slice(0, 10) + '.csv', out);
   toast('Downloaded ' + sorted.length + ' invoice(s). Opens in Excel.');
+}
+/* Customer receivable statement, one financial year, grouped by customer */
+function salStatementExport(rows, fy){
+  const sent = rows.filter(i => i.status === 'issued');
+  if(!sent.length) return toast('No sent invoices in this selection.', true);
+  const sorted = sent.slice().sort((a, b) => String(a.customer_name).localeCompare(String(b.customer_name)) || String(a.invoice_date).localeCompare(String(b.invoice_date)) || String(a.invoice_no).localeCompare(String(b.invoice_no)));
+  const H = ['Customer','Company','Invoice no.','Invoice date','Project','W.O.','Project ref','Basic','GST','Rounding','Invoice total (basic + GST)','TDS %','TDS','Retention %','Retention receivable','Debits','Debit details','Mobilization advance adjustment','Invoice receivable','Received','Balance receivable','Statement details'];
+  const out = ['Customer receivable statement - ' + (fy ? 'FY ' + fy : 'All years') + ' - generated ' + salD(new Date()), H.join(',')];
+  const Z = () => ({ b:0, g:0, r:0, t:0, tds:0, ret:0, deb:0, mob:0, nr:0, rec:0 });
+  const add = (A, i) => { const s = i.stmt; A.b += +i.subtotal; A.g += +s.gst; A.r += +i.round_amt; A.t += +i.total; A.tds += +s.tds; A.ret += +s.retention; A.deb += +s.debits_total; A.mob += +s.mob_adv; A.nr += +s.receivable; A.rec += +i.received; };
+  const tot = (label, A) => [label, '', '', '', '', '', '', salN(A.b), salN(A.g), salN(A.r), salN(A.t), '', salN(A.tds), '', salN(A.ret), salN(A.deb), '', salN(A.mob), salN(A.nr), salN(A.rec), salN(A.nr - A.rec), ''].map(salCsvEsc).join(',');
+  let grp = null, acc = null; const grand = Z();
+  const flush = () => { if(acc){ out.push(tot('Total: ' + grp, acc)); out.push(''); } };
+  sorted.forEach(i => {
+    if(grp !== i.customer_name){ flush(); grp = i.customer_name; acc = Z(); }
+    add(acc, i); add(grand, i); const s = i.stmt;
+    out.push([i.customer_name, i.company_name, i.invoice_no, salD(i.invoice_date), i.project_name, i.wo_ref, i.project_ref, salN(i.subtotal), salN(s.gst), salN(i.round_amt), salN(i.total), s.set ? s.tds_pct : '', salN(s.tds), s.set ? s.ret_pct : '', salN(s.retention), salN(s.debits_total), (s.debits || []).map(d => d.description + ' ' + Number(d.amount).toFixed(2)).join('; '), salN(s.mob_adv), salN(s.receivable), salN(i.received), salN(Number(s.receivable) - Number(i.received)), s.set ? 'Added' : 'Pending'].map(salCsvEsc).join(','));
+  });
+  flush(); out.push(tot('GRAND TOTAL', grand));
+  salDownloadCsv('Customer receivable statement ' + (fy ? 'FY ' + fy : 'all years') + '.csv', out);
+  toast('Statement downloaded (' + sorted.length + ' invoices).');
 }
 function salCustomersTab(){
   const body = document.getElementById('salBody');
   body.innerHTML = `<div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px;min-width:720px"><thead><tr><th style="text-align:left">Customer</th><th style="text-align:left">City</th><th style="text-align:left">GSTIN</th><th style="text-align:left">Contact</th><th class="num">Invoices</th><th class="num">Billed ₹</th><th class="num">Outstanding ₹</th></tr></thead><tbody>
-    ${SAL.customers.length ? SAL.customers.map(c => { const o = Number(c.billed) - Number(c.received); return `<tr data-salcust="${c.id}" style="cursor:pointer"><td style="font-weight:600">${escapeHtml(c.name)}</td><td>${escapeHtml(c.city || '')}</td><td>${escapeHtml(c.gstin || '—')}</td><td>${escapeHtml([c.contact_person, c.phone].filter(Boolean).join(' · '))}</td><td class="num">${c.invoices}</td><td class="num">${salF2(c.billed)}</td><td class="num" style="${o > 0.5 ? 'font-weight:600;color:#C53030' : ''}">${o > 0.5 ? salF2(o) : '—'}</td></tr>`; }).join('') : `<tr><td colspan="7" style="text-align:center;padding:18px;color:#8B8676">No customers yet. Click “＋ Add customer”.</td></tr>`}</tbody></table></div>`;
+    ${SAL.customers.length ? SAL.customers.map(c => { const o = Number(c.receivable == null ? c.billed : c.receivable) - Number(c.received); return `<tr data-salcust="${c.id}" style="cursor:pointer"><td style="font-weight:600">${escapeHtml(c.name)}</td><td>${escapeHtml(c.city || '')}</td><td>${escapeHtml(c.gstin || '—')}</td><td>${escapeHtml([c.contact_person, c.phone].filter(Boolean).join(' · '))}</td><td class="num">${c.invoices}</td><td class="num">${salF2(c.billed)}</td><td class="num" style="${o > 0.5 ? 'font-weight:600;color:#C53030' : ''}">${o > 0.5 ? salF2(o) : '—'}</td></tr>`; }).join('') : `<tr><td colspan="7" style="text-align:center;padding:18px;color:#8B8676">No customers yet. Click “＋ Add customer”.</td></tr>`}</tbody></table></div>`;
   body.querySelectorAll('[data-salcust]').forEach(tr => tr.onclick = () => salCustomerModal(SAL.customers.find(c => c.id === tr.dataset.salcust)));
   const b = document.getElementById('salNewCust'); if(b) b.onclick = () => salCustomerModal(null);
 }
@@ -8121,7 +8153,7 @@ async function salInvoiceView(id){
   const main = document.getElementById('main'); main.innerHTML = `<div class="loading">Loading…</div>`;
   const { data, error } = await sb.rpc('sal_invoice_get', { p_id: id });
   if(error){ purErr(error); SAL.openId = null; return renderSalesView(); }
-  const inv = data.invoice, co = data.company, cu = data.customer, lines = data.lines, rc = data.receipts, recv = Number(data.received), bal = Number(inv.total) - recv;
+  const inv = data.invoice, co = data.company, cu = data.customer, lines = data.lines, rc = data.receipts, recv = Number(data.received), st = data.stmt, bal = Number(st.receivable) - recv;
   const issued = inv.status === 'issued', draft = inv.status === 'draft';
   const today = new Date(new Date().toDateString()), od = issued && bal > 0.5 && inv.due_date && new Date(inv.due_date) < today;
   const kv = (l, v) => `<div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.06em">${l}</div><div style="font-weight:600">${v || '—'}</div></div>`;
@@ -8133,7 +8165,7 @@ async function salInvoiceView(id){
         ${draft ? '<button class="btn tiny" style="width:auto" id="salEdit">✎ Edit</button><button class="btn tiny primary" style="width:auto" id="salIssue">Mark as sent</button>' : ''}
         ${issued ? '<button class="btn tiny primary" style="width:auto" id="salRcpt">＋ Record receipt</button>' : ''}
         ${inv.status !== 'cancelled' ? `<button class="btn tiny" style="width:auto;color:#C53030" id="salCancel">${draft ? 'Delete draft' : 'Cancel invoice'}</button>` : ''}</div></div>
-    <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px">${kv('Invoice date', purDate(inv.invoice_date))}${kv('Terms', escapeHtml(inv.terms || ''))}${kv('Due date', issued || inv.due_date ? purDate(inv.due_date) : '')}${kv('P.O. #', escapeHtml(inv.po_ref || ''))}${kv('CCI project reference', escapeHtml(inv.project_ref || ''))}${inv.wo_ref ? kv('W.O. #', escapeHtml(inv.wo_ref)) : ''}${inv.place_of_supply ? kv('Place of supply', escapeHtml(inv.place_of_supply)) : ''}${inv.project_name ? kv('Project', escapeHtml(inv.project_name)) : ''}${kv('Total', '₹' + salF2(inv.total))}${issued ? kv('Received', '₹' + salF2(recv)) + kv('Balance due', '<span style="color:' + (bal > 0.5 ? '#C53030' : '#2F855A') + '">₹' + salF2(bal) + '</span>') : ''}</div>
+    <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px">${kv('Invoice date', purDate(inv.invoice_date))}${kv('Terms', escapeHtml(inv.terms || ''))}${kv('Due date', issued || inv.due_date ? purDate(inv.due_date) : '')}${kv('P.O. #', escapeHtml(inv.po_ref || ''))}${kv('CCI project reference', escapeHtml(inv.project_ref || ''))}${inv.wo_ref ? kv('W.O. #', escapeHtml(inv.wo_ref)) : ''}${inv.place_of_supply ? kv('Place of supply', escapeHtml(inv.place_of_supply)) : ''}${inv.project_name ? kv('Project', escapeHtml(inv.project_name)) : ''}${kv('Total', '₹' + salF2(inv.total))}${issued && st.set ? kv('Invoice receivable', '₹' + salF2(st.receivable)) : ''}${issued ? kv('Received', '₹' + salF2(recv)) + kv('Balance receivable', '<span style="color:' + (bal > 0.5 ? '#C53030' : '#2F855A') + '">₹' + salF2(bal) + '</span>') : ''}</div>
     <div class="card"><div style="display:grid;grid-template-columns:1fr 1fr;gap:18px"><div><div class="meta">BILL TO</div><div style="white-space:pre-line">${escapeHtml(inv.bill_to || '')}</div></div><div><div class="meta">${escapeHtml((co.ship_label || 'Ship To').toUpperCase())}</div><div style="white-space:pre-line">${escapeHtml(inv.ship_to || '—')}</div></div></div></div>
     <div class="card" style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px"><thead><tr><th>#</th><th style="text-align:left">Item &amp; description</th><th>UOM</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount ₹</th></tr></thead><tbody>
       ${lines.map(l => `<tr><td>${l.seq}</td><td style="white-space:pre-line">${escapeHtml(l.description)}</td><td>${escapeHtml(l.uom || '')}</td><td class="num">${salF2(l.qty)}</td><td class="num">${salF2(l.rate)}</td><td class="num" style="${Number(l.amount) < 0 ? 'color:#C53030' : ''}">${salF2(l.amount)}</td></tr>`).join('')}
@@ -8141,6 +8173,7 @@ async function salInvoiceView(id){
       ${inv.gst_mode === 'intra' ? `<tr><td colspan="5" class="num">CGST ${inv.gst_pct / 2}%</td><td class="num">${salF2(inv.cgst)}</td></tr><tr><td colspan="5" class="num">SGST ${inv.gst_pct / 2}%</td><td class="num">${salF2(inv.sgst)}</td></tr>` : ''}${inv.gst_mode === 'inter' ? `<tr><td colspan="5" class="num">IGST ${inv.gst_pct}%</td><td class="num">${salF2(inv.igst)}</td></tr>` : ''}
       ${Number(inv.round_amt) ? `<tr><td colspan="5" class="num">Rounding</td><td class="num">${salF2(inv.round_amt)}</td></tr>` : ''}
       <tr><td colspan="5" class="num"><b>Total</b></td><td class="num"><b>₹${salF2(inv.total)}</b></td></tr></tbody></table><div class="meta" style="margin-top:8px"><i>${escapeHtml(salWords(inv.total))}</i></div>${inv.bank_text ? `<div class="meta" style="margin-top:8px;white-space:pre-line"><b>Bank:</b> ${escapeHtml(inv.bank_text.split('\n').slice(0, 3).join(' · '))}</div>` : ''}</div>
+    ${issued ? salStmtCard(inv, st, recv) : ''}
     ${issued || rc.length ? `<div class="card"><h3 style="margin:0 0 8px">Receipts</h3>${rc.length ? `<table class="wo-doc-table" style="width:100%;font-size:13px"><thead><tr><th style="text-align:left">Date</th><th style="text-align:left">Mode</th><th style="text-align:left">Reference</th><th class="num">Amount ₹</th><th></th></tr></thead><tbody>${rc.map(r => `<tr><td>${purDate(r.receipt_date)}</td><td>${escapeHtml(r.mode || '')}</td><td>${escapeHtml([r.reference, r.note].filter(Boolean).join(' · '))}</td><td class="num">${salF2(r.amount)}</td><td>${issued ? `<button class="btn tiny" style="width:auto" data-rvoid="${r.id}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="meta">No receipts recorded yet.</div>'}</div>` : ''}
     ${inv.status === 'cancelled' ? `<div class="locked-note">Cancelled — ${escapeHtml(inv.cancel_reason || '')}</div>` : ''}`;
   const on = (x, fn) => { const e = document.getElementById(x); if(e) e.onclick = fn; };
@@ -8150,14 +8183,49 @@ async function salInvoiceView(id){
   on('salEdit', () => salInvoiceEditor(id));
   on('salIssue', async () => { if(!confirm('Mark as sent? It becomes the final tax invoice with its invoice number, and can no longer be edited.')) return; const r = await sb.rpc('sal_invoice_issue', { p_id: id }); if(r.error) return purErr(r.error); toast('Invoice ' + r.data + ' marked as sent.'); salInvoiceView(id); });
   on('salRcpt', () => salReceiptModal(id, bal));
+  on('salStmt', () => salStmtModal(id, inv, st));
   on('salCancel', async () => {
     if(draft){ if(!confirm('Delete this draft invoice?')) return; const r = await sb.rpc('sal_invoice_cancel', { p_id: id, p_reason: '' }); if(r.error) return purErr(r.error); SAL.openId = null; return renderSalesView(); }
     const reason = prompt('Reason for cancelling this invoice?'); if(!reason) return;
     const r = await sb.rpc('sal_invoice_cancel', { p_id: id, p_reason: reason }); if(r.error) return purErr(r.error); toast('Invoice cancelled.'); salInvoiceView(id); });
   main.querySelectorAll('[data-rvoid]').forEach(b => b.onclick = async () => { if(!confirm('Remove this receipt?')) return; const r = await sb.rpc('sal_receipt_void', { p_id: b.dataset.rvoid }); if(r.error) return purErr(r.error); salInvoiceView(id); });
 }
+function salStmtCard(inv, st, recv){
+  const row = (l, v, o) => `<tr style="${o && o.b ? 'font-weight:700;background:#F7F4EC' : ''}"><td>${l}</td><td class="num" style="${o && o.neg ? 'color:#C53030' : ''}">${o && o.neg ? '(−) ' : ''}${salF2(v)}</td></tr>`;
+  const body = st.set ? `<table class="wo-doc-table" style="width:100%;max-width:560px;font-size:13px"><tbody>
+      ${row('Invoice basic value', st.basic)}${row('GST', st.gst)}${Number(st.rounding) ? row('Rounding', st.rounding) : ''}${row('Invoice total (basic + GST)', st.total, { b: 1 })}
+      ${row('TDS @ ' + st.tds_pct + '% of basic', st.tds, { neg: 1 })}${row('Retention receivable @ ' + st.ret_pct + '% of basic', st.retention, { neg: 1 })}
+      ${(st.debits || []).map(d => row('Debit — ' + escapeHtml(d.description), d.amount, { neg: 1 })).join('')}${Number(st.mob_adv) ? row('Mobilization advance adjustment', st.mob_adv, { neg: 1 }) : ''}
+      ${row('INVOICE RECEIVABLE', st.receivable, { b: 1 })}${row('Received to date', recv, { neg: 1 })}${row('BALANCE RECEIVABLE', Number(st.receivable) - recv, { b: 1 })}</tbody></table>
+      <div class="meta" style="margin-top:6px">Retention of ₹${salF2(st.retention)} is held by the customer and is receivable after the retention period.</div>`
+    : '<div class="meta">Not added yet. Add TDS, retention, debits and mobilization advance adjustment to see the invoice receivable.</div>';
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0">Customer receivable statement</h3><button class="btn tiny ${st.set ? '' : 'primary'}" style="width:auto" id="salStmt">${st.set ? '✎ Edit statement details' : '＋ Add customer statement details'}</button></div>${body}</div>`;
+}
+function salStmtModal(id, inv, st){
+  const E = { debits: (st.set ? st.debits : []).map(d => ({ description: d.description, amount: d.amount })) };
+  openWideModal(`<h3>Customer statement details — ${escapeHtml(inv.invoice_no || '')}</h3>
+    <div class="co-grid"><div class="field"><label>TDS % (on basic)</label><input type="number" step="0.01" id="stTds" value="${st.set ? st.tds_pct : 2}"></div>
+      <div class="field"><label>Retention receivable % (on basic)</label><input type="number" step="0.01" id="stRet" value="${st.set ? st.ret_pct : 5}"></div>
+      <div class="field"><label>Mobilization advance adjustment ₹</label><input type="number" step="0.01" min="0" id="stMob" value="${st.set && Number(st.mob_adv) ? st.mob_adv : ''}"></div></div>
+    <div class="meta" style="margin:8px 0 4px"><b>Debits</b> (cement issued, recoveries, etc.)</div>
+    <div id="stDeb"></div><button class="btn tiny" style="width:auto;margin:6px 0 10px" id="stAdd">＋ Add debit</button>
+    <div id="stPrev" style="background:#F7F4EC;border-radius:10px;padding:12px 14px;max-width:520px"></div>
+    <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="stSave">Save statement details</button></div>`);
+  const g = x => document.getElementById(x), basic = Number(inv.subtotal), total = Number(inv.total);
+  const calc = () => { const tds = Math.round(basic * (Number(g('stTds').value) || 0)) / 100, ret = Math.round(basic * (Number(g('stRet').value) || 0)) / 100, mob = Number(g('stMob').value) || 0, deb = E.debits.reduce((t, d) => t + (Number(d.amount) || 0), 0);
+    const r = k => Math.round(k * 100) / 100; return { tds: r(tds), ret: r(ret), mob, deb, rec: r(total - r(tds) - r(ret) - mob - deb) }; };
+  const prev = () => { const c = calc(), ln = (l, v, b, n) => `<div style="display:flex;justify-content:space-between;${b ? 'font-weight:700;border-top:1px solid #D8D2C6;margin-top:4px;padding-top:4px' : ''}"><span>${l}</span><span style="${n ? 'color:#C53030' : ''}">${n ? '(−) ' : ''}₹${salF2(v)}</span></div>`;
+    g('stPrev').innerHTML = ln('Invoice total (basic ₹' + salF2(basic) + ' + GST)', total) + ln('TDS', c.tds, 0, 1) + ln('Retention receivable', c.ret, 0, 1) + ln('Debits', c.deb, 0, 1) + ln('Mobilization advance adjustment', c.mob, 0, 1) + ln('Invoice receivable', c.rec, 1); };
+  const draw = () => { g('stDeb').innerHTML = E.debits.map((d, i) => `<div style="display:grid;grid-template-columns:1fr 160px 36px;gap:8px;margin-bottom:6px"><input data-k="description" data-i="${i}" value="${escapeHtml(d.description)}" placeholder="Debit description"><input type="number" step="0.01" min="0" data-k="amount" data-i="${i}" value="${d.amount}" placeholder="Amount ₹" style="text-align:right"><button class="btn tiny" data-rm="${i}" style="width:auto;color:#C53030">✕</button></div>`).join('') || '<div class="meta">No debits.</div>';
+    g('stDeb').querySelectorAll('[data-k]').forEach(el => el.oninput = () => { E.debits[+el.dataset.i][el.dataset.k] = el.value; prev(); });
+    g('stDeb').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { E.debits.splice(+b.dataset.rm, 1); draw(); prev(); }); };
+  draw(); prev(); g('stAdd').onclick = () => { E.debits.push({ description: '', amount: '' }); draw(); prev(); };
+  g('stTds').oninput = g('stRet').oninput = g('stMob').oninput = prev;
+  g('stSave').onclick = async () => { const { error } = await sb.rpc('sal_invoice_stmt_save', { p: { id, tds_pct: g('stTds').value, ret_pct: g('stRet').value, mob_adv: g('stMob').value || 0, debits: E.debits } });
+    if(error) return purErr(error); closeModal(); toast('Statement details saved.'); salInvoiceView(id); };
+}
 function salReceiptModal(id, bal){
-  openModal(`<h3>Record receipt</h3><div class="meta">Balance due ₹${salF2(bal)}</div>
+  openModal(`<h3>Record receipt</h3><div class="meta">Balance receivable ₹${salF2(bal)}</div>
     <div class="wo-form-grid"><div class="field"><label>Date received</label><input type="date" id="rcDate" value="${new Date().toISOString().slice(0, 10)}"></div>
     <div class="field"><label>Amount ₹ *</label><input type="number" step="0.01" id="rcAmt" value="${bal > 0 ? bal.toFixed(2) : ''}"></div>
     <div class="field"><label>Mode</label><select id="rcMode"><option>NEFT / RTGS</option><option>UPI</option><option>Cheque</option><option>Cash</option></select></div>
