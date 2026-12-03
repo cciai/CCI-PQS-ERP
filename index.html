@@ -1774,15 +1774,6 @@ async function purInvUpload(file, poId){
   if(error) throw new Error('Could not upload the file: ' + error.message);
   return path;
 }
-async function purInvPrefill(poId){
-  const { data } = await sb.rpc('pur_inv_suggest', { p_po: poId });
-  if(!data) return;
-  const b = document.getElementById('ivBasic'), g = document.getElementById('ivGst'), n = document.getElementById('ivNote');
-  if(!b || !g || b.value) return;
-  if(Number(data.basic) > 0){ b.value = data.basic; g.value = data.gst; b.dispatchEvent(new Event('input'));
-    if(n) n.textContent = 'Amounts are filled from goods received and not yet invoiced' + (data.freight_included ? ' (including freight)' : '') + '. Change them only if the supplier\'s bill is different.'; }
-  else if(n) n.textContent = 'No un-invoiced goods found on this PO — enter the amounts from the supplier bill.';
-}
 async function purInvOpen(path){
   const w = window.open('', '_blank');
   const { data, error } = await sb.storage.from('pur-photos').createSignedUrl(path, 300);
@@ -2032,18 +2023,17 @@ function deskReviseModal(){
 }
 function deskInvModal(o0, m0, after){
   const D = deskState(), o = o0 || D.cur.o, m = o0 ? m0 : D.cur.m;
-  openModal(`<h3>Add supplier invoice — ${escapeHtml(o.po_no)}</h3><div class="wo-form-grid"><div class="field"><label>Supplier invoice no. *</label><input id="ivNo"></div><div class="field"><label>Invoice date</label><input type="date" id="ivDate" value="${new Date().toISOString().slice(0,10)}"></div>
-    <div class="field"><label>Basic ₹ *</label><input type="number" step="0.01" min="0" id="ivBasic"></div><div class="field"><label>GST ₹</label><input type="number" step="0.01" min="0" id="ivGst" value="0"></div></div>
-    <div id="ivTot" style="margin:8px 0;font-weight:600"></div><div id="ivNote" class="meta" style="margin:6px 0"></div><div class="field"><label>Invoice file — PDF or photo * (max 10 MB)</label><input type="file" id="ivFile" accept="application/pdf,image/*"></div><div class="field"><label>Remarks</label><input id="ivRem"></div>
+  openModal(`<h3>Add supplier invoice — ${escapeHtml(o.po_no)}</h3>
+    <div class="wo-form-grid"><div class="field"><label>Supplier invoice no. *</label><input id="ivNo"></div><div class="field"><label>Invoice date</label><input type="date" id="ivDate" value="${new Date().toISOString().slice(0,10)}"></div></div>
+    <div class="field"><label>Invoice file — PDF or photo * (max 10 MB)</label><input type="file" id="ivFile" accept="application/pdf,image/*"></div>
+    <div class="field"><label>Remarks</label><input id="ivRem"></div>
     <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="ivSave">Save invoice</button></div>`);
-  const v = x => parseFloat(document.getElementById(x).value) || 0, tot = () => { document.getElementById('ivTot').textContent = 'Invoice total ₹' + fmtNum(v('ivBasic') + v('ivGst')); };
-  ['ivBasic','ivGst'].forEach(x => document.getElementById(x).oninput = tot); tot(); purInvPrefill(o.id);
   document.getElementById('ivSave').onclick = async () => {
-    const total = v('ivBasic') + v('ivGst');
-    if(m && Number(m.invoiced) + total > Number(m.received) + 1 && !confirm(`Invoiced total would become ₹${fmtRs(Number(m.invoiced) + total)} but goods received so far are only ₹${fmtRs(m.received)} (incl. GST).\n\nThe supplier may be billing for material not yet received. Save anyway?`)) return;
-    if(!document.getElementById('ivFile').files[0]) return toast('Upload the supplier invoice PDF (or photo) first.', true);
-    let fp = null; try{ fp = await purInvUpload(document.getElementById('ivFile').files[0], o.id); }catch(e){ return toast(e.message, true); }
-    const { error } = await sb.rpc('pur_inv_save', { p: { po_id: o.id, invoice_no: document.getElementById('ivNo').value, invoice_date: document.getElementById('ivDate').value, basic: v('ivBasic'), gst: v('ivGst'), remarks: document.getElementById('ivRem').value, file_path: fp } });
+    const f = document.getElementById('ivFile').files[0];
+    if(!document.getElementById('ivNo').value.trim()) return toast('Enter the supplier invoice number.', true);
+    if(!f) return toast('Upload the supplier invoice PDF (or photo) first.', true);
+    let fp = null; try{ fp = await purInvUpload(f, o.id); }catch(e){ return toast(e.message, true); }
+    const { error } = await sb.rpc('pur_inv_save', { p: { po_id: o.id, invoice_no: document.getElementById('ivNo').value, invoice_date: document.getElementById('ivDate').value, remarks: document.getElementById('ivRem').value, file_path: fp } });
     if(error) return purErr(error); closeModal(); toast('Invoice saved.'); (after || deskPO)(); };
 }
 
@@ -3580,20 +3570,16 @@ async function purRenderPO(project, body){
 
 function purInvModal(project, o, m){
   openModal(`<h3>Add supplier invoice — ${escapeHtml(o.po_no)}</h3>
-    <div class="wo-form-grid"><div class="field"><label>Supplier invoice no. *</label><input id="ivNo"></div><div class="field"><label>Invoice date</label><input type="date" id="ivDate" value="${new Date().toISOString().slice(0,10)}"></div>
-    <div class="field"><label>Basic amount ₹ *</label><input type="number" step="0.01" min="0" id="ivBasic"></div><div class="field"><label>GST ₹</label><input type="number" step="0.01" min="0" id="ivGst" value="0"></div></div>
-    <div id="ivTot" style="margin:8px 0;font-weight:600"></div><div id="ivNote" class="meta" style="margin:6px 0"></div><div class="field"><label>Invoice file — PDF or photo * (max 10 MB)</label><input type="file" id="ivFile" accept="application/pdf,image/*"></div><div class="field"><label>Remarks</label><input id="ivRem"></div>
-    <div class="modal-actions"><button class="btn" id="ivCancel">Cancel</button><button class="btn primary" id="ivSave">Save invoice</button></div>`);
-  const v = id => parseFloat(document.getElementById(id).value) || 0;
-  const tot = () => { document.getElementById('ivTot').textContent = 'Invoice total ₹' + fmtNum(v('ivBasic') + v('ivGst')); };
-  ['ivBasic','ivGst'].forEach(id => document.getElementById(id).oninput = tot); tot(); purInvPrefill(o.id);
-  document.getElementById('ivCancel').onclick = closeModal;
+    <div class="wo-form-grid"><div class="field"><label>Supplier invoice no. *</label><input id="ivNo"></div><div class="field"><label>Invoice date</label><input type="date" id="ivDate" value="${new Date().toISOString().slice(0,10)}"></div></div>
+    <div class="field"><label>Invoice file — PDF or photo * (max 10 MB)</label><input type="file" id="ivFile" accept="application/pdf,image/*"></div>
+    <div class="field"><label>Remarks</label><input id="ivRem"></div>
+    <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="ivSave">Save invoice</button></div>`);
   document.getElementById('ivSave').onclick = async () => {
-    const total = v('ivBasic') + v('ivGst');
-    if(m && Number(m.invoiced) + total > Number(m.received) + 1 && !confirm(`Invoiced total would become ₹${fmtRs(Number(m.invoiced) + total)} but goods received so far are only ₹${fmtRs(m.received)} (incl. GST).\n\nThe supplier may be billing for material not yet received. Save anyway?`)) return;
-    if(!document.getElementById('ivFile').files[0]) return toast('Upload the supplier invoice PDF (or photo) first.', true);
-    let fp = null; try{ fp = await purInvUpload(document.getElementById('ivFile').files[0], o.id); }catch(e){ return toast(e.message, true); }
-    const { error } = await sb.rpc('pur_inv_save', { p: { po_id: o.id, invoice_no: document.getElementById('ivNo').value, invoice_date: document.getElementById('ivDate').value, basic: v('ivBasic'), gst: v('ivGst'), remarks: document.getElementById('ivRem').value, file_path: fp } });
+    const f = document.getElementById('ivFile').files[0];
+    if(!document.getElementById('ivNo').value.trim()) return toast('Enter the supplier invoice number.', true);
+    if(!f) return toast('Upload the supplier invoice PDF (or photo) first.', true);
+    let fp = null; try{ fp = await purInvUpload(f, o.id); }catch(e){ return toast(e.message, true); }
+    const { error } = await sb.rpc('pur_inv_save', { p: { po_id: o.id, invoice_no: document.getElementById('ivNo').value, invoice_date: document.getElementById('ivDate').value, remarks: document.getElementById('ivRem').value, file_path: fp } });
     if(error) return purErr(error); closeModal(); toast('Invoice saved.'); renderPurchaseTab(project); };
 }
 function purGrnModal(project, o, lines, recv){
