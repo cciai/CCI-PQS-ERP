@@ -553,6 +553,29 @@
   .grn-actions .btn.tiny{width:auto;padding:8px 14px;font-size:12.5px;border-radius:8px}
   .grn-actions .grn-ok{background:#2F855A;color:#fff;border-color:#2F855A}
   .grn-actions .grn-quiet{color:#8B8676}
+  /* Sales invoice print layout (CCI sample) */
+  .inv-doc{ font-family:'Barlow',Arial,sans-serif; font-size:11.5px; color:#222; position:relative; }
+  .inv-box{ border:1px solid #777; }
+  .inv-head{ display:flex; align-items:flex-start; gap:18px; padding:12px 14px; border-bottom:1px solid #777; }
+  .inv-logo img{ width:120px; height:auto; display:block; }
+  .inv-co{ flex:1; padding-top:6px; line-height:1.4; }
+  .inv-coname{ font-size:16px; font-weight:700; color:#111; margin-bottom:2px; }
+  .inv-title{ font-size:26px; align-self:flex-end; color:#111; letter-spacing:.02em; }
+  .inv-meta{ display:flex; border-bottom:1px solid #777; }
+  .inv-metal{ flex:1; padding:6px 14px 8px; border-right:1px solid #777; } .inv-metar{ flex:1; padding:6px 14px 8px; }
+  .inv-meta table td{ padding:2px 0; vertical-align:top; } .inv-meta table td:first-child{ width:120px; color:#555; padding-right:10px; white-space:nowrap; }
+  .inv-parties{ display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid #777; }
+  .inv-ph{ background:#f2f2f2; font-weight:700; padding:3px 14px; border-bottom:1px solid #777; font-size:10.5px; } .inv-ph:nth-child(1){ border-right:1px solid #777; }
+  .inv-pb{ padding:8px 14px; line-height:1.45; min-height:78px; } .inv-pb:nth-child(3){ border-right:1px solid #777; }
+  .inv-items{ width:100%; border-collapse:collapse; }
+  .inv-items th{ background:#f2f2f2; padding:5px 8px; border-top:1px solid #777; border-bottom:1px solid #777; font-size:10.5px; text-align:right; }
+  .inv-items td{ padding:5px 8px; border-bottom:1px solid #ccc; vertical-align:top; color:#333; } .inv-items td.c{ text-align:center; } .inv-items td.r{ text-align:right; }
+  .inv-bottom{ display:flex; border-top:1px solid #777; margin-top:-1px; }
+  .inv-left{ flex:1.2; padding:10px 14px; line-height:1.5; } .inv-right{ flex:1; border-left:1px solid #777; }
+  .inv-mut{ color:#666; }
+  .inv-tot{ padding:8px 14px; border-bottom:1px solid #777; } .invt{ display:flex; justify-content:space-between; padding:3px 0; } .invt.b{ font-weight:700; } .invt.big{ font-size:14px; padding-top:7px; }
+  .inv-sign{ text-align:center; padding-top:70px; padding-bottom:8px; color:#333; }
+  .inv-foot{ display:flex; gap:80px; margin-top:6px; font-size:9px; color:#444; }
 </style>
 </head>
 <body>
@@ -591,6 +614,7 @@
       <button class="app-nav-btn" id="navSuppliers"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg> Suppliers</button>
       <button class="app-nav-btn" id="navBrs" style="display:none"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16M8 14h13"/></svg> BRS</button>
       <button class="app-nav-btn" id="navDesk" style="display:none"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><path d="M3 7h18M3 12h18M3 17h12"/><circle cx="19" cy="17" r="2"/></svg> Purchase Desk</button>
+      <button class="app-nav-btn" id="navSales" style="display:none"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg> Sales</button>
       <button class="app-nav-btn" id="navPayments" onclick="location.href='payments.html'"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAADAFBMVEUNOYf0+vwPRpUSV6U1uOtGyfITZ7MnmNUaesMsquMahsokicsAAAAUc7w8w/HU5vFM0vcso9wDKG4NNHsSUpx31O+OqMjH2egqd7Rwps9qmshvyuqUttMraKlrh7OsxNstV5VTl8ZvttiyzOFHu+kcltNQeKyN1u231uYlSIhRpdODmrhNhbt3lLimutO05fKFy+bi7vXW9PlHjsKUxN1JZpf46OcgXKIgfcRVVaqr2esGTaBHZ5mV1e6U4/Oqqv8AAP8epd0A//8qTIwnS403VpA6YZsugbw5sN5VVVVRaZRJZJNDbKZ/f39oj8Fuw+ebqbqKob6qqqqt8Pj/5eD/+fMAH24eR45CX5ZYcptWc59akrxVqqpNq+RWtt9Lsd5Bs+RgeJlnf6Zgfqpzi6J2iKZrg6Z3vuN/wN1rw+d60PF///+Oma2OmquHnMCVwNmkzeG01eOj2e/MwcHHx8fK3ebD3evn3Nzn3OcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADBCqDcAAABAHRSTlP+//7//v/////+//8A//////7//v/+///////8//////z////9///8//j+///////9//////8v//8DkP/W1f8DAf8BjN3F////AzCA/wL/0zb/A/8ZDP/IlZX//wP/gv/INZb/FiuC//+W3AIZK/8pgjfFGSk1gBYWAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAApSEWxgAABGBJREFUeNqNlumfmkgQhhuQBqGxVQwocqgo3prJnJmZZHMnmzubZO/7vu/rz9+qblScX3Z33i8NVe9TVd3NBwhj7DXGDv789WIbdOFVwviV4wNhZISxN9iL42Fbr6B0oepG4l0k2scvkCDgP7iil1AbQi/akcC0/u0f7H1GXrKDYWmlDYGQvuUHtX9h35EbL6+UygVCf4X6MlkuPfn7BmHHerm8JvqrsYq9KhIAW+UbRg7a5XKBKFXQXNKHy7ZgsECeQVv/J/Jzv1YksFi/vVRAfKgLvl8ASh+SJ+UtYOUWurQc6qWCHfQx6ZdrtfylXOoPczfvTUaXcqbdx/32h8Ma1iYTwzAE0h7yvDDfm1ggozcSyPDe9T7knuvgq9VIzRDEoLdx29YAU8bA7vZGvcFAgMsqAOCUgCEBnrRsx3GswXUcEBFo9LXcjl69N0AjMaQQCCiYrd7e3kWp9ke1AdRL0V+tVA0bjSvAAqDrYEgpiPcGhuXARFfhTuwcsMQDAhMLOk2ULbUHmLkKN6hb4LMNYluWDY9WS1FalgSLWlpQ4Tl8vZWSadu2JQCQba4Aq7nSez7MZNu4gWrNqJYcG4sDYAqgCwDUsLqoJpyVQ+lI2XXgci5US5TahoO1ATBNcwVAyBaD7GJ7m7ZCbU9RhlWddrvUMQEwJWCatjlTlJDa5i7Yd3hTAKZNxYarThOO/EgYLdI0pZpcSajtBODfSakpNkah7VKv3hWzScAkOC4+RL4yokc0hI1CqyOck0I7ruuGCsGZMJkOAJQKhCY7ftOhcK1p2KSQojTAe9BrDS1VeIQAHgUCAtE8zpu0qfgzrRHd3e12W3DB/Kv+RKMUmmvy3KhDIirkaDPOAy2bN5qhv7P+Mj6YNDQ64zuh5kgfXQGURj5PNa0R5uYd7u+1Jt1Gg2otzmcaXQOrRy0EIIJ74qMkDEOvFQRBpjYgkXJ/XRYBED6dZDw6hGHSFioIurNIVWEgbeb7npoX1TSiaTmhdTIVvp4kaGUdkIrCjJaMRmIM6SSH2lokVHgYBB2XEKJiddTJY2xQMG0e1bnC0yBQidpAyeBJlCZpZwuQncEfce4HrbEbF9LaYbJIsk1VtUEaat69kULv1sM3vbiQR/+crCqgVQLQRPXAH8zqGb8DM8mQGi3gfImsJ30qWa2Z7y/ix/VxmqpRlEfjhefNXRxZXYt08iVJFnEwrnu+V58nsQrn9NALp95nLlG3RDoy4C0WcXynHidpXPeeeV6ced50+my/fsaPAIRIkCx+jLN6J0z8rL4/n07RPn3XPeNH6yncEunEcbyfuW4Wx/OxW3f3p9P5PBvXz8wDzrfIl7i4dZQrFhdf3c4+vBCy7QbdJL93cHVdl8hVxhEl8gvJnVLqfcI+3Yr8j24ycu2v0/P7b31+jTxiTzvn9Y/vs0eEXWZPT9XVHv5DLrn1CZjh5+Qy++2d8TnKv/09e138zQDBfnhwezz+992r49sPvmDoZ/8A3UGGBca/+HgAAAAASUVORK5CYII=" alt="" style="width:18px;height:18px;border-radius:5px;display:inline-block;vertical-align:-4px"> Payments</button>
       <button class="app-nav-btn" id="navUsers" style="display:none"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2.2.6 3.5 2.4 3.5 5.5"/></svg> Users</button>
     </div>
@@ -1052,6 +1076,9 @@ async function showApp(){
   const navDeskEl = document.getElementById('navDesk');
   navDeskEl.style.display = canDesk() ? '' : 'none';
   navDeskEl.onclick = () => { deskState().openId = null; deskState().indOpen = null; switchAppView('desk'); };
+  const navSalesEl = document.getElementById('navSales');
+  navSalesEl.style.display = canSales() ? '' : 'none';
+  navSalesEl.onclick = () => { SAL.openId = null; switchAppView('sales'); };
   const navUsersEl = document.getElementById('navUsers');
   navUsersEl.style.display = isOwner() ? '' : 'none';
   navUsersEl.onclick = () => switchAppView('users');
@@ -1456,6 +1483,7 @@ function switchAppView(view){
   document.getElementById('navUsers').classList.toggle('active', view === 'users');
   document.getElementById('navBrs').classList.toggle('active', view === 'brs');
   document.getElementById('navDesk').classList.toggle('active', view === 'desk');
+  document.getElementById('navSales').classList.toggle('active', view === 'sales');
   document.getElementById('projectsNav').style.display = view === 'projects' ? 'flex' : 'none';
   document.getElementById('newProjBtn').style.display = (view === 'projects' && canEditBudget()) ? 'block' : 'none';
   renderProjectSubNav();
@@ -1471,6 +1499,8 @@ function switchAppView(view){
     renderBrsView();
   } else if(view === 'desk'){
     renderDeskView();
+  } else if(view === 'sales'){
+    renderSalesView();
   } else {
     renderMain();
   }
@@ -7849,6 +7879,256 @@ function printTable(title, subtitle, headers, rows, filename){
   `;
   setTimeout(() => printWithFilename(filename || title), 100);
 }
+/* ============================================================================
+   SALES — customers, issuing companies, sales invoices, receipts (Owner / Accounts)
+============================================================================ */
+function canSales(){ return myRole === 'owner' || myRole === 'accounts'; }
+const SAL = { tab:'invoices', companies:[], customers:[], invoices:[], f:{ company:'', status:'', q:'' }, openId:null, ed:null };
+const salF2 = v => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits:2, maximumFractionDigits:2 });
+const salStatus = { draft:['Draft','#8B8676'], issued:['Issued','#2F855A'], cancelled:['Cancelled','#C53030'] };
+function salChip(st, extra){ const x = salStatus[st] || [st,'#888']; return `<span style="display:inline-block;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;background:${extra ? extra[1] : x[1]}">${extra ? extra[0] : x[0]}</span>`; }
+function salWords(n){
+  return purWords(n).toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace('Indian Rupees', 'Indian Rupee').replace(/ And /g, ' and ');
+}
+async function salLoad(){
+  const [co, cu, iv] = await Promise.all([ sb.rpc('sal_company_list'), sb.rpc('sal_customer_list'), sb.rpc('sal_invoice_list', { p_company: SAL.f.company || null, p_status: SAL.f.status || null }) ]);
+  const err = co.error || cu.error || iv.error; if(err){ purErr(err); }
+  SAL.companies = co.data || []; SAL.customers = cu.data || []; SAL.invoices = iv.data || [];
+}
+async function renderSalesView(){
+  const main = document.getElementById('main');
+  if(!canSales()){ main.innerHTML = `<div class="locked-note">Sales is available to Owner and Accounts.</div>`; return; }
+  if(SAL.openId){ return salInvoiceView(SAL.openId); }
+  main.innerHTML = `<div class="loading">Loading…</div>`;
+  await salLoad();
+  const tabs = [['invoices','Invoices'],['customers','Customers'],['companies','Companies']];
+  main.innerHTML = `<div class="proj-header"><div><h1>Sales</h1><div class="meta">Customers and sales invoices — issued in CCI format, receipts tracked against each invoice.</div></div>
+    <div style="display:flex;gap:8px;align-items:center">${SAL.tab === 'invoices' ? '<button class="btn primary" style="width:auto" id="salNewInv">＋ New invoice</button>' : SAL.tab === 'customers' ? '<button class="btn primary" style="width:auto" id="salNewCust">＋ Add customer</button>' : (isOwner() ? '<button class="btn primary" style="width:auto" id="salNewCo">＋ Add company</button>' : '')}</div></div>
+    <div style="display:flex;gap:8px;margin:0 0 14px">${tabs.map(t => `<button class="btn tiny ${SAL.tab === t[0] ? 'primary' : ''}" style="width:auto;padding:8px 16px;font-size:13px" data-saltab="${t[0]}">${t[1]}</button>`).join('')}</div>
+    <div id="salBody"></div>`;
+  main.querySelectorAll('[data-saltab]').forEach(b => b.onclick = () => { SAL.tab = b.dataset.saltab; renderSalesView(); });
+  if(SAL.tab === 'invoices') salInvoicesTab(); else if(SAL.tab === 'customers') salCustomersTab(); else salCompaniesTab();
+}
+function salInvoicesTab(){
+  const body = document.getElementById('salBody');
+  const q = SAL.f.q.trim().toLowerCase();
+  const rows = SAL.invoices.filter(i => !q || [i.invoice_no, i.customer_name, i.project_ref, i.po_ref].join(' ').toLowerCase().includes(q));
+  const issued = rows.filter(i => i.status === 'issued');
+  const billed = issued.reduce((t,i) => t + Number(i.total), 0), recv = issued.reduce((t,i) => t + Number(i.received), 0);
+  const today = new Date(new Date().toDateString());
+  const overdue = issued.filter(i => Number(i.total) - Number(i.received) > 0.5 && i.due_date && new Date(i.due_date) < today).reduce((t,i) => t + Number(i.total) - Number(i.received), 0);
+  const card = (l, v, c) => `<div class="card" style="padding:14px 16px"><div class="meta" style="text-transform:uppercase;letter-spacing:.06em;font-size:10.5px">${l}</div><div style="font:700 22px 'Barlow Condensed',sans-serif;${c ? 'color:' + c : ''}">${v}</div></div>`;
+  body.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">
+      ${card('Invoiced (issued)', '₹' + fmtRs(billed))}${card('Received', '₹' + fmtRs(recv), 'var(--green)')}${card('Outstanding', '₹' + fmtRs(billed - recv), billed - recv > 0.5 ? 'var(--red)' : '')}${card('Overdue', '₹' + fmtRs(overdue), overdue > 0.5 ? 'var(--red)' : '')}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      <input id="salQ" placeholder="Search invoice no., customer, reference…" value="${escapeHtml(SAL.f.q)}" style="flex:1;min-width:220px">
+      <select id="salFCo" style="width:auto"><option value="">All companies</option>${SAL.companies.map(c => `<option value="${c.id}" ${SAL.f.company === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select>
+      <select id="salFSt" style="width:auto"><option value="">All statuses</option>${Object.keys(salStatus).map(s => `<option value="${s}" ${SAL.f.status === s ? 'selected' : ''}>${salStatus[s][0]}</option>`).join('')}</select></div>
+    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px;min-width:820px"><thead><tr><th style="text-align:left">Invoice no.</th><th>Date</th><th style="text-align:left">Customer</th><th style="text-align:left">Company</th><th class="num">Total ₹</th><th class="num">Received ₹</th><th class="num">Balance ₹</th><th>Due</th><th>Status</th></tr></thead><tbody>
+    ${rows.length ? rows.map(i => { const bal = Number(i.total) - Number(i.received); const od = i.status === 'issued' && bal > 0.5 && i.due_date && new Date(i.due_date) < today;
+      return `<tr data-salinv="${i.id}" style="cursor:pointer"><td style="font-weight:600;white-space:nowrap">${escapeHtml(i.invoice_no || 'DRAFT')}</td><td style="white-space:nowrap">${purDate(i.invoice_date)}</td><td>${escapeHtml(i.customer_name)}</td><td>${escapeHtml(i.company_name)}</td><td class="num">${salF2(i.total)}</td><td class="num">${i.status === 'issued' ? salF2(i.received) : ''}</td><td class="num" style="${bal > 0.5 && i.status === 'issued' ? 'font-weight:600' : ''}">${i.status === 'issued' ? (bal > 0.5 ? salF2(bal) : '✓ paid') : ''}</td><td style="white-space:nowrap;${od ? 'color:#C53030;font-weight:700' : ''}">${i.status === 'issued' ? purDate(i.due_date) : ''}</td><td>${salChip(i.status, od ? ['Overdue','#C53030'] : (i.status === 'issued' && bal <= 0.5 ? ['Paid','#2F855A'] : null))}</td></tr>`; }).join('')
+      : `<tr><td colspan="9" style="text-align:center;padding:18px;color:#8B8676">No invoices yet. Click “＋ New invoice”.</td></tr>`}</tbody></table></div>`;
+  document.getElementById('salQ').oninput = e => { SAL.f.q = e.target.value; const p = e.target.selectionStart; salInvoicesTab(); const x = document.getElementById('salQ'); x.focus(); x.setSelectionRange(p, p); };
+  document.getElementById('salFCo').onchange = e => { SAL.f.company = e.target.value; renderSalesView(); };
+  document.getElementById('salFSt').onchange = e => { SAL.f.status = e.target.value; renderSalesView(); };
+  body.querySelectorAll('[data-salinv]').forEach(tr => tr.onclick = () => { SAL.openId = tr.dataset.salinv; renderSalesView(); });
+  const nb = document.getElementById('salNewInv'); if(nb) nb.onclick = () => salInvoiceEditor(null);
+}
+function salCustomersTab(){
+  const body = document.getElementById('salBody');
+  body.innerHTML = `<div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px;min-width:720px"><thead><tr><th style="text-align:left">Customer</th><th style="text-align:left">City</th><th style="text-align:left">GSTIN</th><th style="text-align:left">Contact</th><th class="num">Invoices</th><th class="num">Billed ₹</th><th class="num">Outstanding ₹</th></tr></thead><tbody>
+    ${SAL.customers.length ? SAL.customers.map(c => { const o = Number(c.billed) - Number(c.received); return `<tr data-salcust="${c.id}" style="cursor:pointer"><td style="font-weight:600">${escapeHtml(c.name)}</td><td>${escapeHtml(c.city || '')}</td><td>${escapeHtml(c.gstin || '—')}</td><td>${escapeHtml([c.contact_person, c.phone].filter(Boolean).join(' · '))}</td><td class="num">${c.invoices}</td><td class="num">${salF2(c.billed)}</td><td class="num" style="${o > 0.5 ? 'font-weight:600;color:#C53030' : ''}">${o > 0.5 ? salF2(o) : '—'}</td></tr>`; }).join('') : `<tr><td colspan="7" style="text-align:center;padding:18px;color:#8B8676">No customers yet. Click “＋ Add customer”.</td></tr>`}</tbody></table></div>`;
+  body.querySelectorAll('[data-salcust]').forEach(tr => tr.onclick = () => salCustomerModal(SAL.customers.find(c => c.id === tr.dataset.salcust)));
+  const b = document.getElementById('salNewCust'); if(b) b.onclick = () => salCustomerModal(null);
+}
+function salCompaniesTab(){
+  const body = document.getElementById('salBody');
+  body.innerHTML = `<div class="meta" style="margin-bottom:10px">Each issuing company has its own letterhead details, bank account and invoice number series. ${isOwner() ? 'Click a company to edit.' : 'Only the owner can edit companies.'}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px">${SAL.companies.map(c => `<div class="card" ${isOwner() ? `data-salco="${c.id}" style="cursor:pointer"` : ''}>
+      <div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:16px">${escapeHtml(c.name)}</b><span class="meta">Series ${escapeHtml(c.series_prefix)} yy-yy/NN</span></div>
+      <div class="meta" style="white-space:pre-line;margin:6px 0">${escapeHtml(c.address || '')}</div>
+      <div class="meta">PAN ${escapeHtml(c.pan || '—')} · GSTIN ${escapeHtml(c.gstin || '—')}</div>
+      <div class="meta">Bank: ${escapeHtml(c.bank_company_name || '')} · A/c ${escapeHtml(c.bank_account_no || '—')} · ${escapeHtml(c.bank_ifsc || '')} · ${escapeHtml(c.bank_branch || '')}</div></div>`).join('') || '<div class="wo-lines-empty">No companies yet.</div>'}</div>`;
+  body.querySelectorAll('[data-salco]').forEach(el => el.onclick = () => salCompanyModal(SAL.companies.find(c => c.id === el.dataset.salco)));
+  const b = document.getElementById('salNewCo'); if(b) b.onclick = () => salCompanyModal(null);
+}
+function salCustomerModal(c, after){
+  c = c || {};
+  const f = (id, label, val, extra) => `<div class="field"><label>${label}</label><input id="${id}" value="${escapeHtml(val || '')}" ${extra || ''}></div>`;
+  openModal(`<h3>${c.id ? 'Edit customer' : 'Add customer'}</h3>
+    <div class="wo-form-grid">${f('cuName', 'Customer name *', c.name)}${f('cuContact', 'Contact person', c.contact_person)}</div>
+    <div class="field"><label>Address (building, street, area)</label><textarea id="cuAddr" rows="2">${escapeHtml(c.address || '')}</textarea></div>
+    <div class="wo-form-grid">${f('cuCity', 'City', c.city)}${f('cuState', 'State', c.state || 'Tamil Nadu')}${f('cuPin', 'Pincode', c.pincode)}${f('cuCountry', 'Country', c.country || 'India')}</div>
+    <div class="wo-form-grid">${f('cuGstin', 'GSTIN', c.gstin)}${f('cuPan', 'PAN', c.pan)}${f('cuPhone', 'Phone', c.phone)}${f('cuEmail', 'Email', c.email)}</div>
+    <div class="modal-actions">${c.id && !c.invoices ? '<button class="btn" id="cuDel" style="margin-right:auto;color:#C53030">Remove</button>' : ''}<button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="cuSave">Save customer</button></div>`);
+  const g = id => document.getElementById(id).value;
+  document.getElementById('cuSave').onclick = async () => {
+    const { data, error } = await sb.rpc('sal_customer_save', { p: { id: c.id || null, name: g('cuName'), contact_person: g('cuContact'), address: g('cuAddr'), city: g('cuCity'), state: g('cuState'), pincode: g('cuPin'), country: g('cuCountry'), gstin: g('cuGstin'), pan: g('cuPan'), phone: g('cuPhone'), email: g('cuEmail') } });
+    if(error) return purErr(error); closeModal(); toast('Customer saved.');
+    if(after) return after(data); renderSalesView(); };
+  const d = document.getElementById('cuDel');
+  if(d) d.onclick = async () => { if(!confirm('Remove this customer?')) return; const { error } = await sb.rpc('sal_customer_archive', { p_id: c.id }); if(error) return purErr(error); closeModal(); renderSalesView(); };
+}
+function salCompanyModal(c){
+  c = c || {};
+  const f = (id, label, val) => `<div class="field"><label>${label}</label><input id="${id}" value="${escapeHtml(val == null ? '' : val)}"></div>`;
+  openModal(`<h3>${c.id ? 'Edit company' : 'Add company'}</h3>
+    <div class="wo-form-grid">${f('coName', 'Company name *', c.name)}${f('coPrefix', 'Invoice number prefix * (e.g. CCIPRO)', c.series_prefix)}</div>
+    <div class="field"><label>Address (printed under the name)</label><textarea id="coAddr" rows="2">${escapeHtml(c.address || '')}</textarea></div>
+    <div class="wo-form-grid">${f('coPan', 'PAN', c.pan)}${f('coGstin', 'GSTIN (if registered)', c.gstin)}</div>
+    <div class="wo-form-grid">${f('coBName', 'Bank — account name', c.bank_company_name)}${f('coBAcc', 'Account no.', c.bank_account_no)}${f('coBIfsc', 'IFSC', c.bank_ifsc)}${f('coBBranch', 'Branch', c.bank_branch)}</div>
+    <div class="wo-form-grid">${f('coForm', 'Form code (printed in footer)', c.form_code)}${f('coStart', 'Next invoice number in a new financial year starts at', c.start_no == null ? 1 : c.start_no)}</div>
+    <div class="meta">Numbers continue automatically within a financial year (Apr–Mar). The “starts at” value is used only for a financial year with no invoice issued yet.</div>
+    <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="coSave">Save company</button></div>`);
+  const g = id => document.getElementById(id).value;
+  document.getElementById('coSave').onclick = async () => {
+    const { error } = await sb.rpc('sal_company_save', { p: { id: c.id || null, name: g('coName'), series_prefix: g('coPrefix'), address: g('coAddr'), pan: g('coPan'), gstin: g('coGstin'), bank_company_name: g('coBName'), bank_account_no: g('coBAcc'), bank_ifsc: g('coBIfsc'), bank_branch: g('coBBranch'), form_code: g('coForm'), start_no: g('coStart') } });
+    if(error) return purErr(error); closeModal(); toast('Company saved.'); renderSalesView(); };
+}
+/* ---- invoice editor (draft) ---- */
+function salDueFromTerms(date, terms){
+  const m = /net\s*(\d+)/i.exec(terms || ''); if(!date) return '';
+  if(/due on receipt/i.test(terms || '')) return date;
+  if(m){ const d = new Date(date); d.setDate(d.getDate() + Number(m[1])); return d.toISOString().slice(0, 10); }
+  return '';
+}
+async function salInvoiceEditor(id, preset){
+  let inv = null, lines = [];
+  if(id){ const { data, error } = await sb.rpc('sal_invoice_get', { p_id: id }); if(error) return purErr(error); inv = data.invoice; lines = data.lines; }
+  if(preset){ inv = Object.assign({}, inv || {}, preset); lines = (preset.lines && preset.lines.length) ? preset.lines : lines; }
+  const today = new Date().toISOString().slice(0, 10);
+  if(!SAL.companies.length || !SAL.customers.length){ await salLoad(); }
+  const projects = (state.projects || []).filter(p => !p.is_overhead);
+  const E = SAL.ed = { lines: (lines.length ? lines : [{ description:'', uom:'', qty:'', rate:'' }]).map(l => ({ description: l.description || '', uom: l.uom || '', qty: l.qty === '' ? '' : Number(l.qty), debit: Number(l.rate) < 0, rate: l.rate === '' ? '' : Math.abs(Number(l.rate)) })) };
+  const v = k => inv ? inv[k] : '';
+  const terms = (inv && inv.terms) || 'Due on Receipt';
+  openWideModal(`<h3>${id ? 'Edit draft invoice' : 'New sales invoice'}</h3>
+    <div class="wo-form-grid">
+      <div class="field"><label>Issuing company *</label><select id="siCo">${SAL.companies.filter(c => c.active || (inv && c.id === inv.company_id)).map(c => `<option value="${c.id}" ${inv && inv.company_id === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>
+      <div class="field"><label>Customer * <a href="#" id="siNewCust" style="font-weight:600;margin-left:6px">＋ new</a></label><select id="siCust"><option value="">Select customer</option>${SAL.customers.map(c => `<option value="${c.id}" ${inv && inv.customer_id === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>
+      <div class="field"><label>Project (optional)</label><select id="siProj"><option value="">—</option>${projects.map(p => `<option value="${p.id}" ${inv && inv.project_id === p.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}</select></div>
+      <div class="field"><label>Invoice date *</label><input type="date" id="siDate" value="${v('invoice_date') || today}"></div>
+      <div class="field"><label>Terms</label><input id="siTerms" list="siTermsL" value="${escapeHtml(terms)}"><datalist id="siTermsL"><option value="Due on Receipt"><option value="Net 15"><option value="Net 30"><option value="Net 45"></datalist></div>
+      <div class="field"><label>Due date</label><input type="date" id="siDue" value="${v('due_date') || ''}"></div>
+      <div class="field"><label>P.O. #</label><input id="siPo" value="${escapeHtml(v('po_ref') || '')}"></div>
+      <div class="field"><label>CCI project reference</label><input id="siRef" value="${escapeHtml(v('project_ref') || '')}"></div></div>
+    <div class="field"><label>Ship to / site (printed on the invoice)</label><textarea id="siShip" rows="3">${escapeHtml(v('ship_to') || '')}</textarea></div>
+    <div style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px;min-width:760px"><thead><tr><th style="width:34px">#</th><th style="text-align:left">Item &amp; description</th><th style="width:80px">UOM</th><th style="width:90px">Qty</th><th style="width:110px">Rate ₹</th><th style="width:60px" title="Debit lines reduce the invoice (recoveries)">Debit</th><th class="num" style="width:120px">Amount ₹</th><th style="width:30px"></th></tr></thead><tbody id="siLines"></tbody></table></div>
+    <div style="display:flex;gap:8px;margin:8px 0"><button class="btn tiny" style="width:auto" id="siAdd">＋ Add line</button><button class="btn tiny" style="width:auto" id="siAddDr">＋ Add debit line</button></div>
+    <div style="display:grid;grid-template-columns:minmax(260px,1fr) minmax(260px,340px);gap:18px;align-items:start">
+      <div><div class="wo-form-grid"><div class="field"><label>GST</label><select id="siGst"><option value="none" ${(inv && inv.gst_mode) === 'none' || !inv ? 'selected' : ''}>No GST</option><option value="intra" ${(inv && inv.gst_mode) === 'intra' ? 'selected' : ''}>CGST + SGST (same state)</option><option value="inter" ${(inv && inv.gst_mode) === 'inter' ? 'selected' : ''}>IGST (other state)</option></select></div>
+        <div class="field"><label>GST % (total)</label><input type="number" id="siPct" step="0.01" min="0" value="${inv && Number(inv.gst_pct) ? inv.gst_pct : 18}"></div><div class="field"><label>SAC / HSN</label><input id="siSac" value="${escapeHtml(v('sac') || '')}"></div></div>
+        <div class="field"><label>Notes</label><textarea id="siNotes" rows="2">${escapeHtml(inv ? (inv.notes || '') : 'Thanks for your business.')}</textarea></div></div>
+      <div id="siTot" style="background:#F7F4EC;border-radius:10px;padding:12px 14px"></div></div>
+    <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn" style="width:auto" id="siSave">Save draft</button><button class="btn primary" style="width:auto" id="siIssue">Save &amp; issue</button></div>`);
+  const g = x => document.getElementById(x);
+  const amt = l => Math.round((Number(l.qty) || 0) * (Number(l.rate) || 0) * (l.debit ? -1 : 1) * 100) / 100;
+  const totals = () => {
+    const sub = E.lines.reduce((t, l) => t + amt(l), 0), mode = g('siGst').value, pct = mode === 'none' ? 0 : (Number(g('siPct').value) || 0);
+    const cg = mode === 'intra' ? Math.round(sub * pct / 200 * 100) / 100 : 0, ig = mode === 'inter' ? Math.round(sub * pct / 100 * 100) / 100 : 0, tot = sub + cg * 2 + ig;
+    g('siTot').innerHTML = `<div style="display:flex;justify-content:space-between"><span>Sub total</span><b>₹${salF2(sub)}</b></div>${mode === 'intra' ? `<div style="display:flex;justify-content:space-between"><span>CGST ${pct / 2}%</span><span>₹${salF2(cg)}</span></div><div style="display:flex;justify-content:space-between"><span>SGST ${pct / 2}%</span><span>₹${salF2(cg)}</span></div>` : ''}${mode === 'inter' ? `<div style="display:flex;justify-content:space-between"><span>IGST ${pct}%</span><span>₹${salF2(ig)}</span></div>` : ''}<div style="display:flex;justify-content:space-between;font-size:17px;margin-top:6px;border-top:1px solid #D8D2C6;padding-top:6px"><b>Total</b><b>₹${salF2(tot)}</b></div><div class="meta" style="margin-top:6px">${tot > 0 ? escapeHtml(salWords(tot)) : ''}</div>`;
+    g('siPct').disabled = mode === 'none'; return tot;
+  };
+  const draw = () => {
+    g('siLines').innerHTML = E.lines.map((l, i) => `<tr><td style="text-align:center">${i + 1}</td><td><textarea data-k="description" data-i="${i}" rows="2" style="width:100%">${escapeHtml(l.description)}</textarea></td><td><input data-k="uom" data-i="${i}" value="${escapeHtml(l.uom)}"></td><td><input type="number" step="any" data-k="qty" data-i="${i}" value="${l.qty}" style="text-align:right"></td><td><input type="number" step="any" min="0" data-k="rate" data-i="${i}" value="${l.rate}" style="text-align:right"></td><td style="text-align:center"><input type="checkbox" data-k="debit" data-i="${i}" ${l.debit ? 'checked' : ''}></td><td class="num" id="siAmt${i}" style="${l.debit ? 'color:#C53030' : ''}">${salF2(amt(l))}</td><td><button class="btn tiny" data-rm="${i}" style="width:auto;color:#C53030">✕</button></td></tr>`).join('');
+    g('siLines').querySelectorAll('[data-k]').forEach(el => el.oninput = el.onchange = () => { const l = E.lines[+el.dataset.i]; l[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; const a = g('siAmt' + el.dataset.i); a.textContent = salF2(amt(l)); a.style.color = l.debit ? '#C53030' : ''; totals(); });
+    g('siLines').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { if(E.lines.length > 1) E.lines.splice(+b.dataset.rm, 1); else E.lines = [{ description:'', uom:'', qty:'', rate:'', debit:false }]; draw(); totals(); });
+  };
+  draw(); totals();
+  g('siAdd').onclick = () => { E.lines.push({ description:'', uom:'', qty:'', rate:'', debit:false }); draw(); totals(); };
+  g('siAddDr').onclick = () => { E.lines.push({ description:'Debit - ( ', uom:'', qty:'', rate:'', debit:true }); draw(); totals(); };
+  g('siGst').onchange = g('siPct').oninput = totals;
+  const setDue = () => { const d = salDueFromTerms(g('siDate').value, g('siTerms').value); if(d) g('siDue').value = d; };
+  g('siTerms').onchange = g('siDate').onchange = setDue; if(!inv) setDue();
+  g('siProj').onchange = () => { const p = projects.find(x => x.id === g('siProj').value); if(p && !g('siShip').value.trim()) g('siShip').value = 'Project: ' + p.name + (p.site_address ? '\n' + p.site_address : (p.location ? '\n' + p.location : '')); };
+  g('siNewCust').onclick = e => { e.preventDefault(); const keep = payload(); salCustomerModal(null, async newId => { await salLoad(); keep.customer_id = newId; salInvoiceEditor(id, keep); }); };
+  const payload = () => ({ id: id || null, company_id: g('siCo').value, customer_id: g('siCust').value, project_id: g('siProj').value || null, invoice_date: g('siDate').value, terms: g('siTerms').value, due_date: g('siDue').value || null, po_ref: g('siPo').value, project_ref: g('siRef').value, ship_to: g('siShip').value, gst_mode: g('siGst').value, gst_pct: g('siGst').value === 'none' ? 0 : g('siPct').value, sac: g('siSac').value, notes: g('siNotes').value,
+    lines: E.lines.filter(l => String(l.description).trim()).map(l => ({ description: l.description, uom: l.uom, qty: Number(l.qty) || 0, rate: (Number(l.rate) || 0) * (l.debit ? -1 : 1) })) });
+  const save = async issue => {
+    const { data, error } = await sb.rpc('sal_invoice_save', { p: payload() }); if(error) return purErr(error);
+    let msg = 'Draft saved.';
+    if(issue){ if(!confirm('Issue this invoice? It gets its invoice number and can no longer be edited.')) { closeModal(); SAL.openId = data; return renderSalesView(); } const r = await sb.rpc('sal_invoice_issue', { p_id: data }); if(r.error) return purErr(r.error); msg = 'Invoice ' + r.data + ' issued.'; }
+    closeModal(); toast(msg); SAL.openId = data; renderSalesView(); };
+  g('siSave').onclick = () => save(false); g('siIssue').onclick = () => save(true);
+}
+/* ---- invoice view ---- */
+async function salInvoiceView(id){
+  const main = document.getElementById('main'); main.innerHTML = `<div class="loading">Loading…</div>`;
+  const { data, error } = await sb.rpc('sal_invoice_get', { p_id: id });
+  if(error){ purErr(error); SAL.openId = null; return renderSalesView(); }
+  const inv = data.invoice, co = data.company, cu = data.customer, lines = data.lines, rc = data.receipts, recv = Number(data.received), bal = Number(inv.total) - recv;
+  const issued = inv.status === 'issued', draft = inv.status === 'draft';
+  const today = new Date(new Date().toDateString()), od = issued && bal > 0.5 && inv.due_date && new Date(inv.due_date) < today;
+  const kv = (l, v) => `<div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.06em">${l}</div><div style="font-weight:600">${v || '—'}</div></div>`;
+  main.innerHTML = `<button class="btn tiny" id="salBack" style="margin-bottom:12px">← All invoices</button>
+    <div class="proj-header"><div><h1>${escapeHtml(inv.invoice_no || 'Draft invoice')} ${salChip(inv.status, od ? ['Overdue','#C53030'] : (issued && bal <= 0.5 ? ['Paid','#2F855A'] : null))}</h1><div class="meta">${escapeHtml(co.name)} → ${escapeHtml(cu.name)}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn tiny" style="width:auto" id="salPdf">⬇ Download PDF</button>
+        ${draft ? '<button class="btn tiny" style="width:auto" id="salEdit">✎ Edit</button><button class="btn tiny primary" style="width:auto" id="salIssue">Issue invoice</button>' : ''}
+        ${issued ? '<button class="btn tiny primary" style="width:auto" id="salRcpt">＋ Record receipt</button>' : ''}
+        ${inv.status !== 'cancelled' ? `<button class="btn tiny" style="width:auto;color:#C53030" id="salCancel">${draft ? 'Delete draft' : 'Cancel invoice'}</button>` : ''}</div></div>
+    <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px">${kv('Invoice date', purDate(inv.invoice_date))}${kv('Terms', escapeHtml(inv.terms || ''))}${kv('Due date', issued || inv.due_date ? purDate(inv.due_date) : '')}${kv('P.O. #', escapeHtml(inv.po_ref || ''))}${kv('CCI project reference', escapeHtml(inv.project_ref || ''))}${kv('Total', '₹' + salF2(inv.total))}${issued ? kv('Received', '₹' + salF2(recv)) + kv('Balance due', '<span style="color:' + (bal > 0.5 ? '#C53030' : '#2F855A') + '">₹' + salF2(bal) + '</span>') : ''}</div>
+    <div class="card"><div style="display:grid;grid-template-columns:1fr 1fr;gap:18px"><div><div class="meta">BILL TO</div><div style="white-space:pre-line">${escapeHtml(inv.bill_to || '')}</div></div><div><div class="meta">SHIP TO</div><div style="white-space:pre-line">${escapeHtml(inv.ship_to || '—')}</div></div></div></div>
+    <div class="card" style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px"><thead><tr><th>#</th><th style="text-align:left">Item &amp; description</th><th>UOM</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount ₹</th></tr></thead><tbody>
+      ${lines.map(l => `<tr><td>${l.seq}</td><td style="white-space:pre-line">${escapeHtml(l.description)}</td><td>${escapeHtml(l.uom || '')}</td><td class="num">${salF2(l.qty)}</td><td class="num">${salF2(l.rate)}</td><td class="num" style="${Number(l.amount) < 0 ? 'color:#C53030' : ''}">${salF2(l.amount)}</td></tr>`).join('')}
+      <tr><td colspan="5" class="num">Sub total</td><td class="num">${salF2(inv.subtotal)}</td></tr>
+      ${inv.gst_mode === 'intra' ? `<tr><td colspan="5" class="num">CGST ${inv.gst_pct / 2}%</td><td class="num">${salF2(inv.cgst)}</td></tr><tr><td colspan="5" class="num">SGST ${inv.gst_pct / 2}%</td><td class="num">${salF2(inv.sgst)}</td></tr>` : ''}${inv.gst_mode === 'inter' ? `<tr><td colspan="5" class="num">IGST ${inv.gst_pct}%</td><td class="num">${salF2(inv.igst)}</td></tr>` : ''}
+      <tr><td colspan="5" class="num"><b>Total</b></td><td class="num"><b>₹${salF2(inv.total)}</b></td></tr></tbody></table><div class="meta" style="margin-top:8px"><i>${escapeHtml(salWords(inv.total))}</i></div></div>
+    ${issued || rc.length ? `<div class="card"><h3 style="margin:0 0 8px">Receipts</h3>${rc.length ? `<table class="wo-doc-table" style="width:100%;font-size:13px"><thead><tr><th style="text-align:left">Date</th><th style="text-align:left">Mode</th><th style="text-align:left">Reference</th><th class="num">Amount ₹</th><th></th></tr></thead><tbody>${rc.map(r => `<tr><td>${purDate(r.receipt_date)}</td><td>${escapeHtml(r.mode || '')}</td><td>${escapeHtml([r.reference, r.note].filter(Boolean).join(' · '))}</td><td class="num">${salF2(r.amount)}</td><td>${issued ? `<button class="btn tiny" style="width:auto" data-rvoid="${r.id}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="meta">No receipts recorded yet.</div>'}</div>` : ''}
+    ${inv.status === 'cancelled' ? `<div class="locked-note">Cancelled — ${escapeHtml(inv.cancel_reason || '')}</div>` : ''}`;
+  const on = (x, fn) => { const e = document.getElementById(x); if(e) e.onclick = fn; };
+  on('salBack', () => { SAL.openId = null; renderSalesView(); });
+  on('salPdf', () => salPrintInvoice(data));
+  on('salEdit', () => salInvoiceEditor(id));
+  on('salIssue', async () => { if(!confirm('Issue this invoice? It gets its invoice number and can no longer be edited.')) return; const r = await sb.rpc('sal_invoice_issue', { p_id: id }); if(r.error) return purErr(r.error); toast('Invoice ' + r.data + ' issued.'); salInvoiceView(id); });
+  on('salRcpt', () => salReceiptModal(id, bal));
+  on('salCancel', async () => {
+    if(draft){ if(!confirm('Delete this draft invoice?')) return; const r = await sb.rpc('sal_invoice_cancel', { p_id: id, p_reason: '' }); if(r.error) return purErr(r.error); SAL.openId = null; return renderSalesView(); }
+    const reason = prompt('Reason for cancelling this invoice?'); if(!reason) return;
+    const r = await sb.rpc('sal_invoice_cancel', { p_id: id, p_reason: reason }); if(r.error) return purErr(r.error); toast('Invoice cancelled.'); salInvoiceView(id); });
+  main.querySelectorAll('[data-rvoid]').forEach(b => b.onclick = async () => { if(!confirm('Remove this receipt?')) return; const r = await sb.rpc('sal_receipt_void', { p_id: b.dataset.rvoid }); if(r.error) return purErr(r.error); salInvoiceView(id); });
+}
+function salReceiptModal(id, bal){
+  openModal(`<h3>Record receipt</h3><div class="meta">Balance due ₹${salF2(bal)}</div>
+    <div class="wo-form-grid"><div class="field"><label>Date received</label><input type="date" id="rcDate" value="${new Date().toISOString().slice(0, 10)}"></div>
+    <div class="field"><label>Amount ₹ *</label><input type="number" step="0.01" id="rcAmt" value="${bal > 0 ? bal.toFixed(2) : ''}"></div>
+    <div class="field"><label>Mode</label><select id="rcMode"><option>NEFT / RTGS</option><option>UPI</option><option>Cheque</option><option>Cash</option></select></div>
+    <div class="field"><label>Reference (UTR / cheque no.)</label><input id="rcRef"></div></div>
+    <div class="field"><label>Note</label><input id="rcNote"></div>
+    <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="rcSave">Save receipt</button></div>`);
+  document.getElementById('rcSave').onclick = async () => {
+    const r = await sb.rpc('sal_receipt_save', { p: { invoice_id: id, receipt_date: document.getElementById('rcDate').value, amount: document.getElementById('rcAmt').value, mode: document.getElementById('rcMode').value, reference: document.getElementById('rcRef').value, note: document.getElementById('rcNote').value } });
+    if(r.error) return purErr(r.error); closeModal(); toast('Receipt saved.'); salInvoiceView(id); };
+}
+/* ---- invoice PDF (CCI sample layout) ---- */
+function salPrintInvoice(d){
+  const inv = d.invoice, co = d.company, lines = d.lines, e = escapeHtml, f2 = salF2;
+  const logoSrc = document.querySelector('.cci-doc-logo')?.src || '';
+  const issued = inv.status === 'issued', recv = Number(d.received), bal = Number(inv.total) - recv;
+  const dt = x => x ? new Date(x).toLocaleDateString('en-GB') : '';
+  const bt = (inv.bill_to || '').split('\n'), billName = bt.shift() || '';
+  const rows = lines.map(l => { const parts = String(l.description).split('\n'); return `<tr><td class="c">${l.seq}</td><td>${e(parts[0])}${parts.slice(1).map(x => '<br>' + e(x)).join('')}</td><td>${e(l.uom || '')}</td><td class="r">${f2(l.qty)}</td><td class="r">${f2(l.rate)}</td><td class="r">${f2(l.amount)}</td></tr>`; }).join('');
+  const gstRows = inv.gst_mode === 'intra' ? `<div class="invt"><span>CGST (${inv.gst_pct / 2}%)</span><span>${f2(inv.cgst)}</span></div><div class="invt"><span>SGST (${inv.gst_pct / 2}%)</span><span>${f2(inv.sgst)}</span></div>` : inv.gst_mode === 'inter' ? `<div class="invt"><span>IGST (${inv.gst_pct}%)</span><span>${f2(inv.igst)}</span></div>` : '';
+  const live = inv.status === 'issued';
+  document.getElementById('printArea').innerHTML = `<div class="inv-doc">${live ? '' : `<div class="wo-doc-draftmark">${inv.status === 'cancelled' ? 'CANCELLED' : 'DRAFT'}</div>`}
+    <div class="inv-box">
+      <div class="inv-head"><div class="inv-logo">${logoSrc ? `<img src="${logoSrc}">` : ''}</div><div class="inv-co"><div class="inv-coname">${e(co.name)}</div><div style="white-space:pre-line">${e(co.address || '')}${co.gstin ? '<br>GSTIN ' + e(co.gstin) : ''}</div></div><div class="inv-title">INVOICE</div></div>
+      <div class="inv-meta"><div class="inv-metal"><table>
+        <tr><td>#</td><td><b>: ${e(inv.invoice_no || 'DRAFT')}</b></td></tr><tr><td>Invoice Date</td><td><b>: ${dt(inv.invoice_date)}</b></td></tr><tr><td>Terms</td><td><b>: ${e(inv.terms || '')}</b></td></tr><tr><td>Due Date</td><td><b>: ${dt(inv.due_date)}</b></td></tr>${inv.po_ref ? `<tr><td>P.O.#</td><td><b>: ${e(inv.po_ref)}</b></td></tr>` : ''}${inv.sac ? `<tr><td>SAC / HSN</td><td><b>: ${e(inv.sac)}</b></td></tr>` : ''}</table></div>
+        <div class="inv-metar">${inv.project_ref ? `<table><tr><td>CCI Project Reference</td><td><b>: ${e(inv.project_ref)}</b></td></tr></table>` : ''}</div></div>
+      <div class="inv-parties"><div class="inv-ph">Bill To</div><div class="inv-ph">Ship To</div>
+        <div class="inv-pb"><b>${e(billName)}</b><div style="white-space:pre-line">${e(bt.join('\n'))}</div></div><div class="inv-pb" style="white-space:pre-line">${e(inv.ship_to || '')}</div></div>
+      <table class="inv-items"><thead><tr><th style="width:34px">#</th><th style="text-align:left">Item &amp; Description</th><th style="width:70px;text-align:left">UOM</th><th style="width:80px">Qty</th><th style="width:90px">Rate</th><th style="width:100px">Amount</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="inv-bottom"><div class="inv-left"><div style="margin-bottom:10px">Total In Words<br><b><i>${e(salWords(inv.total))}</i></b></div>
+          ${inv.notes ? `<div class="inv-mut">Notes</div><div style="white-space:pre-line;margin-bottom:10px">${e(inv.notes)}</div>` : ''}
+          ${co.bank_account_no ? `<div>Bank Details:<br>Company Name - ${e(co.bank_company_name || co.name)}<br>Account No - ${e(co.bank_account_no)}<br>IFSC Code - ${e(co.bank_ifsc || '')}<br>Branch - ${e(co.bank_branch || '')}${co.pan ? '<br>PAN: ' + e(co.pan) : ''}</div>` : (co.pan ? `<div>PAN: ${e(co.pan)}</div>` : '')}</div>
+        <div class="inv-right"><div class="inv-tot"><div class="invt"><span>Sub Total</span><span>${f2(inv.subtotal)}</span></div>${gstRows}<div class="invt b"><span>Total</span><span>₹${f2(inv.total)}</span></div>${issued && recv > 0 ? `<div class="invt"><span>Payment Made</span><span>(-) ${f2(recv)}</span></div>` : ''}<div class="invt b big"><span>Balance Due</span><span>₹${f2(issued ? bal : inv.total)}</span></div></div>
+          <div class="inv-sign">Authorized Signature</div></div></div>
+    </div>
+    <div class="inv-foot"><span>Client 01 Copy /Commercial Dept. 01 Copy/Projects 01 Copy</span><span>${e(co.form_code || '')}</span></div></div>`;
+  setTimeout(() => printWithFilename((inv.invoice_no || 'Draft invoice').replace(/[\/\\]/g, '-')), 100);
+}
+
 let toastTimer;
 function toast(msg, isErr){
   const el = document.getElementById('toast');
