@@ -2889,6 +2889,17 @@ const HOME_QUOTES = [
  ['Quality is remembered long after the price is forgotten.', 'CCI'],
  ['Every delay is a decision someone did not make. Decide, document, move.', 'CCI'],
  ['Small disciplines, repeated daily, build tall buildings.', 'CCI'] ];
+function homeFinFetch(){
+  return (async () => { try{
+    const [iv, bal, bk] = await Promise.all([ sb.rpc('sal_invoice_list', {}), brsBalancesMap(), sb.from('pay_bank_accounts').select('id').eq('is_active', true) ]);
+    const today = new Date(new Date().toDateString()), issued = (iv.data || []).filter(i => i.status === 'issued');
+    const bal_ = i => Number(i.stmt ? i.stmt.receivable : i.total) - Number(i.received);
+    const od = issued.filter(i => bal_(i) > 0.5 && i.due_date && new Date(i.due_date) < today);
+    const ids = new Set((bk.data || []).map(b => b.id)); let cash = 0, asOn = '', missing = 0;
+    ids.forEach(id => { const l = bal.latest[id]; if(l){ cash += Number(l.closing); if(l.period_to > asOn) asOn = l.period_to; } else missing++; });
+    return { cash, asOn, missing, out: issued.reduce((a, i) => a + Math.max(0, bal_(i)), 0), od, odAmt: od.reduce((a, i) => a + bal_(i), 0), bal_ };
+  }catch(e){ console.error(e); return null; } })();
+}
 async function homeInsights(summaries, dlrToday, renderId){
   const el = document.getElementById('homeInsights'); if(!el) return;
   const owner = myRole === 'owner' || myRole === 'accounts', projs = state.projects.filter(p => !p.is_overhead);
@@ -2896,18 +2907,7 @@ async function homeInsights(summaries, dlrToday, renderId){
   const tB = rows.reduce((a, r) => a + r.b, 0), tBl = rows.reduce((a, r) => a + r.bl, 0);
   const dlrOk = projs.filter(p => dlrToday.has(p.id)).length;
   const stat = (l, v, c, sub) => `<div class="sv-stat"><div class="l">${l}</div><div class="v" style="${c ? 'color:' + c : ''}">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
-  let fin = null;
-  if(owner){
-    try{
-      const [iv, bal, bk] = await Promise.all([ sb.rpc('sal_invoice_list', {}), brsBalancesMap(), sb.from('pay_bank_accounts').select('id').eq('is_active', true) ]);
-      const today = new Date(new Date().toDateString()), issued = (iv.data || []).filter(i => i.status === 'issued');
-      const bal_ = i => Number(i.stmt ? i.stmt.receivable : i.total) - Number(i.received);
-      const od = issued.filter(i => bal_(i) > 0.5 && i.due_date && new Date(i.due_date) < today);
-      const ids = new Set((bk.data || []).map(b => b.id)); let cash = 0, asOn = '', missing = 0;
-      ids.forEach(id => { const l = bal.latest[id]; if(l){ cash += Number(l.closing); if(l.period_to > asOn) asOn = l.period_to; } else missing++; });
-      fin = { cash, asOn, missing, out: issued.reduce((a, i) => a + Math.max(0, bal_(i)), 0), od, odAmt: od.reduce((a, i) => a + bal_(i), 0), bal_ };
-    }catch(e){ console.error(e); }
-  }
+  const fin = owner ? await (state.homeFinP || homeFinFetch()) : null;
   if(renderId !== state.homeDashboardRenderId) return;
   const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
   const dn = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 864e5), q = HOME_QUOTES[dn % HOME_QUOTES.length];
@@ -2945,6 +2945,7 @@ function renderHomeDashboard(){
     return;
   }
 
+  state.homeFinP = (myRole === 'owner' || myRole === 'accounts') ? homeFinFetch() : null; // finance fetch runs in parallel with the project figures
   const renderId = ++state.homeDashboardRenderId; // guards against a stale async fetch overwriting a newer render
 
   main.innerHTML = `
