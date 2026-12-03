@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CCI Approve"><meta name="theme-color" content="#1B2A4A">
+<title>CCI · Approvals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap"></noscript>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<style>
+:root{--navy:#1B2A4A;--paper:#F4F1EA;--line:#DDD6C8;--ink:#1B2A4A;--steel:#6B7A92;--green:#2F855A;--red:#C1453A;--amber:#B7791F}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:'Barlow',sans-serif;font-variant-numeric:lining-nums tabular-nums;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font-family:'Barlow',sans-serif}
+.hdr{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;justify-content:space-between}
+.hdr b{font-family:'Barlow Condensed',sans-serif;font-size:21px;letter-spacing:.02em}
+.hdr button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:14px;font-weight:600}
+main{padding:12px 12px calc(30px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+h2{font-family:'Barlow Condensed',sans-serif;font-size:16px;letter-spacing:.06em;text-transform:uppercase;color:var(--steel);margin:18px 2px 8px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(27,42,74,.05)}
+.row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.sup{font-size:18px;font-weight:700;line-height:1.2}.meta{font-size:13px;color:var(--steel);margin-top:2px}
+.amt{font-size:24px;font-weight:700;white-space:nowrap}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tag{font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;color:#fff;background:var(--steel)}
+.tag.red{background:var(--red)}.tag.amber{background:var(--amber)}.tag.green{background:var(--green)}
+.more{width:100%;margin-top:10px;background:none;border:0;border-top:1px dashed var(--line);padding:10px 0 0;color:var(--steel);font-size:14px;font-weight:600;text-align:left}
+.lines{margin-top:8px;font-size:14px}
+.ln{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #EEE9DD}
+.ln:last-child{border-bottom:0}.ln .d{flex:1}.ln .v{text-align:right;white-space:nowrap;font-weight:600}
+.ln small{display:block;color:var(--steel);font-weight:400}
+.sum{font-size:13px;color:var(--steel);text-align:right;margin-top:6px}
+.acts{display:flex;gap:10px;margin-top:14px}
+.btn{flex:1;border:0;border-radius:12px;padding:15px 10px;font-size:17px;font-weight:700}
+.btn.ok{background:var(--green);color:#fff;flex:1.6}.btn.no{background:#fff;color:var(--ink);border:1.5px solid var(--line)}
+.btn:disabled{opacity:.5}
+.empty{text-align:center;padding:60px 20px;color:var(--steel)}.empty .big{font-size:44px}
+.login{max-width:380px;margin:12vh auto 0;padding:0 16px}
+.login input{width:100%;font-size:17px;padding:14px;border:1px solid var(--line);border-radius:12px;margin:6px 0 10px;background:#fff}
+.login .btn{width:100%;background:var(--navy);color:#fff}
+.err{color:var(--red);font-size:14px;min-height:20px;margin:4px 0}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:20;display:flex;align-items:flex-end}
+.sheet{background:#fff;width:100%;border-radius:18px 18px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+.sheet textarea{width:100%;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:12px;min-height:80px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.chips button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:7px 12px;font-size:14px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));background:var(--navy);color:#fff;padding:12px 18px;border-radius:12px;font-weight:600;z-index:30;max-width:90%;text-align:center}
+.toast.bad{background:var(--red)}
+</style></head><body>
+<div id="app"></div>
+<script>
+'use strict';
+const sb = supabase.createClient('https://jtbmrohjrsnoxcgcmmls.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp0Ym1yb2hqcnNub3hjZ2NtbWxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcxNDM4OTEsImV4cCI6MjEwMjcxOTg5MX0.Fy1gRJkj3MLnJBmbonNpMKnfNyJx9Fzq49xbaC8pDK4');
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inr = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const qf = n => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 });
+const dt = v => v ? new Date(v).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—';
+let state = { pos: [], revs: [], lim: 0, role: '', open: {} };
+function toast(m, bad){ const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
+
+function loginView(msg){
+  $('app').innerHTML = `<div class="hdr"><b>CCI · Approvals</b></div><div class="login"><h2 style="margin:0 0 10px">Sign in</h2>
+    <input id="em" type="email" placeholder="Email" autocomplete="username" inputmode="email"><input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+    <div class="err" id="er">${esc(msg || '')}</div><button class="btn" id="go">Sign in</button></div>`;
+  const go = async () => { $('go').disabled = true; const { error } = await sb.auth.signInWithPassword({ email: $('em').value.trim(), password: $('pw').value });
+    if(error){ $('er').textContent = error.message; $('go').disabled = false; return; } start(); };
+  $('go').onclick = go; $('pw').onkeydown = e => { if(e.key === 'Enter') go(); };
+}
+async function start(){
+  const { data: { session } } = await sb.auth.getSession(); if(!session) return loginView();
+  const { data: rl } = await sb.from('ra_user_roles').select('role').eq('user_id', session.user.id).maybeSingle();
+  state.role = rl ? rl.role : '';
+  if(!['owner','pm'].includes(state.role)){ $('app').innerHTML = `<div class="hdr"><b>CCI · Approvals</b><button id="so">Sign out</button></div><main><div class="empty">This login can't approve purchase orders.</div></main>`; $('so').onclick = out; return; }
+  await load();
+}
+async function out(){ await sb.auth.signOut(); loginView(); }
+async function load(){
+  const q = sb.from('pur_po').select('*, ra_suppliers(name), ra_projects(name), pur_po_lines(*)').is('deleted_at', null);
+  const [a, b, s] = await Promise.all([ q.eq('status', 'pending_approval').order('created_at'),
+    sb.from('pur_po').select('*, ra_suppliers(name), ra_projects(name), pur_po_lines(*)').is('deleted_at', null).not('pending_rev', 'is', null).order('created_at'),
+    sb.from('pur_settings').select('pm_approval_limit').eq('id', 1).maybeSingle() ]);
+  if(a.error){ toast(a.error.message, true); }
+  state.pos = a.data || []; state.revs = b.data || []; state.lim = s.data ? Number(s.data.pm_approval_limit) : 0;
+  render();
+}
+function lineRows(o){ return (o.pur_po_lines || []).slice().sort((x, y) => x.seq - y.seq).map(l => `<div class="ln"><div class="d">${esc(l.description)}<small>${qf(l.qty)} ${esc(l.unit)} × ${inr(l.rate)}${l.gst_pct ? ' · GST ' + l.gst_pct + '%' : ''}</small></div><div class="v">${inr(l.qty * l.rate)}</div></div>`).join('')
+  + (Number(o.freight_amount) ? `<div class="ln"><div class="d">Transportation / Freight<small>GST ${o.freight_gst_pct}%</small></div><div class="v">${inr(o.freight_amount)}</div></div>` : ''); }
+function poCard(o){
+  const needsOwner = o.over_budget || Number(o.total_amount) > state.lim, blocked = state.role === 'pm' && needsOwner, op = state.open[o.id];
+  return `<div class="card" data-id="${o.id}"><div class="row"><div><div class="sup">${esc(o.ra_suppliers && o.ra_suppliers.name)}</div><div class="meta">${esc(o.ra_projects && o.ra_projects.name)} · ${(o.pur_po_lines||[]).length} item${(o.pur_po_lines||[]).length===1?'':'s'}</div><div class="meta">Raised ${dt(o.created_at)} · Delivery ${dt(o.delivery_date)}</div></div><div class="amt">${inr(o.total_amount)}</div></div>
+    <div class="tags">${o.over_budget ? '<span class="tag red">Over budget</span>' : '<span class="tag green">Within budget</span>'}${Number(o.total_amount) > state.lim ? '<span class="tag amber">Above PM limit</span>' : ''}${o.revised_after_submit ? '<span class="tag amber">Lines added after submit</span>' : ''}</div>
+    <button class="more" data-more="${o.id}">${op ? '▾ Hide items' : '▸ View items & terms'}</button>
+    ${op ? `<div class="lines">${lineRows(o)}<div class="sum">Basic ${inr(o.total_basic)} + GST ${inr(o.total_gst)}</div>${o.payment_terms ? `<div class="meta" style="margin-top:8px">Payment: ${esc(o.payment_terms)}</div>` : ''}${o.remarks ? `<div class="meta">${esc(o.remarks)}</div>` : ''}</div>` : ''}
+    ${blocked ? '<div class="meta" style="margin-top:10px;color:var(--red)">Needs owner approval.</div>' : `<div class="acts"><button class="btn no" data-no="${o.id}">Send back</button><button class="btn ok" data-ok="${o.id}">✔ Approve</button></div>`}</div>`;
+}
+function revCard(o){
+  const pr = o.pending_rev || {}, op = state.open['r' + o.id];
+  const rows = (pr.lines || []).map(x => { const l = (o.pur_po_lines || []).find(z => z.id === x.id); if(!l) return ''; const ch = Number(x.qty) !== Number(l.qty) || Number(x.rate) !== Number(l.rate);
+    return `<div class="ln" style="${ch ? 'background:#FFF6DC' : ''}"><div class="d">${esc(l.description)}<small>Qty ${qf(l.qty)} → ${qf(x.qty)}</small></div><div class="v">${inr(l.rate)} → ${inr(x.rate)}</div></div>`; }).join('');
+  return `<div class="card" data-id="${o.id}"><div class="row"><div><div class="sup">${esc(o.po_no || '')} · ${esc(o.ra_suppliers && o.ra_suppliers.name)}</div><div class="meta">${esc(o.ra_projects && o.ra_projects.name)}</div><div class="meta">Reason: ${esc(pr.reason || '')}</div></div><div class="amt">${inr(pr.new_total)}</div></div>
+    <div class="meta">Now ${inr(o.total_amount)}${pr.rate_changed ? ' · rate changed' : ''}</div>
+    <button class="more" data-more="r${o.id}">${op ? '▾ Hide changes' : '▸ View changes'}</button>${op ? `<div class="lines">${rows}</div>` : ''}
+    <div class="acts"><button class="btn no" data-rno="${o.id}">Reject</button><button class="btn ok" data-rok="${o.id}">✔ Approve revision</button></div></div>`;
+}
+function render(){
+  const n = state.pos.length + state.revs.length;
+  $('app').innerHTML = `<div class="hdr"><b>CCI · Approvals${n ? ' (' + n + ')' : ''}</b><div style="display:flex;gap:8px"><button id="rf">↻</button><button id="so">Sign out</button></div></div><main>
+    ${state.pos.length ? `<h2>Purchase orders to approve</h2>${state.pos.map(poCard).join('')}` : ''}
+    ${state.revs.length ? `<h2>PO revisions to approve</h2>${state.revs.map(revCard).join('')}` : ''}
+    ${n ? '' : '<div class="empty"><div class="big">✔</div><div style="font-size:19px;font-weight:600;margin-top:6px">All clear</div><div>Nothing waiting for approval.</div></div>'}</main>`;
+  $('rf').onclick = load; $('so').onclick = out;
+  document.querySelectorAll('[data-more]').forEach(b => b.onclick = () => { state.open[b.dataset.more] = !state.open[b.dataset.more]; render(); });
+  document.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => act(b, 'pur_po_approve', { p_id: b.dataset.ok }, 'Approved'));
+  document.querySelectorAll('[data-rok]').forEach(b => b.onclick = () => act(b, 'pur_po_rev_decide', { p_id: b.dataset.rok, p_approve: true }, 'Revision approved'));
+  document.querySelectorAll('[data-no]').forEach(b => b.onclick = () => reasonSheet('Send back', why => act(b, 'pur_po_reject', { p_id: b.dataset.no, p_reason: why }, 'Sent back'), ['Rate too high', 'Check quantity', 'Wrong vendor', 'Split the order']));
+  document.querySelectorAll('[data-rno]').forEach(b => b.onclick = () => reasonSheet('Reject revision', why => act(b, 'pur_po_rev_decide', { p_id: b.dataset.rno, p_approve: false, p_note: why }, 'Revision rejected'), ['Not needed', 'Rate too high']));
+}
+async function act(btn, fn, args, okMsg){
+  btn.disabled = true; const { data, error } = await sb.rpc(fn, args);
+  if(error){ btn.disabled = false; return toast(error.message, true); }
+  toast(okMsg); await load();
+}
+function reasonSheet(title, cb, quick){
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet"><div style="font-size:18px;font-weight:700;margin-bottom:6px">${esc(title)}</div><div class="chips">${quick.map(q => `<button>${esc(q)}</button>`).join('')}</div><textarea id="why" placeholder="Reason (the QS will see this)"></textarea>
+    <div class="acts"><button class="btn no" id="c">Cancel</button><button class="btn ok" id="s" style="background:var(--navy)">Send</button></div></div>`;
+  document.body.appendChild(bg); const t = bg.querySelector('#why');
+  bg.querySelectorAll('.chips button').forEach(b => b.onclick = () => { t.value = b.textContent; });
+  bg.querySelector('#c').onclick = () => bg.remove(); bg.onclick = e => { if(e.target === bg) bg.remove(); };
+  bg.querySelector('#s').onclick = () => { const v = t.value.trim(); if(!v) return toast('Add a short reason.', true); bg.remove(); cb(v); };
+}
+document.addEventListener('visibilitychange', () => { if(!document.hidden && state.role) load(); });
+start();
+</script></body></html>
