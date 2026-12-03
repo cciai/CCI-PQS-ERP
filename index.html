@@ -1569,7 +1569,7 @@ async function brsLoadRefs(){
   if(!B.refs){
     const [pj, hd, bk] = await Promise.all([ sb.from('ra_projects').select('id,name,is_overhead').is('deleted_at', null).order('name'),
       sb.from('pay_ledger_heads').select('id,name,grp,is_active,sort').eq('is_active', true).order('sort').order('name'),
-      sb.from('pay_bank_accounts').select('id,label,company,is_active').eq('is_active', true).order('label') ]);
+      sb.from('pay_bank_accounts').select('id,code,label,company,is_active').eq('is_active', true).order('label') ]);
     B.refs = { projects: pj.data || [], heads: hd.data || [], banks: bk.data || [] };
   }
 }
@@ -1621,17 +1621,74 @@ function brsRefresh(){
 const BRS_COMPANIES = ['Cameo','CCI Urban Infra','CCI Projects','CCI Contracting Services','CCI Contracts','CCI Technical Services','CCI Engineering Services'];
 const brsBanks = () => (state.brs.refs.banks || []).filter(b => b.company === state.brs.company);
 async function brsBalancesMap(){
-  // latest saved statement closing per bank (as on its period end)
-  const { data } = await sb.from('brs_balances').select('bank_id,period_from,period_to,credits,other_debits,closing').order('period_to', { ascending: false }).limit(2000);
+  // latest known balance per bank: a saved statement check or an uploaded fund position, whichever is newer
+  const [{ data }, fp] = await Promise.all([ sb.from('brs_balances').select('bank_id,period_from,period_to,credits,other_debits,closing').order('period_to', { ascending: false }).limit(2000),
+    sb.from('brs_fund_position').select('bank_id,as_on,amount,created_at').is('voided_at', null).order('as_on', { ascending: false }).order('created_at', { ascending: false }).limit(3000) ]);
   const latest = {}; (data || []).forEach(r => { if(!latest[r.bank_id]) latest[r.bank_id] = r; });
+  const seen = {}; (fp.data || []).forEach(r => { if(seen[r.bank_id]) return; seen[r.bank_id] = 1; const l = latest[r.bank_id];
+    if(!l || r.as_on >= l.period_to) latest[r.bank_id] = { bank_id: r.bank_id, period_from: r.as_on, period_to: r.as_on, credits: 0, other_debits: 0, closing: r.amount, src: 'fund' }; });
   return { all: data || [], latest };
+}
+const BRS_FUND_ALIAS = { 'ccieng': 'icici6849', 'cciurban': 'yes3042', 'cciproject': 'yes3032', 'ccicsd': 'yes3105', 'ccics': 'yes3105', 'ccits': 'yes3052', 'cciprojects': 'yes3032' };
+function brsFundMatch(name, banks){
+  let k = String(name).toLowerCase().replace(/[^a-z0-9]/g, ''); k = k.replace(/^yesbank/, 'yes').replace(/^kvbbank/, 'kvb').replace(/^iciclbank|^icicibank/, 'icici');
+  if(BRS_FUND_ALIAS[k]) k = BRS_FUND_ALIAS[k];
+  return banks.find(b => String(b.code || '').toLowerCase().replace(/[^a-z0-9]/g, '') === k) || null;
+}
+function brsFundParse(text){
+  const rows = [];
+  String(text || '').split(/\r?\n/).forEach(line => { if(!line.trim()) return;
+    const cells = (line.includes('\t') ? line.split('\t') : line.match(/("([^"]*)"|[^,]+)/g) || []).map(c => c.replace(/^"|"$/g, '').trim()).filter(c => c !== '');
+    if(cells.length < 2) return; const name = cells[0]; if(/^(total|bank|grand)/i.test(name) || /fund position/i.test(name)) return;
+    const nums = cells.slice(1).map(c => c.replace(/[₹,\s]/g, '')).filter(c => /^-?\d+(\.\d+)?$/.test(c)); if(!nums.length) return;
+    rows.push({ name, amount: parseFloat(nums[nums.length - 1]) }); });
+  return rows;
+}
+async function brsFundModal(){
+  const B = state.brs, banks = B.refs.banks, bal = await brsBalancesMap();
+  const today = new Date().toISOString().slice(0, 10);
+  openWideModal(`<h3>Upload fund position</h3>
+    <div class="wo-rate-note" style="margin-bottom:10px">Copy the <b>bank name column and the Available fund column</b> from your fund position sheet in Excel and paste below (or choose a CSV file). Only the available balance is stored — collections and payments are ignored.</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:10px"><div class="field" style="margin:0"><label>Balances as on</label><input type="date" id="fpDate" value="${today}"></div><div class="field" style="margin:0"><label>CSV file (optional)</label><input type="file" id="fpFile" accept=".csv,.txt"></div></div>
+    <textarea id="fpText" rows="6" style="width:100%;font-family:monospace;font-size:12.5px" placeholder="ICICI - 6861&#9;1,26,290.43&#10;ICICI - 1286&#9;339.49&#10;CCI-Eng&#9;1,556.50 …"></textarea>
+    <div id="fpPrev" style="margin-top:12px"></div>
+    <div class="modal-actions"><button class="btn" onclick="closeModal()">Close</button><button class="btn primary" style="width:auto" id="fpSave" disabled>Save balances</button></div>
+    <h3 style="margin:18px 0 8px;font-size:14px">Recent uploads</h3><div id="fpHist" class="meta">Loading…</div>`);
+  let parsed = [];
+  const render = () => {
+    parsed = brsFundParse(document.getElementById('fpText').value).map(r => ({ ...r, bank: brsFundMatch(r.name, banks) }));
+    const el = document.getElementById('fpPrev'), sv = document.getElementById('fpSave');
+    if(!parsed.length){ el.innerHTML = ''; sv.disabled = true; return; }
+    const opts = sel => `<option value="">— choose bank —</option>${banks.map(b => `<option value="${b.id}" ${sel === b.id ? 'selected' : ''}>${escapeHtml(b.label)}</option>`).join('')}`;
+    el.innerHTML = `<table class="wo-doc-table" style="width:100%;font-size:12.5px"><thead><tr><th style="text-align:left">In your sheet</th><th style="text-align:left">CAMELS bank</th><th>Current balance</th><th>New balance</th></tr></thead><tbody>${parsed.map((r, i) => { const cur = r.bank && bal.latest[r.bank.id];
+      return `<tr><td>${escapeHtml(r.name)}</td><td><select data-fb="${i}">${opts(r.bank && r.bank.id)}</select></td><td class="num">${cur ? '₹' + fmtNum(cur.closing) + '<div style="font-size:10.5px;color:#8B8676">' + cur.period_to + '</div>' : '—'}</td><td class="num" style="font-weight:700">₹${fmtNum(r.amount)}</td></tr>`; }).join('')}</tbody><tfoot><tr style="font-weight:700"><td colspan="3">Total of ${parsed.length} rows</td><td class="num" id="fpTot"></td></tr></tfoot></table><div id="fpWarn" style="margin-top:6px;font-size:12.5px"></div>`;
+    el.querySelectorAll('[data-fb]').forEach(x => x.onchange = () => { parsed[+x.dataset.fb].bank = banks.find(b => b.id === x.value) || null; check(); });
+    check(); };
+  const check = () => { const miss = parsed.filter(r => !r.bank).length, dup = new Set(), d = []; parsed.forEach(r => { if(r.bank){ if(dup.has(r.bank.id)) d.push(r.name); dup.add(r.bank.id); } });
+    document.getElementById('fpTot').textContent = '₹' + fmtNum(parsed.reduce((a, r) => a + r.amount, 0));
+    document.getElementById('fpWarn').innerHTML = miss ? `<span style="color:var(--red)">${miss} row${miss > 1 ? 's' : ''} not matched — pick the bank, or that row will be skipped.</span>` : d.length ? `<span style="color:var(--red)">Same bank chosen twice: ${escapeHtml(d.join(', '))}</span>` : '<span style="color:#2F855A">✓ All rows matched. Compare the total with your sheet before saving.</span>';
+    document.getElementById('fpSave').disabled = !!d.length || !parsed.some(r => r.bank); };
+  document.getElementById('fpText').oninput = render;
+  document.getElementById('fpFile').onchange = e => { const f = e.target.files[0]; if(!f) return; const rd = new FileReader(); rd.onload = () => { document.getElementById('fpText').value = rd.result; render(); }; rd.readAsText(f); };
+  const hist = async () => { const { data } = await sb.from('brs_fund_position').select('batch_id,as_on,amount,created_at,voided_at').order('created_at', { ascending: false }).limit(400);
+    const g = {}; (data || []).forEach(r => { const x = g[r.batch_id] || (g[r.batch_id] = { id: r.batch_id, as_on: r.as_on, at: r.created_at, n: 0, tot: 0, v: !!r.voided_at }); x.n++; x.tot += Number(r.amount); });
+    const l = Object.values(g).slice(0, 8);
+    document.getElementById('fpHist').innerHTML = l.length ? `<table class="wo-doc-table" style="width:100%;font-size:12.5px"><tbody>${l.map(x => `<tr style="${x.v ? 'opacity:.5;text-decoration:line-through' : ''}"><td>As on ${x.as_on}</td><td>${x.n} banks</td><td class="num">₹${fmtNum(x.tot)}</td><td>${new Date(x.at).toLocaleString('en-IN')}</td><td>${x.v ? 'Undone' : `<button class="btn tiny" data-fundundo="${x.id}">Undo</button>`}</td></tr>`).join('')}</tbody></table>` : 'No uploads yet.';
+    document.querySelectorAll('[data-fundundo]').forEach(b => b.onclick = async () => { if(!confirm('Undo this upload? Balances go back to the previous figures.')) return; const { error } = await sb.from('brs_fund_position').update({ voided_at: new Date().toISOString() }).eq('batch_id', b.dataset.fundundo); if(error) return toast(error.message, true); toast('Upload undone.'); closeModal(); renderBrsView(); }); };
+  hist();
+  document.getElementById('fpSave').onclick = async () => {
+    const ok = parsed.filter(r => r.bank), as_on = document.getElementById('fpDate').value; if(!as_on) return toast('Choose the date.', true);
+    const batch = crypto.randomUUID();
+    const { error } = await sb.from('brs_fund_position').insert(ok.map(r => ({ batch_id: batch, bank_id: r.bank.id, as_on, amount: r.amount })));
+    if(error) return toast(error.message, true); closeModal(); toast(`Saved ${ok.length} bank balances as on ${as_on}.`); state.brs.company = state.brs.company; renderBrsView(); };
 }
 async function brsDashboard(){
   const B = state.brs, main = document.getElementById('main');
   const rangeOk = B.dFrom && B.dTo; if(!rangeOk){ const d = new Date(); B.dFrom = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`; B.dTo = d.toISOString().slice(0,10); }
-  main.innerHTML = `<div class="proj-header"><div><h1>BRS — Companies</h1><div class="meta">Bank position and money movement for each company. Click a company to open its BRS sheet.</div></div></div>
+  main.innerHTML = `<div class="proj-header"><div><h1>BRS — Companies</h1><div class="meta">Bank position and money movement for each company. Click a company to open its BRS sheet.</div></div><button class="btn primary" style="width:auto" id="fpOpen">⬆ Upload fund position</button></div>
     <div class="toolbar" style="gap:8px;flex-wrap:wrap;align-items:center"><label style="font-weight:600;font-size:13px">From</label><input type="date" id="dbF" value="${B.dFrom}"><label style="font-weight:600;font-size:13px">To</label><input type="date" id="dbT" value="${B.dTo}"><button class="btn tiny" id="dbGo">Show</button></div>
     <div id="dbBody"><div class="loading">Loading…</div></div>`;
+  document.getElementById('fpOpen').onclick = brsFundModal;
   document.getElementById('dbGo').onclick = () => { B.dFrom = document.getElementById('dbF').value; B.dTo = document.getElementById('dbT').value; brsDashboard(); };
   const [ents, bal] = await Promise.all([ sb.from('brs_entries').select('bank_id,net,entry_date').is('deleted_at', null).gte('entry_date', B.dFrom).lte('entry_date', B.dTo).limit(20000), brsBalancesMap() ]);
   const co = {}; BRS_COMPANIES.forEach(c => co[c] = { name: c, banks: [], balance: 0, asOn: '', inflow: 0, outflow: 0, missing: 0 });
@@ -1648,6 +1705,7 @@ async function brsDashboard(){
       <div style="display:flex;flex-direction:column;gap:4px"><span class="qv-label">Outflow (payments + other debits)</span><span style="font-size:26px;font-weight:700;color:var(--red)">₹${fmtRs(T.out)}</span></div>
       <div style="display:flex;flex-direction:column;gap:4px"><span class="qv-label">Net movement</span><span style="font-size:26px;font-weight:700;${T.in-T.out<0?'color:var(--red)':''}">${T.in-T.out<0?'− ':''}₹${fmtRs(Math.abs(T.in-T.out))}</span></div></div>
     <div class="wo-rate-note" style="margin-top:8px">Inflow comes from the credits you enter in each bank's statement check (Bank balance tab); outflow is BRS payments in the period plus the other debits from those checks. ${list.some(c => c.missing) ? 'Banks with no saved statement check yet show ₹0 balance.' : ''}</div>
+    <div class="card" style="margin-top:16px;padding:18px 22px"><div style="font-weight:700;margin-bottom:10px">Bank-wise balance</div><div style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px"><thead><tr><th style="text-align:left">Company</th><th style="text-align:left">Bank account</th><th>Balance ₹</th><th style="text-align:left">As on</th></tr></thead><tbody>${list.map(c => c.banks.map(b => { const l = bal.latest[b.id]; return `<tr><td>${escapeHtml(c.name)}</td><td>${escapeHtml(b.label.replace(/^.*?–\s*/, ''))}</td><td class="num" style="font-weight:600">${l ? fmtNum(l.closing) : '—'}</td><td>${l ? l.period_to : 'not uploaded'}</td></tr>`; }).join('')).join('')}</tbody><tfoot><tr style="font-weight:700"><td colspan="2">Total</td><td class="num">${fmtNum(T.bal)}</td><td></td></tr></tfoot></table></div></div>
     <div class="home-grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${list.map((c, i) => { const mx = Math.max(c.inflow, c.outflow, 1);
       return `<div class="home-proj-card" data-co="${escapeHtml(c.name)}" style="cursor:pointer">
         <div class="pname">${escapeHtml(c.name)}</div>
