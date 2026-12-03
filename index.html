@@ -1989,13 +1989,13 @@ async function indLoadData(pid, force){
   data.categories.forEach(r => c.cat[r[0]] = r[1]);
   return IND.cache[pid] = c;
 }
-function indStatusChip(s){ const m = { new:['New','#B7791F'], in_review:['In review','#2B6CB0'], released:['PO raised','#2F855A'], cancelled:['Cancelled','#8B8676'] }[s] || [s,'#888']; return `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;color:#fff;background:${m[1]}">${m[0]}</span>`; }
+function indStatusChip(s){ const m = { new:['New','#B7791F'], in_review:['In review','#2B6CB0'], partial:['Partly raised','#B7791F'], released:['PO raised','#2F855A'], cancelled:['Cancelled','#8B8676'] }[s] || [s,'#888']; return `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;color:#fff;background:${m[1]}">${m[0]}</span>`; }
 async function indList(){
   const D = deskState(), body = document.getElementById('dkBody'); body.innerHTML = `<div class="loading">Loading…</div>`;
   const { data, error } = await sb.rpc('pur_indent_list', { p_status: null, p_project: D.project || null });
   if(error){ body.innerHTML = `<div class="locked-note">Could not load indents (${escapeHtml(error.message)}).</div>`; return; }
   let rows = data || []; const f = IND.status;
-  if(f === 'open') rows = rows.filter(r => ['new','in_review'].includes(r.status)); else if(f !== 'all') rows = rows.filter(r => r.status === f);
+  if(f === 'open') rows = rows.filter(r => ['new','in_review','partial'].includes(r.status)); else if(f !== 'all') rows = rows.filter(r => r.status === f);
   const tabs = [['open','Waiting for QS'],['released','PO raised'],['cancelled','Cancelled'],['all','All']];
   body.innerHTML = `<div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">${tabs.map(t => `<button class="btn tiny ${f===t[0]?'primary':''}" style="width:auto" data-if="${t[0]}">${t[1]}</button>`).join('')}</div>
    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:800px"><thead><tr><th style="text-align:left">Indent</th><th style="text-align:left">Project</th><th style="text-align:left">From</th><th style="text-align:left">Text</th><th>Status</th><th style="text-align:left">POs</th></tr></thead><tbody>
@@ -2040,8 +2040,8 @@ async function indReview(){
   let g, c;
   try{ const r = await sb.rpc('pur_indent_get', { p_id: id }); if(r.error) throw r.error; g = r.data; c = await indLoadData(g.indent.project_id); }
   catch(e){ main.innerHTML = `<div class="locked-note">Could not open indent (${escapeHtml(e.message||'')}).</div><button class="btn tiny" style="width:auto" id="inBack">← Back</button>`; document.getElementById('inBack').onclick = () => { D.indOpen = null; renderDeskView(); }; return; }
-  const ind = g.indent, open = ['new','in_review'].includes(ind.status); let rows = [];
-  if(g.lines.length){ rows = g.lines.map(l => ({ raw_line:l.raw_line, alias_text:l.alias_text, qty:l.qty, unit:l.unit, material_id:l.material_id, matched_by:l.matched_by, budget_item_id:l.budget_item_id, supplier_id:l.supplier_id, rate:l.rate, rate_new:l.rate_new, gst_pct:l.gst_pct, note:l.note, po_id:l.po_id, ok: ind.status==='released', cands:[] })); rows.forEach(r => { if(r.alias_text && !r.material_id){ const m = c.eng.match(r.alias_text, r.unit); r.cands = m.cands; } }); }
+  const ind = g.indent, open = ['new','in_review','partial'].includes(ind.status); let rows = [];
+  if(g.lines.length){ rows = g.lines.map(l => ({ raw_line:l.raw_line, alias_text:l.alias_text, qty:l.qty, unit:l.unit, material_id:l.material_id, matched_by:l.matched_by, budget_item_id:l.budget_item_id, supplier_id:l.supplier_id, rate:l.rate, rate_new:l.rate_new, gst_pct:l.gst_pct, note:l.note, po_id:l.po_id, ok: !!l.ok || !!l.po_id, cands:[] })); rows.forEach(r => { if(r.alias_text && !r.material_id){ const m = c.eng.match(r.alias_text, r.unit); r.cands = m.cands; } }); }
   else {
     const p = INDENT.parse(ind.raw_text);
     rows = p.lines.map(l => { const m = c.eng.match(l.text, l.unit); const r = { raw_line:l.raw, alias_text:l.text, qty:l.qty, unit:l.unit, material_id:null, matched_by:null, budget_item_id:null, supplier_id:null, rate:null, rate_new:false, gst_pct:null, note:'', ok:false, cands:m.cands };
@@ -2066,14 +2066,14 @@ function indRevRender(){
   const budOpts = (sel, r) => { const m = r && r.material_id ? c.eng.byId[r.material_id] : null; return `<option value="">${m && m.cat > 0 ? 'Auto · Common: ' + escapeHtml(c.cat[m.cat] || '') : '— budget item —'}</option>` + Object.keys(c.bud).map(k => `<option value="${k}" ${k===sel?'selected':''}>${escapeHtml(c.bud[k].stage + ' › ' + c.bud[k].desc)}</option>`).join(''); };
   const matOpts = r => { const ids = {}; let h = ''; const add = (m, sc) => { if(!m || ids[m.id]) return; ids[m.id] = 1; h += `<option value="${m.id}" ${m.id===r.material_id?'selected':''}>${escapeHtml(m.name)} [${m.unit}]${sc!=null?' · '+Math.round(sc*100)+'%':''}</option>`; };
     if(r.material_id) add(c.eng.byId[r.material_id]); (r.cands||[]).forEach(x => add(x.m, x.score)); return `<option value="">— choose item —</option>${h}<option value="__search">🔍 Search catalogue…</option><option value="__new">＋ Add as new item</option>`; };
-  const done = rows.filter(r => r.ok).length, allOk = rows.length && rows.every(r => r.ok && indRowDone(r));
+  const pend = rows.filter(r => !r.po_id), done = rows.filter(r => r.ok).length, ready = pend.filter(r => r.ok && indRowDone(r)), allOk = ready.length > 0, raised = rows.length - pend.length;
   const total = rows.reduce((a,r) => a + (indRowDone(r) ? Number(r.qty) * Number(r.rate) : 0), 0);
   main.innerHTML = `<button class="btn tiny" style="width:auto" id="inBack">← All indents</button>
-   <div class="proj-header" style="margin-top:10px"><div><h1>${escapeHtml(ind.indent_no||'Indent')} ${indStatusChip(ind.status)}</h1><div class="meta">${escapeHtml(ind.project_name)} · ${rows.length} lines · confirmed ${done}/${rows.length}</div></div>
-    ${open ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn tiny" style="width:auto" id="inAll">✔ Confirm all complete lines</button><button class="btn tiny" style="width:auto" id="inSave">Save draft</button><button class="btn tiny" style="width:auto" id="inCancel">Cancel indent</button><button class="btn primary" style="width:auto" id="inRel" ${allOk?'':'disabled style="width:auto;opacity:.5"'}>Release → create POs</button></div>` : ''}</div>
-   <div style="font-size:12px;margin:8px 0;color:#6B6554">${open ? 'Each line is one PO line. Green tick = line complete. Tick “OK” once you have checked it; pick another item from the list if the suggestion is wrong — the reader will remember it next time.' : 'This indent has been released.'}</div>
+   <div class="proj-header" style="margin-top:10px"><div><h1>${escapeHtml(ind.indent_no||'Indent')} ${indStatusChip(ind.status)}</h1><div class="meta">${escapeHtml(ind.project_name)} · ${rows.length} lines · ${raised ? raised + ' PO raised · ' : ''}${pend.length} pending · ${ready.length} ready for PO</div></div>
+    ${open ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn tiny" style="width:auto" id="inAll">✔ Confirm all complete lines</button><button class="btn tiny" style="width:auto" id="inSave">Save draft</button><button class="btn tiny" style="width:auto" id="inCancel">Cancel indent</button><button class="btn primary" style="width:auto" id="inRel" ${allOk?'':'disabled style="width:auto;opacity:.5"'}>Raise PO for ${ready.length} ticked line${ready.length===1?'':'s'}</button></div>` : ''}</div>
+   <div style="font-size:12px;margin:8px 0;color:#6B6554">${open ? 'Each line is one PO line. Tick “OK” on the lines you have checked and raise the PO for just those — the rest stay pending on this indent. Pick another item from the list if the suggestion is wrong; pick another item from the list if the suggestion is wrong — the reader will remember it next time.' : 'This indent has been released.'}</div>
    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12px;min-width:1250px"><thead><tr><th style="width:26px">#</th><th style="text-align:left">Site wrote</th><th style="text-align:left;min-width:230px">Our item</th><th style="width:90px">Qty</th><th style="text-align:left;min-width:150px">Vendor</th><th style="width:90px">Rate ₹</th><th style="text-align:left;min-width:210px">Budget item</th><th style="text-align:right">Amount</th><th>OK</th></tr></thead><tbody>
-   ${rows.map((r,i) => { const dn = indRowDone(r); const dis = open ? '' : 'disabled'; return `<tr data-r="${i}" style="${r.ok?'background:#F2F9F4':(r.material_id?'':'background:#FFF8EC')}"><td>${i+1}</td>
+   ${rows.map((r,i) => { const dn = indRowDone(r); const dis = open && !r.po_id ? '' : 'disabled'; return `<tr data-r="${i}" style="${r.ok?'background:#F2F9F4':(r.material_id?'':'background:#FFF8EC')}"><td>${i+1}</td>
      <td>${escapeHtml(r.alias_text||r.raw_line||'')}${r.matched_by==='alias'?'<div class="meta" style="color:#2F855A">remembered</div>':''}</td>
      <td><select class="rm" ${dis} style="width:100%">${matOpts(r)}</select>${r.po_id?'<div class="meta">PO raised</div>':''}</td>
      <td style="white-space:nowrap"><input class="rq" ${dis} type="number" step="any" value="${r.qty??''}" style="width:62px"> <span class="meta">${escapeHtml(r.unit||'')}</span></td>
@@ -2106,14 +2106,17 @@ function indRevRender(){
     const left = Object.entries(miss).filter(([k,v]) => v).map(([k,v]) => `${v} need ${({item:'an item',vendor:'a vendor',rate:'a rate',qty:'a quantity',budget:'a budget line'})[k]}`).join(', ');
     toast(n ? `${n} line(s) confirmed.` + (left ? ' Still open: ' + left + '.' : '') : (left ? 'Nothing to confirm yet — ' + left + '.' : 'All lines already confirmed.'), !n && !!left);
     indRevRender(); };
-  const payload = () => ({ lines: rows.map(r => ({ raw_line:r.raw_line, alias_text:r.alias_text, qty:r.qty, unit:r.unit, material_id:r.material_id, matched_by:r.matched_by, budget_item_id:r.budget_item_id, supplier_id:r.supplier_id, rate:r.rate, rate_new:!!r.rate_new, gst_pct:r.gst_pct, note:r.note })) });
+  const payload = () => ({ lines: rows.filter(r => !r.po_id).map(r => ({ ok:!!r.ok, raw_line:r.raw_line, alias_text:r.alias_text, qty:r.qty, unit:r.unit, material_id:r.material_id, matched_by:r.matched_by, budget_item_id:r.budget_item_id, supplier_id:r.supplier_id, rate:r.rate, rate_new:!!r.rate_new, gst_pct:r.gst_pct, note:r.note })) });
   document.getElementById('inSave').onclick = async () => { const { error } = await sb.rpc('pur_indent_save', { p_id: ind.id, p: payload() }); if(error) return purErr(error); toast('Draft saved.'); };
   document.getElementById('inCancel').onclick = async () => { if(!confirm('Cancel this indent?')) return; const { error } = await sb.rpc('pur_indent_cancel', { p_id: ind.id }); if(error) return purErr(error); toast('Indent cancelled.'); D.indOpen = null; renderDeskView(); };
   document.getElementById('inRel').onclick = async () => {
-    if(!allOk) return; if(!confirm(`Release ${rows.length} lines and create POs for ${new Set(rows.map(r => r.supplier_id)).size} vendor(s)?`)) return;
+    if(!allOk) return; const left = pend.length - ready.length;
+    if(!confirm(`Raise PO for ${ready.length} ticked line(s) across ${new Set(ready.map(r => r.supplier_id)).size} vendor(s)?` + (left ? `\n\n${left} other line(s) stay pending on this indent.` : ''))) return;
+    rows.forEach(r => { if(!r.po_id && r.ok && !indRowDone(r)) r.ok = false; });
     let r1 = await sb.rpc('pur_indent_save', { p_id: ind.id, p: payload() }); if(r1.error) return purErr(r1.error);
     const r2 = await sb.rpc('pur_indent_release', { p_id: ind.id }); if(r2.error) return purErr(r2.error);
-    IND.cache = {}; toast('Released — POs created and sent for approval.'); D.indOpen = null; D.rev = null; D.tab = 'pos'; D.stage = 'pre'; renderDeskView();
+    IND.cache = {}; const pn = (r2.data || {}).pending || 0; toast('POs created and sent for approval.' + (pn ? ` ${pn} line(s) still pending on the indent.` : ''));
+    if(pn){ D.rev = null; renderDeskView(); return; } D.indOpen = null; D.rev = null; D.tab = 'pos'; D.stage = 'pre'; renderDeskView();
   };
 }
 function indSearchModal(r){
