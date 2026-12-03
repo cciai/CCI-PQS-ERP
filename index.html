@@ -557,6 +557,39 @@
   .grn-actions .btn.tiny{width:auto;padding:8px 14px;font-size:12.5px;border-radius:8px}
   .grn-actions .grn-ok{background:#2F855A;color:#fff;border-color:#2F855A}
   .grn-actions .grn-quiet{color:#8B8676}
+  /* Sales invoice page */
+  .sv-wrap{ max-width:1180px; padding-bottom:40px; }
+  .sv-actions{ display:flex; gap:28px; flex-wrap:wrap; align-items:center; margin-bottom:24px; }
+  .sv-actions .g{ display:flex; gap:10px; flex-wrap:wrap; }
+  .sv-stats{ display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:18px; margin-bottom:22px; }
+  .sv-stat{ background:#fff; border:1px solid var(--paper-line,#E3DDD0); border-radius:12px; padding:18px 22px; }
+  .sv-stat .l{ font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:#8B8676; font-weight:600; }
+  .sv-stat .v{ font:700 27px 'Barlow Condensed',sans-serif; margin-top:6px; letter-spacing:.01em; }
+  .sv-stat .s{ font-size:12px; color:#8B8676; margin-top:4px; }
+  .sv-card{ background:#fff; border:1px solid var(--paper-line,#E3DDD0); border-radius:12px; padding:24px 28px; margin-bottom:22px; }
+  .sv-card h3{ margin:0 0 16px; font:700 13px 'Barlow',sans-serif; text-transform:uppercase; letter-spacing:.09em; color:#8B8676; }
+  .sv-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:22px 32px; }
+  .sv-kv .l{ font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; color:#8B8676; margin-bottom:4px; }
+  .sv-kv .v{ font-weight:600; font-size:14.5px; }
+  .sv-parties{ display:grid; grid-template-columns:1fr 1fr; gap:0; }
+  .sv-parties > div:first-child{ padding-right:32px; border-right:1px solid #EEE9DC; } .sv-parties > div:last-child{ padding-left:32px; }
+  .sv-addr{ white-space:pre-line; line-height:1.7; font-size:14px; }
+  .sv-tbl{ width:100%; border-collapse:collapse; font-size:13.5px; }
+  .sv-tbl th{ text-align:left; font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; color:#8B8676; font-weight:600; padding:0 12px 10px; border-bottom:1px solid #E3DDD0; }
+  .sv-tbl th.r, .sv-tbl td.r{ text-align:right; }
+  .sv-tbl td{ padding:14px 12px; border-bottom:1px solid #F0EBDF; vertical-align:top; line-height:1.5; }
+  .sv-tbl td.mut, .mut{ color:#8B8676; }
+  .sv-bottom{ display:flex; gap:40px; flex-wrap:wrap; margin-top:24px; align-items:flex-start; }
+  .sv-left{ flex:1.3; min-width:280px; line-height:1.55; font-size:13.5px; }
+  .sv-bank{ background:#F7F4EC; border-radius:10px; padding:14px 18px; line-height:1.7; }
+  .sv-sum{ flex:1; min-width:280px; max-width:400px; margin-left:auto; }
+  .sv-sum > div, .sv-stmt > .r{ display:flex; justify-content:space-between; gap:20px; padding:9px 0; font-size:14px; }
+  .sv-sum > div.t{ border-top:2px solid #1B2A4A; margin-top:8px; padding-top:14px; font-weight:700; font-size:17px; }
+  .sv-stmt{ max-width:640px; }
+  .sv-stmt > .r{ border-bottom:1px solid #F0EBDF; } .sv-stmt > .r.b{ font-weight:700; }
+  .sv-stmt > .r.hi{ background:#F7F4EC; border-radius:8px; border-bottom:0; padding:12px 14px; font-size:16px; margin:2px 0; }
+  .sv-stmt .gap{ height:14px; }
+  @media(max-width:760px){ .sv-parties{ grid-template-columns:1fr; } .sv-parties > div:first-child{ padding:0 0 18px; border-right:0; border-bottom:1px solid #EEE9DC; margin-bottom:18px; } .sv-parties > div:last-child{ padding-left:0; } .sv-card{ padding:18px 16px; } }
   /* Sales invoice print layout (CCI sample) */
   .inv-doc{ font-family:'Barlow',Arial,sans-serif; font-size:11.5px; color:#222; position:relative; box-sizing:border-box; width:100%; padding-right:6px; }
   .inv-box{ border:1px solid #777; box-sizing:border-box; width:100%; overflow:hidden; }
@@ -8166,27 +8199,29 @@ async function salInvoiceView(id){
   const issued = inv.status === 'issued', draft = inv.status === 'draft';
   const today = new Date(new Date().toDateString()), od = issued && bal > 0.5 && inv.due_date && new Date(inv.due_date) < today;
   const kv = (l, v) => `<div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.06em">${l}</div><div style="font-weight:600">${v || '—'}</div></div>`;
-  main.innerHTML = `<button class="btn tiny" id="salBack" style="margin-bottom:12px">← All invoices</button>
-    <div class="proj-header"><div><h1>${escapeHtml(inv.invoice_no || 'Draft invoice')} ${salChip(inv.status, od ? ['Overdue','#C53030'] : (issued && bal <= 0.5 ? ['Paid','#2F855A'] : null))}</h1><div class="meta">${escapeHtml(co.name)} → ${escapeHtml(cu.name)}</div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        ${inv.status !== 'cancelled' ? '<button class="btn tiny" style="width:auto" id="salPf">⬇ Pro forma invoice</button>' : ''}
-        <button class="btn tiny" style="width:auto" id="salPdf" ${inv.invoice_no ? '' : 'disabled title="Available after Mark as sent"'}>⬇ Tax invoice</button>
-        ${issued && isOwner() ? '<button class="btn tiny" style="width:auto" id="salEdit" title="Owner only — changes are logged">✎ Edit invoice</button>' : ''}
-        ${draft ? '<button class="btn tiny" style="width:auto" id="salEdit">✎ Edit</button><button class="btn tiny primary" style="width:auto" id="salIssue">Mark as sent</button>' : ''}
-        ${issued ? '<button class="btn tiny primary" style="width:auto" id="salRcpt">＋ Record receipt</button>' : ''}
-        ${inv.status !== 'cancelled' ? `<button class="btn tiny" style="width:auto;color:#C53030" id="salCancel">${draft ? 'Delete draft' : 'Cancel invoice'}</button>` : ''}</div></div>
-    <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px">${kv('Invoice date', purDate(inv.invoice_date))}${kv('Terms', escapeHtml(inv.terms || ''))}${kv('Due date', issued || inv.due_date ? purDate(inv.due_date) : '')}${kv('P.O. #', escapeHtml(inv.po_ref || ''))}${kv('CCI project reference', escapeHtml(inv.project_ref || ''))}${inv.wo_ref ? kv('W.O. #', escapeHtml(inv.wo_ref)) : ''}${inv.place_of_supply ? kv('Place of supply', escapeHtml(inv.place_of_supply)) : ''}${inv.project_name ? kv('Project', escapeHtml(inv.project_name)) : ''}${kv('Total', '₹' + salF2(inv.total))}${issued && st.set ? kv('Invoice receivable', '₹' + salF2(st.receivable)) : ''}${issued ? kv('Received', '₹' + salF2(recv)) + kv('Balance receivable', '<span style="color:' + (bal > 0.5 ? '#C53030' : '#2F855A') + '">₹' + salF2(bal) + '</span>') : ''}</div>
-    <div class="card"><div style="display:grid;grid-template-columns:1fr 1fr;gap:18px"><div><div class="meta">BILL TO</div><div style="white-space:pre-line">${escapeHtml(inv.bill_to || '')}</div></div><div><div class="meta">${escapeHtml((co.ship_label || 'Ship To').toUpperCase())}</div><div style="white-space:pre-line">${escapeHtml(inv.ship_to || '—')}</div></div></div></div>
-    <div class="card" style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px"><thead><tr><th>#</th><th style="text-align:left">Item &amp; description</th><th>UOM</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount ₹</th></tr></thead><tbody>
-      ${lines.map(l => `<tr><td>${l.seq}</td><td style="white-space:pre-line">${escapeHtml(l.description)}</td><td>${escapeHtml(l.uom || '')}</td><td class="num">${salF2(l.qty)}</td><td class="num">${salF2(l.rate)}</td><td class="num" style="${Number(l.amount) < 0 ? 'color:#C53030' : ''}">${salF2(l.amount)}</td></tr>`).join('')}
-      <tr><td colspan="5" class="num">Sub total</td><td class="num">${salF2(inv.subtotal)}</td></tr>
-      ${inv.gst_mode === 'intra' ? `<tr><td colspan="5" class="num">CGST ${inv.gst_pct / 2}%</td><td class="num">${salF2(inv.cgst)}</td></tr><tr><td colspan="5" class="num">SGST ${inv.gst_pct / 2}%</td><td class="num">${salF2(inv.sgst)}</td></tr>` : ''}${inv.gst_mode === 'inter' ? `<tr><td colspan="5" class="num">IGST ${inv.gst_pct}%</td><td class="num">${salF2(inv.igst)}</td></tr>` : ''}
-      ${Number(inv.round_amt) ? `<tr><td colspan="5" class="num">Rounding</td><td class="num">${salF2(inv.round_amt)}</td></tr>` : ''}
-      <tr><td colspan="5" class="num"><b>Total</b></td><td class="num"><b>₹${salF2(inv.total)}</b></td></tr></tbody></table><div class="meta" style="margin-top:8px"><i>${escapeHtml(salWords(inv.total))}</i></div>${inv.bank_text ? `<div class="meta" style="margin-top:8px;white-space:pre-line"><b>Bank:</b> ${escapeHtml(inv.bank_text.split('\n').slice(0, 3).join(' · '))}</div>` : ''}</div>
+  const stat = (l, v, c, sub) => `<div class="sv-stat"><div class="l">${l}</div><div class="v" style="${c ? 'color:' + c : ''}">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
+  const kv2 = (l, v) => v ? `<div class="sv-kv"><div class="l">${l}</div><div class="v">${v}</div></div>` : '';
+  const tbtn = 'style="width:auto;padding:9px 16px;font-size:13px"';
+  const gstRows = inv.gst_mode === 'intra' ? `<div><span>CGST ${inv.gst_pct / 2}%</span><span>${salF2(inv.cgst)}</span></div><div><span>SGST ${inv.gst_pct / 2}%</span><span>${salF2(inv.sgst)}</span></div>` : inv.gst_mode === 'inter' ? `<div><span>IGST ${inv.gst_pct}%</span><span>${salF2(inv.igst)}</span></div>` : '';
+  main.innerHTML = `<div class="sv-wrap">
+    <button class="btn tiny" id="salBack" style="margin-bottom:16px;padding:8px 14px">← All invoices</button>
+    <div style="margin-bottom:6px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h1 style="margin:0">${escapeHtml(inv.invoice_no || 'Draft invoice')}</h1>${salChip(inv.status, od ? ['Overdue','#C53030'] : (issued && bal <= 0.5 ? ['Paid','#2F855A'] : null))}</div>
+    <div class="meta" style="margin-bottom:18px;font-size:14px">${escapeHtml(co.name)} &nbsp;→&nbsp; ${escapeHtml(cu.name)}</div>
+    <div class="sv-actions">
+      <div class="g">${inv.status !== 'cancelled' ? `<button class="btn tiny" ${tbtn} id="salPf">⬇ Pro forma invoice</button>` : ''}<button class="btn tiny" ${tbtn} id="salPdf" ${inv.invoice_no ? '' : 'disabled title="Available after Mark as sent"'}>⬇ Tax invoice</button></div>
+      <div class="g">${issued && isOwner() ? `<button class="btn tiny" ${tbtn} id="salEdit" title="Owner only — changes are logged">✎ Edit invoice</button>` : ''}${draft ? `<button class="btn tiny" ${tbtn} id="salEdit">✎ Edit</button><button class="btn tiny primary" ${tbtn} id="salIssue">Mark as sent</button>` : ''}${issued ? `<button class="btn tiny primary" ${tbtn} id="salRcpt">＋ Record receipt</button>` : ''}</div>
+      <div class="g" style="margin-left:auto">${inv.status !== 'cancelled' ? `<button class="btn tiny" style="width:auto;padding:9px 16px;font-size:13px;color:#C53030" id="salCancel">${draft ? 'Delete draft' : 'Cancel invoice'}</button>` : ''}</div></div>
+    ${issued ? `<div class="sv-stats">${stat('Invoice total', '₹' + salF2(inv.total), '', 'basic + GST')}${stat('Net receivable', '₹' + salF2(st.receivable), '', st.set ? 'after TDS, retention &amp; debits' : 'statement details pending')}${stat('Received', '₹' + salF2(recv), '#2F855A')}${stat('Balance receivable', '₹' + salF2(bal), bal > 0.5 ? '#C53030' : '#2F855A', inv.due_date ? 'due ' + purDate(inv.due_date) : '')}</div>` : `<div class="sv-stats">${stat('Invoice total', '₹' + salF2(inv.total), '', 'basic + GST')}</div>`}
+    <div class="sv-card"><h3>Invoice details</h3><div class="sv-grid">${kv2('Invoice date', purDate(inv.invoice_date))}${co.show_terms === false ? '' : kv2('Terms', escapeHtml(inv.terms || ''))}${co.show_terms === false ? '' : kv2('Due date', inv.due_date ? purDate(inv.due_date) : '')}${kv2('P.O. #', escapeHtml(inv.po_ref || ''))}${kv2('W.O. #', escapeHtml(inv.wo_ref || ''))}${kv2('Place of supply', escapeHtml(inv.place_of_supply || ''))}${kv2('Project', escapeHtml(inv.project_name || ''))}${kv2('CCI project reference', escapeHtml(inv.project_ref || ''))}</div></div>
+    <div class="sv-card"><div class="sv-parties"><div><h3>Bill to</h3><div class="sv-addr">${escapeHtml(inv.bill_to || '')}</div></div><div><h3>${escapeHtml(co.ship_label || 'Ship To')}</h3><div class="sv-addr">${escapeHtml(inv.ship_to || '—')}</div></div></div></div>
+    <div class="sv-card"><h3>Items</h3><div style="overflow-x:auto"><table class="sv-tbl"><thead><tr><th style="width:44px">#</th><th>Item &amp; description</th><th style="width:80px">UOM</th><th class="r" style="width:100px">Qty</th><th class="r" style="width:130px">Rate</th><th class="r" style="width:150px">Amount ₹</th></tr></thead><tbody>
+      ${lines.map(l => `<tr><td class="mut">${l.seq}</td><td style="white-space:pre-line">${escapeHtml(l.description)}${l.sac ? `<div class="mut" style="font-size:11.5px">SAC ${escapeHtml(l.sac)}</div>` : ''}</td><td>${escapeHtml(l.uom || '')}</td><td class="r">${salF2(l.qty)}</td><td class="r">${salF2(l.rate)}</td><td class="r" style="${Number(l.amount) < 0 ? 'color:#C53030' : ''}">${salF2(l.amount)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="sv-bottom"><div class="sv-left"><div class="mut" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">Total in words</div><div style="font-style:italic;font-weight:600;margin-bottom:16px">${escapeHtml(salWords(inv.total))}</div>${inv.notes ? `<div class="mut" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">Notes</div><div style="white-space:pre-line;margin-bottom:16px">${escapeHtml(inv.notes)}</div>` : ''}${inv.bank_text ? `<div class="sv-bank"><div class="mut" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Bank details</div><div style="white-space:pre-line">${escapeHtml(inv.bank_text)}</div></div>` : ''}</div>
+        <div class="sv-sum"><div><span>Sub total</span><span>${salF2(inv.subtotal)}</span></div>${gstRows}${Number(inv.round_amt) ? `<div><span>Rounding</span><span>${salF2(inv.round_amt)}</span></div>` : ''}<div class="t"><span>Total</span><span>₹${salF2(inv.total)}</span></div></div></div></div>
     ${issued ? salStmtCard(inv, st, recv) : ''}
-    ${issued || rc.length ? `<div class="card"><h3 style="margin:0 0 8px">Receipts</h3>${rc.length ? `<table class="wo-doc-table" style="width:100%;font-size:13px"><thead><tr><th style="text-align:left">Date</th><th style="text-align:left">Mode</th><th style="text-align:left">Reference</th><th class="num">Amount ₹</th><th></th></tr></thead><tbody>${rc.map(r => `<tr><td>${purDate(r.receipt_date)}</td><td>${escapeHtml(r.mode || '')}</td><td>${escapeHtml([r.reference, r.note].filter(Boolean).join(' · '))}</td><td class="num">${salF2(r.amount)}</td><td>${issued ? `<button class="btn tiny" style="width:auto" data-rvoid="${r.id}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="meta">No receipts recorded yet.</div>'}</div>` : ''}
+    ${issued || rc.length ? `<div class="sv-card"><h3>Receipts</h3>${rc.length ? `<table class="sv-tbl"><thead><tr><th>Date</th><th>Mode</th><th>Reference</th><th class="r">Amount ₹</th><th style="width:90px"></th></tr></thead><tbody>${rc.map(r => `<tr><td>${purDate(r.receipt_date)}</td><td>${escapeHtml(r.mode || '')}</td><td>${escapeHtml([r.reference, r.note].filter(Boolean).join(' · '))}</td><td class="r">${salF2(r.amount)}</td><td class="r">${issued ? `<button class="btn tiny" style="width:auto;padding:6px 12px" data-rvoid="${r.id}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="meta">No receipts recorded yet.</div>'}</div>` : ''}
     ${inv.status === 'cancelled' ? `<div class="locked-note">Cancelled — ${escapeHtml(inv.cancel_reason || '')}</div>` : ''}
-    <div class="card"><h3 style="margin:0 0 8px">Audit trail</h3><div id="salAuditBody" class="meta">Loading…</div></div>`;
+    <div class="sv-card"><h3>Audit trail</h3><div id="salAuditBody" class="meta">Loading…</div></div></div>`;
   salAuditLoad(id);
   const on = (x, fn) => { const e = document.getElementById(x); if(e) e.onclick = fn; };
   on('salBack', () => { SAL.openId = null; renderSalesView(); });
@@ -8259,18 +8294,20 @@ async function salAuditLoad(id){
       case 'cancelled': return `Invoice cancelled — ${escapeHtml(x.reason || '')}`;
       case 'draft_deleted': return 'Draft deleted';
       default: return escapeHtml(a.action); } };
-  el.innerHTML = (data || []).length ? `<table class="wo-doc-table" style="width:100%;font-size:12.5px"><thead><tr><th style="text-align:left;width:150px">When</th><th style="text-align:left;width:140px">Who</th><th style="text-align:left">What</th></tr></thead><tbody>${data.map(a => `<tr><td style="white-space:nowrap">${escapeHtml(new Date(a.at).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</td><td>${escapeHtml(a.who)}</td><td>${say(a)}</td></tr>`).join('')}</tbody></table>` : 'No activity recorded.';
+  el.innerHTML = (data || []).length ? `<table class="sv-tbl" style="font-size:12.5px"><thead><tr><th style="width:170px">When</th><th style="width:150px">Who</th><th>What</th></tr></thead><tbody>${data.map(a => `<tr><td style="white-space:nowrap">${escapeHtml(new Date(a.at).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</td><td>${escapeHtml(a.who)}</td><td>${say(a)}</td></tr>`).join('')}</tbody></table>` : 'No activity recorded.';
 }
 function salStmtCard(inv, st, recv){
-  const row = (l, v, o) => `<tr style="${o && o.b ? 'font-weight:700;background:#F7F4EC' : ''}"><td>${l}</td><td class="num" style="${o && o.neg ? 'color:#C53030' : ''}">${o && o.neg ? '(−) ' : ''}${salF2(v)}</td></tr>`;
-  const body = st.set ? `<table class="wo-doc-table" style="width:100%;max-width:560px;font-size:13px"><tbody>
+  const row = (l, v, o) => `<div class="r ${o && o.b ? 'b' : ''}"><span>${l}</span><span style="${o && o.neg ? 'color:#C53030' : ''}">${o && o.neg ? '(−) ' : ''}${salF2(v)}</span></div>`;
+  const body = st.set ? `<div class="sv-stmt">
       ${row('Invoice basic value', st.basic)}${row('GST', st.gst)}${Number(st.rounding) ? row('Rounding', st.rounding) : ''}${row('Invoice total (basic + GST)', st.total, { b: 1 })}
+      <div class="gap"></div>
       ${row('TDS @ ' + st.tds_pct + '% of basic', st.tds, { neg: 1 })}${row('Retention receivable @ ' + st.ret_pct + '% of basic', st.retention, { neg: 1 })}
       ${(st.debits || []).map(d => row('Debit — ' + escapeHtml(d.description), d.amount, { neg: 1 })).join('')}${Number(st.mob_adv) ? row('Mobilization advance adjustment', st.mob_adv, { neg: 1 }) : ''}
-      ${row('INVOICE RECEIVABLE', st.receivable, { b: 1 })}${row('Received to date', recv, { neg: 1 })}${row('BALANCE RECEIVABLE', Number(st.receivable) - recv, { b: 1 })}</tbody></table>
-      <div class="meta" style="margin-top:6px">Retention of ₹${salF2(st.retention)} is held by the customer and is receivable after the retention period.</div>`
-    : '<div class="meta">Not added yet. Add TDS, retention, debits and mobilization advance adjustment to see the invoice receivable.</div>';
-  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0">Customer receivable statement</h3><button class="btn tiny ${st.set ? '' : 'primary'}" style="width:auto" id="salStmt">${st.set ? '✎ Edit statement details' : '＋ Add customer statement details'}</button></div>${body}</div>`;
+      <div class="gap"></div>
+      ${row('Invoice receivable', st.receivable, { b: 1, hi: 1 })}${row('Received to date', recv, { neg: 1 })}${row('Balance receivable', Number(st.receivable) - recv, { b: 1 })}</div>
+      <div class="meta" style="margin-top:12px">Retention of ₹${salF2(st.retention)} is held by the customer and becomes receivable after the retention period.</div>`
+    : '<div class="meta" style="font-size:13.5px;line-height:1.6">Not added yet. Add TDS, retention, debits and the mobilization advance adjustment to see the invoice receivable.</div>';
+  return `<div class="sv-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px"><h3 style="margin:0">Customer receivable statement</h3><button class="btn tiny ${st.set ? '' : 'primary'}" style="width:auto;padding:9px 16px;font-size:13px" id="salStmt">${st.set ? '✎ Edit statement details' : '＋ Add customer statement details'}</button></div>${body}</div>`;
 }
 function salStmtModal(id, inv, st){
   const E = { debits: (st.set ? st.debits : []).map(d => ({ description: d.description, amount: d.amount, direct_payment_id: d.direct_payment_id || null })), avail: [] };
