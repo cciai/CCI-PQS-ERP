@@ -585,6 +585,8 @@
   .dash-alert.red{ background:#FDECEC; color:#8B1D1D; } .dash-alert.amber{ background:#FFF6E0; color:#7A5300; } .dash-alert.ok{ background:#E9F6EE; color:#1F6B43; font-weight:600; }
   .dash-site{ display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid #F0EBDF; font-size:13.5px; cursor:pointer; }
   .dash-site:last-child{ border-bottom:0; } .dash-site .dot{ width:10px; height:10px; border-radius:50%; background:#D9D2BD; } .dash-site .dot.on{ background:#2F855A; }
+  .dash-sp{ border-top:1px solid #F0EBDF; padding:12px 0; } .dash-sp summary{ display:flex; gap:16px; align-items:center; cursor:pointer; font-size:14px; list-style:none; } .dash-sp summary::-webkit-details-marker{ display:none; } .dash-sp summary::before{ content:'▸'; color:#8B8676; } .dash-sp[open] summary::before{ content:'▾'; }
+  .dash-sp .trk{ position:relative; height:6px; background:#F0EBDF; border-radius:4px; margin-top:8px; } .dash-sp .fil{ position:absolute; left:0; top:0; bottom:0; border-radius:4px; }
   /* Sales invoice page */
   .sv-wrap{ max-width:1180px; padding-bottom:40px; }
   .sv-actions{ display:flex; gap:28px; flex-wrap:wrap; align-items:center; margin-bottom:24px; }
@@ -2971,6 +2973,29 @@ function homeFinFetch(){
     return { cash, asOn, missing, byCo, out: issued.reduce((a, i) => a + Math.max(0, bal_(i)), 0), od, odAmt: od.reduce((a, i) => a + bal_(i), 0), bal_ };
   }catch(e){ console.error(e); return null; } })();
 }
+async function dashSubPending(){
+  try{
+    const [b, p, sc] = await Promise.all([
+      sb.from('ra_bills').select('id, debit_amount, gst_pct, ra_work_orders!inner(subcontractor_id, project_id, retention_pct, tds_pct, safety_pct, safety_amount, gst_pct), ra_bill_line_entries(this_qty, ra_wo_line_items(agreed_rate))').in('status', ['submitted','approved','paid']).is('deleted_at', null).limit(5000),
+      sb.from('ra_payments').select('subcontractor_id, project_id, amount_paid, tds_amount').not('subcontractor_id', 'is', null).limit(20000),
+      sb.from('ra_subcontractors').select('id, name').limit(2000) ]);
+    if(b.error || p.error) return null;
+    const names = {}; (sc.data || []).forEach(x => names[x.id] = x.name);
+    const pair = {};   // projectId -> subId -> { billed, billTds, paid, tds }
+    const slot = (pj, sb_) => ((pair[pj || '_'] = pair[pj || '_'] || {})[sb_] = pair[pj || '_'][sb_] || { billed: 0, billTds: 0, paid: 0, tds: 0 });
+    (b.data || []).forEach(x => { const wo = x.ra_work_orders || {};
+      const sub = (x.ra_bill_line_entries || []).reduce((t, e) => t + Number(e.this_qty || 0) * Number((e.ra_wo_line_items || {}).agreed_rate || 0), 0);
+      const ded = sub * ((wo.retention_pct || 0) + (wo.tds_pct || 0) + (wo.safety_pct || 0)) / 100 + (wo.safety_pct ? 0 : (wo.safety_amount || 0)) + Number(x.debit_amount || 0);
+      const gp = (x.gst_pct !== null && x.gst_pct !== undefined) ? Number(x.gst_pct) : Number(wo.gst_pct || 0);
+      const o = slot(wo.project_id, wo.subcontractor_id); o.billed += sub - ded + sub * gp / 100; o.billTds += sub * Number(wo.tds_pct || 0) / 100; });
+    (p.data || []).forEach(x => { const o = slot(x.project_id, x.subcontractor_id); o.paid += Number(x.amount_paid || 0); o.tds += Number(x.tds_amount || 0); });
+    const out = [];
+    Object.entries(pair).forEach(([pj, subs]) => { let billed = 0, settled = 0; const list = [];
+      Object.entries(subs).forEach(([sid, o]) => { const st = o.paid + Math.max(0, o.tds - o.billTds), os = o.billed - st; billed += o.billed; settled += st; if(o.billed > 0.5 || Math.abs(os) > 0.5) list.push({ name: names[sid] || 'Unknown', billed: o.billed, settled: st, out: os }); });
+      if(list.length) out.push({ pj, billed, settled, out: billed - settled, pay: list.reduce((t, x) => t + Math.max(0, x.out), 0), adv: list.reduce((t, x) => t + Math.max(0, -x.out), 0), list: list.sort((a, c) => c.out - a.out) }); });
+    return out;
+  }catch(e){ console.error(e); return null; }
+}
 async function renderDashboardView(){
   const main = document.getElementById('main'), rid = ++state.homeDashboardRenderId;
   const money = myRole === 'owner' || myRole === 'accounts';
@@ -2986,7 +3011,7 @@ async function renderDashboardView(){
     <div id="dashBody"><div class="loading">Loading your dashboard…</div></div></div>`;
   const finP = money ? homeFinFetch() : Promise.resolve(null);
   const ps = state.projects.filter(p => !p.is_overhead), todayStr = new Date().toISOString().slice(0, 10);
-  const [sm, dl, fin] = await Promise.all([ takePf('summ') || withRetry(() => sb.from('ra_project_budget_summary').select('*')), takePf('dlr') || withRetry(() => sb.from('ra_dlr_day_status').select('project_id').eq('entry_date', todayStr)), finP ].map(p => Promise.resolve(p).catch(e => { console.error(e); return null; })));
+  const [sm, dl, fin, subP] = await Promise.all([ takePf('summ') || withRetry(() => sb.from('ra_project_budget_summary').select('*')), takePf('dlr') || withRetry(() => sb.from('ra_dlr_day_status').select('project_id').eq('entry_date', todayStr)), finP, dashSubPending() ].map(p => Promise.resolve(p).catch(e => { console.error(e); return null; })));
   if(rid !== state.homeDashboardRenderId || state.appView !== 'dashboard') return;
   const summ = {}; ((sm && sm.data) || []).forEach(x => summ[x.project_id] = x);
   const dlrOn = new Set(((dl && dl.data) || []).map(x => x.project_id));
@@ -3014,6 +3039,11 @@ async function renderDashboardView(){
       ${tile('Billing progress', pct.toFixed(1) + '%', '₹' + fmtRs(tBl) + ' of ₹' + fmtRs(tB) + ' budget')}
       ${tile('Balance to bill', '₹' + fmtRs(Math.max(0, tB - tBl)), ps.length + ' active projects')}
       ${tile("Today's Daily Labour Reports", dlrOk + ' / ' + ps.length, 'sites reported', dlrOk === ps.length && ps.length ? 'good' : '')}</div>
+    ${subP ? (() => { const pn = id => (state.projects.find(p => p.id === id) || {}).name || 'Other / unassigned', T = subP.reduce((a, r) => ({ b: a.b + r.billed, s: a.s + r.settled, o: a.o + r.pay, d: a.d + r.adv }), { b: 0, s: 0, o: 0, d: 0 }), rowsP = subP.filter(r => r.pay > 0.5 || r.adv > 0.5).sort((a, c) => c.pay - a.pay), pmx = Math.max(...rowsP.map(r => r.billed), 1);
+      return `<div class="dash-sec">Payments pending to subcontractors — project-wise</div><div class="dash-card" style="margin-bottom:26px"><div style="display:flex;gap:40px;flex-wrap:wrap;margin-bottom:18px"><div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.09em">Billed (net)</div><div style="font:700 26px 'Barlow Condensed',sans-serif">₹${fmtRs(T.b)}</div></div><div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.09em">Paid (incl. TDS &amp; direct)</div><div style="font:700 26px 'Barlow Condensed',sans-serif;color:#2F855A">₹${fmtRs(T.s)}</div></div><div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.09em">Payable now (outstanding)</div><div style="font:700 26px 'Barlow Condensed',sans-serif;color:${T.o > 0.5 ? '#C53030' : '#2F855A'}">₹${fmtRs(T.o)}</div></div><div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.09em">Advances paid ahead of billing</div><div style="font:700 26px 'Barlow Condensed',sans-serif;color:#8B6B00">₹${fmtRs(T.d)}</div></div></div>
+      ${rowsP.length ? rowsP.map(r => `<details class="dash-sp"><summary><span style="flex:1;font-weight:600">${escapeHtml(pn(r.pj))}</span><span class="meta">billed ₹${fmtRs(r.billed)} · paid ₹${fmtRs(r.settled)}${r.adv > 0.5 ? ' · advances ₹' + fmtRs(r.adv) : ''}</span><b style="min-width:120px;text-align:right;color:${r.pay > 0.5 ? '#C53030' : '#2F855A'}">${r.pay > 0.5 ? '₹' + fmtRs(r.pay) : 'Nil payable'}</b></summary><div class="trk"><div class="fil" style="width:${Math.max(0, Math.min(100, r.billed > 0 ? r.settled / r.billed * 100 : 0))}%;background:#2F855A"></div></div>
+        <table class="sv-tbl" style="margin:8px 0 6px"><thead><tr><th>Subcontractor</th><th class="r">Billed ₹</th><th class="r">Paid ₹</th><th class="r">Outstanding ₹</th></tr></thead><tbody>${r.list.map(x => `<tr><td>${escapeHtml(x.name)}</td><td class="r">${fmtRs(x.billed)}</td><td class="r">${fmtRs(x.settled)}</td><td class="r" style="font-weight:700;color:${x.out > 0.5 ? '#C53030' : x.out < -0.5 ? '#2F855A' : 'inherit'}">${fmtRs(x.out)}${x.out < -0.5 ? ' (advance)' : ''}</td></tr>`).join('')}</tbody></table></details>`).join('') : '<div class="meta">Nothing pending — all subcontractor bills are settled.</div>'}
+      <div class="meta" style="font-size:11.5px;margin-top:10px">Same basis as each subcontractor's ledger: submitted/approved/paid bills less payments and TDS. Payable counts only subcontractors we still owe; “advance” = paid ahead of billing. Click a project to see subcontractors.</div></div>`; })() : ''}
     <div class="dash-cols">
       <div class="dash-card"><h3>Budget vs billed</h3>${top.length ? top.map(r => `<div class="dash-bar" style="cursor:pointer" data-hp="${r.p.id}"><div class="t"><span>${escapeHtml(r.p.name)}</span><span class="meta">₹${fmtRs(r.bl)} / ₹${fmtRs(r.b)}${r.b > 0 ? ' · ' + (r.bl / r.b * 100).toFixed(0) + '%' : ''}</span></div><div class="trk"><div class="fil" style="width:${r.b / mx * 100}%;background:#D9D2BD"></div><div class="fil" style="width:${r.bl / mx * 100}%;background:${r.b > 0 && r.bl > r.b ? '#C53030' : '#2F855A'}"></div></div></div>`).join('') : '<div class="meta">No budgets entered yet.</div>'}<div class="meta" style="font-size:11.5px;margin-top:4px">Grey = budget · Green = billed · Red = billed beyond budget</div></div>
       <div style="display:flex;flex-direction:column;gap:20px">
