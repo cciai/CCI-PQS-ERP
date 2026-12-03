@@ -533,6 +533,26 @@
     .bd-card{ padding:11px 13px; }
     .btn{ padding:8px 13px; }
   }
+
+  /* Purchase Desk — GRN cards */
+  .grn-card{background:#fff;border:1px solid var(--paper-line,#E3DDD0);border-radius:14px;padding:16px 18px;margin:0 0 14px;box-shadow:0 1px 2px rgba(27,42,74,.05),0 4px 14px rgba(27,42,74,.06)}
+  .grn-top{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:flex-start}
+  .grn-no{font:700 19px 'Barlow Condensed',sans-serif;letter-spacing:.02em;color:var(--navy,#1B2A4A)}
+  .grn-sub{font-size:13.5px;color:#6B7A92;margin-top:2px}.grn-sub b{color:var(--navy,#1B2A4A)}
+  .grn-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end}
+  .grn-chip{display:inline-block;padding:4px 11px;border-radius:999px;font-size:11.5px;font-weight:700;color:#fff;letter-spacing:.02em;white-space:nowrap}
+  .grn-late{color:#C1453A;font-size:12px;font-weight:700}.grn-due{color:#6B7A92;font-size:12px}
+  .grn-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 18px;margin:14px 0 0;padding:12px 14px;background:#F7F4EC;border-radius:10px}
+  .grn-facts span{display:block;font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#8B8676;margin-bottom:2px}
+  .grn-facts b{font-size:14px;font-weight:600}
+  .grn-items{margin:14px 0 4px;font-size:15px;font-weight:600;line-height:1.45}
+  .grn-photos{display:flex;gap:26px;flex-wrap:wrap;margin:12px 0 4px}
+  .grn-cap{font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#8B8676;margin-bottom:5px}
+  .grn-query{margin-top:10px;padding:9px 12px;background:#FBE9E7;color:#C1453A;border-radius:8px;font-size:13px;font-weight:600}
+  .grn-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--paper-line,#E3DDD0)}
+  .grn-actions .btn.tiny{width:auto;padding:8px 14px;font-size:12.5px;border-radius:8px}
+  .grn-actions .grn-ok{background:#2F855A;color:#fff;border-color:#2F855A}
+  .grn-actions .grn-quiet{color:#8B8676}
 </style>
 </head>
 <body>
@@ -1803,13 +1823,28 @@ function dkGrnCard(g, opts){
   const bs = { pending:['Original bill pending','#B7791F'], received:['Original bill received','#2F855A'], waived:['Bill waived','#4A5568'] }[g.bill_status];
   const late = g.bill_status === 'pending' && g.bill_due && new Date(g.bill_due) < new Date(new Date().toDateString());
   const chip = (x) => `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;color:#fff;background:${x[1]}">${x[0]}</span>`;
-  return `<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${escapeHtml(g.grn_no)}</b> · ${escapeHtml(g.po_no||'')} <span class="meta">${escapeHtml(g.project_name||'')} · ${escapeHtml(g.supplier||'')}</span><div class="meta">Received ${purDate(g.grn_date)} · Challan ${escapeHtml(g.challan_no||'—')} · Vehicle ${escapeHtml(g.vehicle_no||'—')}${g.value?` · ₹${fmtRs(Math.round(g.value))} incl. GST`:''}</div></div><div>${chip(vs)} ${chip(bs)}${late?' <span style="color:var(--red);font-size:11px;font-weight:700">OVERDUE since '+purDate(g.bill_due)+'</span>':(g.bill_status==='pending'&&g.bill_due?` <span class="meta">due ${purDate(g.bill_due)}</span>`:'')}</div></div>
-    <div style="margin:8px 0">${escapeHtml(g.items||'')}</div>${g.remarks?`<div class="meta" style="white-space:pre-line">${escapeHtml(g.remarks)}</div>`:''}
-    <div style="display:flex;gap:18px;flex-wrap:wrap;margin:8px 0"><div><div class="meta">Material</div>${dkPhotoStrip(g.material_photos,'material photo')}</div><div><div class="meta">Invoice / challan</div>${dkPhotoStrip(g.invoice_photos,'invoice photo')}</div></div>
-    ${g.verify_status==='query'&&g.verify_note?`<div class="meta" style="color:#C53030">Query to site: ${escapeHtml(g.verify_note)}</div>`:''}
-    ${canVerify()?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
-      ${g.verify_status!=='verified'?`<button class="btn tiny" style="width:auto;background:#2F855A;color:#fff;border-color:#2F855A" data-gv="${g.id}">✔ Verify GRN</button><button class="btn tiny" style="width:auto" data-gq="${g.id}">Raise query to site</button>`:`<span class="meta">Verified ${g.verified_at?purDate(g.verified_at):''}</span>`}
-      ${g.bill_status==='pending'?`<button class="btn tiny" style="width:auto" data-gb="${g.id}">📄 Original bill received</button>`:''}${g.bill_status==='pending'&&myRole==='owner'?`<button class="btn tiny" style="width:auto" data-gw="${g.id}">Waive bill</button>`:''}</div>`:''}</div>`;
+  const chip2 = (x) => `<span class="grn-chip" style="background:${x[1]}">${x[0]}</span>`;
+  const photos = (g.material_photos && g.material_photos.length) || (g.invoice_photos && g.invoice_photos.length);
+  return `<div class="grn-card">
+    <div class="grn-top">
+      <div class="grn-id"><div class="grn-no">${escapeHtml(g.grn_no)}</div>
+        <div class="grn-sub"><b>${escapeHtml(g.po_no||'')}</b> · ${escapeHtml(g.project_name||'')}</div>
+        <div class="grn-sub">${escapeHtml(g.supplier||'')}</div></div>
+      <div class="grn-chips">${chip2(vs)}${chip2(bs)}${late?`<span class="grn-late">Overdue since ${purDate(g.bill_due)}</span>`:(g.bill_status==='pending'&&g.bill_due?`<span class="grn-due">Bill due ${purDate(g.bill_due)}</span>`:'')}</div>
+    </div>
+    <div class="grn-facts">
+      <div><span>Received</span><b>${purDate(g.grn_date)}</b></div>
+      <div><span>Challan</span><b>${escapeHtml(g.challan_no||'—')}</b></div>
+      <div><span>Vehicle</span><b>${escapeHtml(g.vehicle_no||'—')}</b></div>
+      ${g.value?`<div><span>Value incl. GST</span><b>₹${fmtRs(Math.round(g.value))}</b></div>`:''}
+    </div>
+    <div class="grn-items">${escapeHtml(g.items||'')}</div>
+    ${g.remarks?`<div class="meta" style="white-space:pre-line;margin-top:6px">${escapeHtml(g.remarks)}</div>`:''}
+    ${photos?`<div class="grn-photos"><div><div class="grn-cap">Material</div>${dkPhotoStrip(g.material_photos,'material photo')}</div><div><div class="grn-cap">Invoice / challan</div>${dkPhotoStrip(g.invoice_photos,'invoice photo')}</div></div>`:''}
+    ${g.verify_status==='query'&&g.verify_note?`<div class="grn-query">Query to site: ${escapeHtml(g.verify_note)}</div>`:''}
+    ${canVerify()?`<div class="grn-actions">
+      ${g.verify_status!=='verified'?`<button class="btn tiny grn-ok" data-gv="${g.id}">✔ Verify GRN</button><button class="btn tiny" data-gq="${g.id}">Raise query to site</button>`:`<span class="meta">Verified ${g.verified_at?purDate(g.verified_at):''}</span>`}
+      ${g.bill_status==='pending'?`<button class="btn tiny" data-gb="${g.id}">📄 Original bill received</button>`:''}${g.bill_status==='pending'&&myRole==='owner'?`<button class="btn tiny grn-quiet" data-gw="${g.id}">Waive bill</button>`:''}</div>`:''}</div>`;
 }
 function dkWireGrn(root, reload){
   root.querySelectorAll('[data-gv]').forEach(b => b.onclick = async () => { const { error } = await sb.rpc('pur_grn_verify', { p_id: b.dataset.gv, p_action: 'verified', p_note: null }); if(error) return purErr(error); toast('GRN verified.'); reload(); });
