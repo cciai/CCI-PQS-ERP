@@ -1957,7 +1957,7 @@ var INDENT = (function(){
         o.t.forEach(function(x){var ww=w(x);mtot+=ww;if(qs[x])mhit+=ww;});
         var rec=hit/tot, cov=mtot?mhit/mtot:0, s=rec*0.7+cov*0.3;
         var numOk=true; if(qn.length||o.nums.length){ numOk=qn.length===o.nums.length&&qn.every(function(x){return o.set[x]}); if(!numOk)s*=0.5; }
-        if(unit&&o.unit&&o.unit!==unit)s*=0.8;
+        
         res.push({m:o,score:s,numOk:numOk});
       }
       res.sort(function(a,b){return b.score-a.score});
@@ -2046,7 +2046,7 @@ async function indReview(){
   else {
     const p = INDENT.parse(ind.raw_text);
     rows = p.lines.map(l => { const m = c.eng.match(l.text, l.unit); const r = { raw_line:l.raw, alias_text:l.text, qty:l.qty, unit:l.unit, material_id:null, matched_by:null, budget_item_id:null, supplier_id:null, rate:null, rate_new:false, gst_pct:null, note:'', ok:false, cands:m.cands };
-      if(m.auto){ r.material_id = m.best.m.id; r.matched_by = m.by; r.unit = r.unit || m.best.m.unit; indFill(c, r, true); } return r; });
+      if(m.auto){ r.material_id = m.best.m.id; r.matched_by = m.by; r.unit = m.best.m.unit; indFill(c, r, true); } return r; });
     D._hdr = p.header;
   }
   D.rev = { ind, rows, c, open };
@@ -2058,7 +2058,7 @@ function indFill(c, r, keepRate){
   const rs = (c.rates[r.material_id] || {})[r.supplier_id];
   r.rate = rs ? rs.rate : (keepRate ? r.rate : null); r.rate_new = false; r.gst_pct = rs && rs.gst != null ? rs.gst : (m ? m.gst : null);
   if(!r.budget_item_id) r.budget_item_id = s.budget_item_id; r._bsug = s.bsug && !c.matBud[r.material_id];
-  if(m && (!r.unit || (r.unit !== m.unit && r.unit === 'Nos'))) r.unit = m.unit;
+  if(m) r.unit = m.unit;   // the catalogue unit always wins; the unit written on the indent is ignored
 }
 function indRowDone(r){ const c = (deskState().rev || {}).c; const m = c && r.material_id ? c.eng.byId[r.material_id] : null; const auto = !r.budget_item_id && m && m.cat > 0; return !!(r.material_id && r.supplier_id && r.rate != null && r.rate !== '' && Number(r.qty) > 0 && (r.budget_item_id || auto)); }
 function indRevRender(){
