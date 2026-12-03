@@ -8185,7 +8185,9 @@ async function salInvoiceView(id){
       <tr><td colspan="5" class="num"><b>Total</b></td><td class="num"><b>₹${salF2(inv.total)}</b></td></tr></tbody></table><div class="meta" style="margin-top:8px"><i>${escapeHtml(salWords(inv.total))}</i></div>${inv.bank_text ? `<div class="meta" style="margin-top:8px;white-space:pre-line"><b>Bank:</b> ${escapeHtml(inv.bank_text.split('\n').slice(0, 3).join(' · '))}</div>` : ''}</div>
     ${issued ? salStmtCard(inv, st, recv) : ''}
     ${issued || rc.length ? `<div class="card"><h3 style="margin:0 0 8px">Receipts</h3>${rc.length ? `<table class="wo-doc-table" style="width:100%;font-size:13px"><thead><tr><th style="text-align:left">Date</th><th style="text-align:left">Mode</th><th style="text-align:left">Reference</th><th class="num">Amount ₹</th><th></th></tr></thead><tbody>${rc.map(r => `<tr><td>${purDate(r.receipt_date)}</td><td>${escapeHtml(r.mode || '')}</td><td>${escapeHtml([r.reference, r.note].filter(Boolean).join(' · '))}</td><td class="num">${salF2(r.amount)}</td><td>${issued ? `<button class="btn tiny" style="width:auto" data-rvoid="${r.id}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="meta">No receipts recorded yet.</div>'}</div>` : ''}
-    ${inv.status === 'cancelled' ? `<div class="locked-note">Cancelled — ${escapeHtml(inv.cancel_reason || '')}</div>` : ''}`;
+    ${inv.status === 'cancelled' ? `<div class="locked-note">Cancelled — ${escapeHtml(inv.cancel_reason || '')}</div>` : ''}
+    <div class="card"><h3 style="margin:0 0 8px">Audit trail</h3><div id="salAuditBody" class="meta">Loading…</div></div>`;
+  salAuditLoad(id);
   const on = (x, fn) => { const e = document.getElementById(x); if(e) e.onclick = fn; };
   on('salBack', () => { SAL.openId = null; renderSalesView(); });
   on('salPdf', () => salPrintInvoice(data, 'tax'));
@@ -8239,6 +8241,25 @@ async function brsDirect(){
     ${L.length ? L.map(x => `<tr><td style="white-space:nowrap">${purDate(x.date_paid)}</td><td>${escapeHtml(x.customer_name)}</td><td>${escapeHtml(x.payee_name || '')} <span class="meta">${x.payee_kind}</span></td><td>${escapeHtml(x.project_name || '')}</td><td>${escapeHtml(x.customer_ref || '')}</td><td class="num">${salF2(x.amount_paid)}</td><td>${x.stmt_invoice_id ? 'Deducted on ' + escapeHtml(x.linked_invoice_no || '') : '<span style="color:#B7791F">Not yet deducted</span>'}</td><td>${x.stmt_invoice_id ? '' : `<button class="btn tiny" style="width:auto;color:#C53030" data-cddel="${x.id}">Remove</button>`}</td></tr>`).join('') : '<tr><td colspan="8" style="text-align:center;padding:18px;color:#8B8676">None recorded yet.</td></tr>'}</tbody></table></div>`;
   document.getElementById('cdNew').onclick = () => custDirectModal({}, () => brsDirect());
   body.querySelectorAll('[data-cddel]').forEach(b => b.onclick = async () => { if(!confirm('Remove this payment from the vendor ledger?')) return; const r = await sb.rpc('cust_direct_delete', { p_id: b.dataset.cddel }); if(r.error) return purErr(r.error); brsDirect(); });
+}
+async function salAuditLoad(id){
+  const el = document.getElementById('salAuditBody'); if(!el) return;
+  const { data, error } = await sb.rpc('sal_audit_list', { p_invoice: id });
+  if(error){ el.textContent = error.message; return; }
+  const m = v => '₹' + salF2(v), d = x => x ? new Date(x).toLocaleDateString('en-GB') : '';
+  const say = a => { const x = a.detail || {};
+    switch(a.action){
+      case 'created': return 'Draft created';
+      case 'marked_sent': return `Marked as sent — ${escapeHtml(x.invoice_no || '')}, total ${m(x.total)}`;
+      case 'proforma_number': return `Pro forma number ${escapeHtml(x.pf_no || '')} assigned`;
+      case 'statement_updated': { const b = x.before || {}, f = x.after || {}; return `Customer statement ${b.set ? 'edited' : 'added'}: TDS ${b.set ? b.tds_pct + '% → ' : ''}${f.tds_pct}%, retention ${b.set ? b.ret_pct + '% → ' : ''}${f.ret_pct}%, mobilization advance ${b.set ? m(b.mob_adv) + ' → ' : ''}${m(f.mob_adv)}, debits ${(b.debits || []).length} → ${(f.debits || []).length}; receivable ${m(x.receivable)}`; }
+      case 'receipt_added': return `Receipt ${m(x.amount)} recorded (${d(x.date)}${x.mode ? ', ' + escapeHtml(x.mode) : ''}${x.reference ? ', ' + escapeHtml(x.reference) : ''})`;
+      case 'receipt_removed': return `Receipt ${m(x.amount)} (${d(x.date)}) removed`;
+      case 'edited_after_sent': return `Invoice edited after sending: total ${m(x.before && x.before.invoice ? x.before.invoice.total : 0)} → ${m(x.total_after)}; previous version kept`;
+      case 'cancelled': return `Invoice cancelled — ${escapeHtml(x.reason || '')}`;
+      case 'draft_deleted': return 'Draft deleted';
+      default: return escapeHtml(a.action); } };
+  el.innerHTML = (data || []).length ? `<table class="wo-doc-table" style="width:100%;font-size:12.5px"><thead><tr><th style="text-align:left;width:150px">When</th><th style="text-align:left;width:140px">Who</th><th style="text-align:left">What</th></tr></thead><tbody>${data.map(a => `<tr><td style="white-space:nowrap">${escapeHtml(new Date(a.at).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</td><td>${escapeHtml(a.who)}</td><td>${say(a)}</td></tr>`).join('')}</tbody></table>` : 'No activity recorded.';
 }
 function salStmtCard(inv, st, recv){
   const row = (l, v, o) => `<tr style="${o && o.b ? 'font-weight:700;background:#F7F4EC' : ''}"><td>${l}</td><td class="num" style="${o && o.neg ? 'color:#C53030' : ''}">${o && o.neg ? '(−) ' : ''}${salF2(v)}</td></tr>`;
