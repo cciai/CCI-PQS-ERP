@@ -2868,36 +2868,60 @@ function renderProjectBinView(){
   });
 }
 
-const HOME_QUOTES = [
- ['Commit thy works unto the LORD, and thy thoughts shall be established.', 'Proverbs 16:3'],
- ['Whatsoever ye do, do it heartily, as to the Lord, and not unto men.', 'Colossians 3:23'],
- ['Seest thou a man diligent in his business? he shall stand before kings.', 'Proverbs 22:29'],
- ['Except the LORD build the house, they labour in vain that build it.', 'Psalm 127:1'],
- ['The integrity of the upright shall guide them.', 'Proverbs 11:3'],
- ['Through wisdom is an house builded; and by understanding it is established.', 'Proverbs 24:3'],
- ['I can do all things through Christ which strengtheneth me.', 'Philippians 4:13'],
- ['Be strong and of a good courage; be not afraid, neither be thou dismayed.', 'Joshua 1:9'],
- ['Let us not be weary in well doing: for in due season we shall reap, if we faint not.', 'Galatians 6:9'],
- ['In all labour there is profit.', 'Proverbs 14:23'],
- ['Whatsoever thy hand findeth to do, do it with thy might.', 'Ecclesiastes 9:10'],
- ['Trust in the LORD with all thine heart; and lean not unto thine own understanding.', 'Proverbs 3:5'],
- ['The hand of the diligent shall bear rule.', 'Proverbs 12:24'],
- ['They that wait upon the LORD shall renew their strength.', 'Isaiah 40:31'],
- ['Commit thy way unto the LORD; trust also in him; and he shall bring it to pass.', 'Psalm 37:5'],
- ['A man\'s heart deviseth his way: but the LORD directeth his steps.', 'Proverbs 16:9'],
- ['Be thou diligent to know the state of thy flocks, and look well to thy herds.', 'Proverbs 27:23'],
- ['He that is faithful in that which is least is faithful also in much.', 'Luke 16:10'],
- ['Establish thou the work of our hands upon us; yea, the work of our hands establish thou it.', 'Psalm 90:17'],
- ['The God of heaven, he will prosper us; therefore we his servants will arise and build.', 'Nehemiah 2:20'],
- ['A faithful man shall abound with blessings.', 'Proverbs 28:20'],
- ['Your labour is not in vain in the Lord.', '1 Corinthians 15:58'],
- ['Without counsel purposes are disappointed: but in the multitude of counsellors they are established.', 'Proverbs 15:22'],
- ['The thoughts of the diligent tend only to plenteousness.', 'Proverbs 21:5'],
+const HOME_VERSES = [   // owner only — NIV
+ ['Commit to the LORD whatever you do, and he will establish your plans.', 'Proverbs 16:3 (NIV)'],
+ ['Whatever you do, work at it with all your heart, as working for the Lord, not for human masters.', 'Colossians 3:23 (NIV)'],
+ ['Do you see someone skilled in their work? They will serve before kings.', 'Proverbs 22:29 (NIV)'],
+ ['Unless the LORD builds the house, the builders labor in vain.', 'Psalm 127:1 (NIV)'],
+ ['The integrity of the upright guides them.', 'Proverbs 11:3 (NIV)'],
+ ['By wisdom a house is built, and through understanding it is established.', 'Proverbs 24:3 (NIV)'],
+ ['I can do all this through him who gives me strength.', 'Philippians 4:13 (NIV)'],
+ ['Be strong and courageous. Do not be afraid; do not be discouraged, for the LORD your God will be with you wherever you go.', 'Joshua 1:9 (NIV)'],
+ ['Let us not become weary in doing good, for at the proper time we will reap a harvest if we do not give up.', 'Galatians 6:9 (NIV)'],
+ ['All hard work brings a profit.', 'Proverbs 14:23 (NIV)'],
+ ['Whatever your hand finds to do, do it with all your might.', 'Ecclesiastes 9:10 (NIV)'],
+ ['Trust in the LORD with all your heart and lean not on your own understanding.', 'Proverbs 3:5 (NIV)'],
+ ['Diligent hands will rule.', 'Proverbs 12:24 (NIV)'],
+ ['Those who hope in the LORD will renew their strength. They will soar on wings like eagles; they will run and not grow weary.', 'Isaiah 40:31 (NIV)'],
+ ['Commit your way to the LORD; trust in him and he will do this.', 'Psalm 37:5 (NIV)'],
+ ['In their hearts humans plan their course, but the LORD establishes their steps.', 'Proverbs 16:9 (NIV)'],
+ ['Be sure you know the condition of your flocks, give careful attention to your herds.', 'Proverbs 27:23 (NIV)'],
+ ['Whoever can be trusted with very little can also be trusted with much.', 'Luke 16:10 (NIV)'],
+ ['Establish the work of our hands for us — yes, establish the work of our hands.', 'Psalm 90:17 (NIV)'],
+ ['The God of heaven will give us success. We his servants will start rebuilding.', 'Nehemiah 2:20 (NIV)'],
+ ['A faithful person will be richly blessed.', 'Proverbs 28:20 (NIV)'],
+ ['Stand firm. Let nothing move you. Always give yourselves fully to the work of the Lord, because you know that your labor in the Lord is not in vain.', '1 Corinthians 15:58 (NIV)'],
+ ['Plans fail for lack of counsel, but with many advisers they succeed.', 'Proverbs 15:22 (NIV)'],
+ ['The plans of the diligent lead to profit as surely as haste leads to poverty.', 'Proverbs 21:5 (NIV)'] ];
+const HOME_MOTIVATION = [   // everyone else — general, not scripture
  ['Systems, not heroics, build great companies. Run the process every day.', 'CCI'],
  ['What gets measured gets managed. Close today\'s numbers today.', 'CCI'],
  ['Quality is remembered long after the price is forgotten.', 'CCI'],
  ['Every delay is a decision someone did not make. Decide, document, move.', 'CCI'],
- ['Small disciplines, repeated daily, build tall buildings.', 'CCI'] ];
+ ['Small disciplines, repeated daily, build tall buildings.', 'CCI'],
+ ['Discipline is choosing what matters most over what feels easiest.', 'CCI'],
+ ['Do it right the first time — rework is the most expensive material on any site.', 'CCI'],
+ ['A good day starts with a clear plan and ends with a clean record.', 'CCI'],
+ ['Nothing we build is worth a life. Safety first, every day.', 'CCI'],
+ ['Honest numbers, on time, every day.', 'CCI'],
+ ['Great buildings are built one brick, one check, one decision at a time.', 'CCI'],
+ ['If you see a problem, it is yours until it is solved.', 'CCI'],
+ ['Small improvements every day add up to a company people trust.', 'CCI'],
+ ['Be early, be prepared, be accountable.', 'CCI'],
+ ['Quality is a habit, not an act.', 'CCI'],
+ ['Clear communication prevents most delays.', 'CCI'],
+ ['Progress over perfection — but never at the cost of quality or safety.', 'CCI'],
+ ['Today\'s paperwork is tomorrow\'s protection.', 'CCI'],
+ ['The site, the office and the accounts are one team. Win together.', 'CCI'],
+ ['Keep your word. Trust is our biggest asset.', 'CCI'],
+ ['Finish what you started today before starting something new.', 'CCI'],
+ ['Respect every worker — they build what we have promised.', 'CCI'],
+ ['Plan the work, then work the plan.', 'CCI'],
+ ['Speed comes from clarity. Know the next step before you take it.', 'CCI'],
+ ['A task is done only when it is recorded.', 'CCI'],
+ ['Take pride in the details — clients remember them.', 'CCI'],
+ ['Ask early, escalate early, solve early.', 'CCI'],
+ ['Consistency beats intensity. Show up and do the basics well.', 'CCI'] ];
 function homeFinFetch(){
   return (async () => { try{
     const [iv, bal, bk] = await Promise.all([ sb.rpc('sal_invoice_list', {}), brsBalancesMap(), sb.from('pay_bank_accounts').select('id').eq('is_active', true) ]);
@@ -2919,7 +2943,7 @@ async function homeInsights(summaries, dlrToday, renderId){
   const fin = owner ? await (state.homeFinP || homeFinFetch()) : null;
   if(renderId !== state.homeDashboardRenderId) return;
   const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
-  const dn = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 864e5), q = HOME_QUOTES[dn % HOME_QUOTES.length];
+  const dn = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 864e5), pool = myRole === 'owner' ? HOME_VERSES : HOME_MOTIVATION, q = pool[dn % pool.length];
   const first = (myName || '').split(' ')[0];
   const hero = `<div style="background:linear-gradient(135deg,#1B2A4A,#2B4170);color:#fff;border-radius:14px;padding:26px 32px;margin-bottom:20px"><div style="font:700 26px 'Barlow Condensed',sans-serif;letter-spacing:.01em">${greet}${first ? ', ' + escapeHtml(first) : ''}</div><div style="font-size:12.5px;opacity:.7;margin-top:2px">${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div><div style="margin-top:16px;font-size:16px;line-height:1.55;font-style:italic;max-width:820px">“${escapeHtml(q[0])}”</div><div style="font-size:12.5px;opacity:.75;margin-top:6px">— ${escapeHtml(q[1])}</div></div>`;
   const pct = tB > 0 ? tBl / tB * 100 : 0;
