@@ -1023,7 +1023,7 @@ async function doLogin(){
     const { data, error } = await withRetry(() => sb.auth.signInWithPassword({ email, password }));
     if(error){ errEl.textContent = error.message; errEl.style.display = 'block'; return; }
 
-    session = data.session;
+    session = data.session; prefetchHome();
     await loadMyRole(session.user.id);
     if(!myRole){
       errEl.textContent = 'Signed in, but no role is assigned to this account yet. Ask Jonathan to add you in ra_user_roles.';
@@ -2622,7 +2622,7 @@ function isOwner(){ return myRole === 'owner'; }
   try{
     const { data } = await withRetry(() => sb.auth.getSession());
     if(data.session){
-      session = data.session;
+      session = data.session; prefetchHome();
       await loadMyRole(session.user.id);
       if(myRole) showApp();
     }
@@ -2634,9 +2634,18 @@ function isOwner(){ return myRole === 'owner'; }
 /* ============================================================================
    DATA LOADING
 ============================================================================ */
+/* Start the first screen's data requests immediately (in parallel with the role lookup) so the Projects page opens without waiting in a queue. */
+function prefetchHome(){
+  const todayStr = new Date().toISOString().slice(0,10), mk = fn => { const p = withRetry(fn); p.catch(() => {}); return p; };
+  state._pf = {
+    projects: mk(() => sb.from('ra_projects').select('*').is('deleted_at', null).eq('is_overhead', false).order('created_at')),
+    summ: mk(() => sb.from('ra_project_budget_summary').select('*')),
+    dlr: mk(() => sb.from('ra_dlr_day_status').select('project_id').eq('entry_date', todayStr)) };
+}
+const takePf = k => { const p = state._pf && state._pf[k]; if(state._pf) state._pf[k] = null; return p || null; };
 async function loadProjects(){
   try{
-    const { data, error } = await withRetry(() => sb.from('ra_projects').select('*').is('deleted_at', null).eq('is_overhead', false).order('created_at'));
+    const { data, error } = await (takePf('projects') || withRetry(() => sb.from('ra_projects').select('*').is('deleted_at', null).eq('is_overhead', false).order('created_at')));
     if(error){ toast(error.message, true); return; }
     state.projects = data;
     renderProjectList();
@@ -3005,14 +3014,14 @@ function renderHomeDashboard(){
   (async () => {
     let summaries = {};
     try{
-      const { data, error } = await withRetry(() => sb.from('ra_project_budget_summary').select('*'));
+      const { data, error } = await (takePf('summ') || withRetry(() => sb.from('ra_project_budget_summary').select('*')));
       if(!error) (data||[]).forEach(s => { summaries[s.project_id] = s; });
     } catch(err){ console.error(err); }
 
     let dlrToday = new Set();
     try{
       const todayStr = new Date().toISOString().slice(0,10);
-      const { data, error } = await withRetry(() => sb.from('ra_dlr_day_status').select('project_id').eq('entry_date', todayStr));
+      const { data, error } = await (takePf('dlr') || withRetry(() => sb.from('ra_dlr_day_status').select('project_id').eq('entry_date', todayStr)));
       if(!error) (data||[]).forEach(r => dlrToday.add(r.project_id));
     } catch(err){ console.error(err); }
 
