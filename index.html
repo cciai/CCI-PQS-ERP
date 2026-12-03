@@ -1842,6 +1842,7 @@ async function deskPO(){
     <div class="card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><div><h2 style="margin:0">${escapeHtml(o.po_no||'Draft')}${o.rev>0?` <span class="meta">Rev ${o.rev}</span>`:''} ${purStatusChip(o.status)}</h2><div class="meta">${escapeHtml(o.ra_projects?.name||'')} · ${escapeHtml(o.ra_suppliers?.name||'')} · PO date ${purDate(o.po_date)} · Delivery by ${purDate(o.delivery_date)} · ${escapeHtml(o.payment_terms||'Terms not set')}</div></div>
       <div style="display:flex;gap:8px"><button class="btn tiny" style="width:auto" id="dkDownload">⬇ Download PO (PDF)</button>${o.status==='pending_approval'&&canPurApprove()?'<button class="btn tiny" style="width:auto;background:#2F855A;color:#fff;border-color:#2F855A" id="dkApprove">✔ Approve PO</button><button class="btn tiny" style="width:auto" id="dkReject">Send back</button>':''}${o.status==='approved'&&canPur()?'<button class="btn tiny" style="width:auto;background:#2B6CB0;color:#fff;border-color:#2B6CB0" id="dkIssue">Issue to supplier</button>':''}${canPur() && ['approved','issued'].includes(o.status) && !o.pending_rev ? '<button class="btn tiny" style="width:auto" id="dkRevise">✎ Revise PO</button>' : ''}${canInv() && ['issued','closed'].includes(o.status) ? '<button class="btn tiny" style="width:auto" id="dkInv">＋ Add supplier invoice</button>' : ''}</div></div>
       ${money}</div>${prHtml}
+    ${o.revised_after_submit && o.status === 'pending_approval' ? `<div class="locked-note" style="margin:8px 0;color:#B7791F">Lines were added to this PO after it was submitted (merged from an indent). Please re-check the items and total before approving.</div>` : ''}
     <div class="card"><h3 style="margin:0 0 8px">Items</h3><div style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:820px"><thead><tr><th>#</th><th style="text-align:left">Item</th><th>Unit</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Rejected</th><th class="num">Pending</th><th class="num">Rate ₹</th><th class="num">GST %</th><th class="num">Amount ₹</th></tr></thead><tbody>
       ${lines.map((l,i) => `<tr><td>${i+1}</td><td>${escapeHtml(l.description)}</td><td>${escapeHtml(l.unit)}</td><td class="num">${fmtNum(l.qty)}</td><td class="num">${fmtNum(recv[l.id]||0)}</td><td class="num" style="${(rej[l.id]||0)>0?'color:var(--red)':''}">${(rej[l.id]||0)>0?fmtNum(rej[l.id]):'—'}</td><td class="num">${fmtNum(Math.max(0,l.qty-(recv[l.id]||0)))}</td><td class="num">${fmtNum(l.rate)}</td><td class="num">${fmtNum(l.gst_pct)}</td><td class="num">${fmtNum(l.qty*l.rate)}</td></tr>`).join('')}</tbody></table></div>
       <div style="text-align:right;margin-top:6px">Basic ₹${fmtNum(o.total_basic)} + GST ₹${fmtNum(o.total_gst)} = <b>₹${fmtNum(o.total_amount)}</b></div></div>
@@ -2111,12 +2112,24 @@ function indRevRender(){
   document.getElementById('inCancel').onclick = async () => { if(!confirm('Cancel this indent?')) return; const { error } = await sb.rpc('pur_indent_cancel', { p_id: ind.id }); if(error) return purErr(error); toast('Indent cancelled.'); D.indOpen = null; renderDeskView(); };
   document.getElementById('inRel').onclick = async () => {
     if(!allOk) return; const left = pend.length - ready.length;
-    if(!confirm(`Raise PO for ${ready.length} ticked line(s) across ${new Set(ready.map(r => r.supplier_id)).size} vendor(s)?` + (left ? `\n\n${left} other line(s) stay pending on this indent.` : ''))) return;
     rows.forEach(r => { if(!r.po_id && r.ok && !indRowDone(r)) r.ok = false; });
     let r1 = await sb.rpc('pur_indent_save', { p_id: ind.id, p: payload() }); if(r1.error) return purErr(r1.error);
-    const r2 = await sb.rpc('pur_indent_release', { p_id: ind.id }); if(r2.error) return purErr(r2.error);
-    IND.cache = {}; const pn = (r2.data || {}).pending || 0; toast('POs created and sent for approval.' + (pn ? ` ${pn} line(s) still pending on the indent.` : ''));
-    if(pn){ D.rev = null; renderDeskView(); return; } D.indOpen = null; D.rev = null; D.tab = 'pos'; D.stage = 'pre'; renderDeskView();
+    const op = await sb.rpc('pur_indent_merge_options', { p_id: ind.id }); if(op.error) return purErr(op.error);
+    const opts = op.data || [];
+    const go = async merge => {
+      const r2 = await sb.rpc('pur_indent_release', { p_id: ind.id, p_merge: merge }); if(r2.error) return purErr(r2.error);
+      IND.cache = {}; const pn = (r2.data || {}).pending || 0, mg = (r2.data || {}).merged || 0;
+      toast((mg ? `${mg} vendor(s) added to an existing PO. ` : '') + 'POs sent for approval.' + (pn ? ` ${pn} line(s) still pending on the indent.` : ''));
+      closeModal();
+      if(pn){ D.rev = null; renderDeskView(); return; } D.indOpen = null; D.rev = null; D.tab = 'pos'; D.stage = 'pre'; renderDeskView(); };
+    if(!opts.length){
+      if(!confirm(`Raise PO for ${ready.length} ticked line(s) across ${new Set(ready.map(r => r.supplier_id)).size} vendor(s)?` + (left ? `\n\n${left} other line(s) stay pending on this indent.` : ''))) return;
+      return go({}); }
+    openModal(`<h3>Add to an existing PO?</h3><div class="meta" style="margin-bottom:8px">These vendors already have a PO that is not yet approved (created within the last 3 days). Adding keeps one PO and one delivery per vendor.</div>
+      ${opts.map(o => `<div class="field"><label>${escapeHtml(o.supplier_name)} — ${escapeHtml(o.po_no || 'Draft PO')} · ${purDate(o.created_at)} · ${o.lines} line(s) · ₹${fmtNum(o.total)} · ${o.status === 'draft' ? 'draft' : 'pending approval'}</label>
+        <select class="mgSel" data-sup="${o.supplier_id}"><option value="${o.po_id}">Add to ${escapeHtml(o.po_no || 'this PO')}</option><option value="">Create a new PO</option></select></div>`).join('')}
+      <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="mgGo">Continue</button></div>`);
+    document.getElementById('mgGo').onclick = () => { const m = {}; document.querySelectorAll('.mgSel').forEach(el => { if(el.value) m[el.dataset.sup] = el.value; }); go(m); };
   };
 }
 function indSearchModal(r){
@@ -3217,7 +3230,7 @@ async function purRenderList(project, body){
         <td style="font-weight:600">${escapeHtml(o.po_no || 'Draft')}</td><td>${purDate(o.po_date)}</td><td>${escapeHtml(o.ra_suppliers?.name||'')}</td>
         <td class="num">${fmtNum(o.total_amount)}</td>${(() => { const m = money[o.id]; if(!m) return '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>'; const pay = purPayable(m);
           return `<td class="num">${fmtNum(m.received)}</td><td class="num">${fmtNum(m.invoiced)}</td><td class="num">${fmtNum(Number(m.advance_paid) + Number(m.bill_paid))}</td><td class="num" style="font-weight:600;${pay > 0.5 ? 'color:var(--red)' : ''}">${pay < -0.5 ? 'Adv ' + fmtNum(-pay) : fmtNum(pay)}</td>`; })()}
-        <td>${purStatusChip(o.status)}${o.over_budget && !['closed','cancelled'].includes(o.status) ? ' <span title="Exceeds budget on one or more items" style="color:var(--red);font-size:11px;font-weight:700">OVER BUDGET</span>' : ''}</td>
+        <td>${purStatusChip(o.status)}${o.revised_after_submit && o.status === 'pending_approval' ? ' <span title="Lines were added after submission" style="color:#B7791F;font-size:11px;font-weight:600">revised</span>' : ''}${o.over_budget && !['closed','cancelled'].includes(o.status) ? ' <span title="Exceeds budget on one or more items" style="color:var(--red);font-size:11px;font-weight:700">OVER BUDGET</span>' : ''}</td>
         <td><button class="btn tiny" data-open="${o.id}">Open</button></td></tr>`).join('') : `<tr><td colspan="10" style="text-align:center;padding:18px;color:#8B8676;">No purchase orders yet.</td></tr>`}</tbody></table></div>`;
   let t; document.getElementById('purQ').oninput = e => { P.q = e.target.value; clearTimeout(t); t = setTimeout(() => renderPurchaseTab(project), 350); };
   document.getElementById('purSt').onchange = e => { P.status = e.target.value; renderPurchaseTab(project); };
@@ -3383,7 +3396,7 @@ async function purRenderPO(project, body){
       <div style="font-size:12px;color:#6b665a">PO date ${purDate(o.po_date)} · Delivery by ${purDate(o.delivery_date)} · ${escapeHtml(o.payment_terms || 'Payment terms not set')}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${acts.join('')}</div></div>
     ${o.reject_reason ? `<div class="locked-note" style="margin-bottom:10px">Sent back: ${escapeHtml(o.reject_reason)}</div>` : ''}
-    ${o.over_budget && o.status === 'pending_approval' ? `<div class="locked-note" style="margin-bottom:10px;color:var(--red)">This PO takes one or more budget items above their budget — owner approval required.</div>` : ''}
+    ${o.revised_after_submit && o.status === 'pending_approval' ? `<div class="locked-note" style="margin-bottom:10px;color:#B7791F">Lines were added to this PO after it was submitted (merged from an indent). Please re-check the items and total before approving.</div>` : ''}${o.over_budget && o.status === 'pending_approval' ? `<div class="locked-note" style="margin-bottom:10px;color:var(--red)">This PO takes one or more budget items above their budget — owner approval required.</div>` : ''}
     <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto;"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:900px;">
       <thead><tr><th>#</th><th style="text-align:left">Budget item</th><th style="text-align:left">Material</th><th>Unit</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Pending</th><th class="num">Rate ₹</th><th class="num">GST %</th><th class="num">Amount ₹</th></tr></thead>
       <tbody>${lines.map(l => { const r = recv[l.id]||0, b = bi(l.budget_item_id); return `<tr><td>${l.seq}</td><td style="font-size:11.5px">${b ? escapeHtml(purItemLabel(b)) : '—'}</td><td>${escapeHtml(l.description)}</td><td>${escapeHtml(l.unit)}</td>
