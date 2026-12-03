@@ -41,6 +41,7 @@
     background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
     background-size: 28px 28px;
   }
+
   /* ---------- LOGIN ---------- */
   .login-screen{
     min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px;
@@ -103,7 +104,7 @@
   .proj-subnav-btn:hover{ background:rgba(255,255,255,0.05); }
   .proj-subnav-btn.active{ background:rgba(226,134,30,0.16); color:#fff; font-weight:600; }
 
-  .home-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:14px; margin-top:18px; }
+  .home-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:14px; margin-top:18px; }
   .home-new-proj-corner{
     position:fixed; bottom:24px; right:32px; z-index:20;
     background:var(--navy); color:#fff; border-color:var(--navy);
@@ -118,7 +119,7 @@
   .home-proj-card .pname{ font-family:'Barlow Condensed',sans-serif; font-weight:600; font-size:20px; }
   .home-proj-card .ploc{ font-size:13.5px; color:#8B8676; margin-top:4px; }
   .home-proj-card .pclient{ font-size:13px; font-weight:500; color:#9A5A1B; margin-top:5px; letter-spacing:0.01em; font-family:'Barlow',sans-serif; }
-  .home-card-stats{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px; font-family:'Barlow',sans-serif; font-size:19px; font-weight:600; letter-spacing:0.01em; line-height:1.15; }
+  .home-card-stats{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:14px; font-family:'Barlow',sans-serif; font-size:clamp(14px,1.25vw,18px); white-space:nowrap; font-weight:600; letter-spacing:0.01em; line-height:1.15; }
   .client-filter{
     width:100%; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.12);
     color:#C8D2DE; padding:6px 8px; border-radius:6px; font-size:11.5px; margin:6px 0 10px;
@@ -263,7 +264,7 @@
   .budget-dashboard{ display:grid; grid-template-columns: repeat(3, 1fr); gap:12px; margin:18px 0 8px; }
   .bd-card{ background:#fff; border:1px solid var(--paper-line); border-radius:10px; padding:14px 16px; }
   .bd-label{ font-family:'Barlow',sans-serif; font-size:10px; text-transform:uppercase; letter-spacing:.07em; color:#8B8676; margin-bottom:6px; }
-  .bd-value{ font-family:'Barlow',sans-serif; font-weight:700; font-size:21px; }
+  .bd-value{ font-family:'Barlow',sans-serif; font-weight:700; font-size:clamp(16px,1.5vw,21px); white-space:nowrap; }
   .bd-value.bd-billed{ color:var(--green); }
   .bd-value.bd-remaining{ color:var(--steel); }
   .bd-bar-track{ height:8px; border-radius:6px; background:var(--paper-line); overflow:hidden; margin-top:4px; }
@@ -521,6 +522,17 @@
       @bottom-center{ content: "MAKE SAFETY PERSONAL"; font-family:'Barlow',sans-serif; font-size:8.5px; font-weight:700; letter-spacing:.12em; color:#1B3A6B; }
     }
   }
+  /* ---- Desktop density: laptop-sized screens get a slightly compact layout so nobody needs to zoom the browser out ---- */
+  @media (min-width:1000px) and (max-width:1760px){
+    .app{ grid-template-columns:240px 1fr; }
+    .sidebar{ padding:18px 14px; }
+    .main{ padding:22px 24px 48px; margin:12px 12px 12px 0; }
+    .proj-header h1{ font-size:23px; }
+    .stat .n{ font-size:21px; }
+    .data-table, .wo-doc-table{ font-size:12px; }
+    .bd-card{ padding:11px 13px; }
+    .btn{ padding:8px 13px; }
+  }
 </style>
 </head>
 <body>
@@ -761,7 +773,7 @@ function woActivityKeys(lines, items){
 function buildWOTerms(o){
   o = o || {};
   const ret = Number(o.retention_pct) || 0, tds = Number(o.tds_pct) || 0, gst = Number(o.gst_pct) || 0;
-  const safety = (Number(o.safety_pct) > 0) ? `${o.safety_pct}% of each bill` : (Number(o.safety_amount) > 0 ? `₹${fmtNum(o.safety_amount)} fixed` : '');
+  const safety = (Number(o.safety_pct) > 0) ? `${o.safety_pct}% of each bill` : (Number(o.safety_amount) > 0 ? `₹${fmtRs(o.safety_amount)} fixed` : '');
   const keys = o.activityKeys || [];
   const acts = keys.map(k => WO_ACTIVITY_LIB.find(a => a.key === k)).filter(Boolean);
   let n = 0; const H = t => `\n${++n}. ${t}\n`;
@@ -1256,8 +1268,8 @@ function renderSupplierLedger(){
     <div class="proj-header"><div><h1>${escapeHtml(sp.name)}</h1><div class="meta">${escapeHtml(sp.acct_code||'')} · Supplier ledger — payments made through the Payments app</div></div></div>
     <div class="bill-summary" style="max-width:none; display:grid; grid-template-columns:repeat(4,1fr); gap:16px;">
       ${cell('Payments', pays.length)}
-      ${cell('Paid to Supplier', '₹'+fmtNum(paid), 'var(--green)')}
-      ${cell('TDS Deducted', '₹'+fmtNum(tds), 'var(--steel)')}
+      ${cell('Paid to Supplier', '₹'+fmtRs(paid), 'var(--green)')}
+      ${cell('TDS Deducted', '₹'+fmtRs(tds), 'var(--steel)')}
       ${cell('Last Payment', pays[0] ? pays[0].date_paid+' · ₹'+fmtNum(pays[0].amount_paid) : '—')}
     </div>
     ${Object.keys(byCo).length ? `<div class="wo-rate-note" style="margin:12px 0;"><b>Paid by company:</b> ${Object.entries(byCo).map(([k,v]) => escapeHtml(k)+' ₹'+fmtNum(v)).join(' · ')}</div>` : ''}
@@ -1268,8 +1280,8 @@ function renderSupplierLedger(){
         <span class="desc">${p.date_paid}</span>
         <span class="unit">${escapeHtml((p.ra_projects||{}).name||'')}</span>
         <span class="unit"><b>${escapeHtml(p.paying_company||'—')}</b></span>
-        <span class="qty">₹${fmtNum(p.amount_paid)}</span>
-        <span class="qty">₹${fmtNum(p.tds_amount||0)}</span>
+        <span class="qty">₹${fmtRs(p.amount_paid)}</span>
+        <span class="qty">₹${fmtRs(p.tds_amount||0)}</span>
         <span class="unit">${escapeHtml(p.mode||'—')}${p.notes ? ' · '+escapeHtml(p.notes) : ''}</span>
       </div>`).join('')}
     ` : `<div class="wo-lines-empty">No payments yet. Payments marked Paid in the Payments app appear here automatically.</div>`}`;
@@ -1504,7 +1516,7 @@ function brsRefresh(){
   B.rows.forEach((r, i) => { const o = brsRowState(r, i, B.rows); const net = document.getElementById('brs-net-' + i), chk = document.getElementById('brs-chk-' + i); if(!net) return;
     const g = parseFloat(r.g) || 0, t = parseFloat(r.t) || 0; net.textContent = g > 0 ? fmtNum(g - t) : '—';
     chk.innerHTML = o.empty ? '' : o.ok ? '<span style="color:#2F855A">✓ ready</span>' : `<span style="color:var(--red)">${o.msg}?</span>`; if(o.ok){ n++; tot += o.net; } });
-  const s = document.getElementById('brsSum'); if(s) s.textContent = n ? `${n} row${n>1?'s':''} ready · total nett ₹${fmtNum(tot)}` : 'No complete rows yet';
+  const s = document.getElementById('brsSum'); if(s) s.textContent = n ? `${n} row${n>1?'s':''} ready · total nett ₹${fmtRs(tot)}` : 'No complete rows yet';
 }
 const BRS_COMPANIES = ['Cameo','CCI Urban Infra','CCI Projects','CCI Contracting Services','CCI Contracts','CCI Technical Services','CCI Engineering Services'];
 const brsBanks = () => (state.brs.refs.banks || []).filter(b => b.company === state.brs.company);
@@ -1531,17 +1543,17 @@ async function brsDashboard(){
   const list = Object.values(co); const T = list.reduce((a, c) => ({ bal: a.bal + c.balance, in: a.in + c.inflow, out: a.out + c.outflow, banks: a.banks + c.banks.length }), { bal: 0, in: 0, out: 0, banks: 0 });
   document.getElementById('dbBody').innerHTML = `
     <div class="bill-summary" style="max-width:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:12px">
-      <div style="display:flex;flex-direction:column;gap:4px"><span class="qv-label">Total bank balance — all companies</span><span style="font-size:28px;font-weight:700">₹${fmtNum(T.bal)}</span><span style="font-size:11px;color:#8B8676">${T.banks} bank account${T.banks!==1?'s':''} · latest saved statement of each</span></div>
-      <div style="display:flex;flex-direction:column;gap:4px"><span class="qv-label">Inflow (credits)</span><span style="font-size:26px;font-weight:700;color:var(--green)">₹${fmtNum(T.in)}</span></div>
-      <div style="display:flex;flex-direction:column;gap:4px"><span class="qv-label">Outflow (payments + other debits)</span><span style="font-size:26px;font-weight:700;color:var(--red)">₹${fmtNum(T.out)}</span></div>
-      <div style="display:flex;flex-direction:column;gap:4px"><span class="qv-label">Net movement</span><span style="font-size:26px;font-weight:700;${T.in-T.out<0?'color:var(--red)':''}">${T.in-T.out<0?'− ':''}₹${fmtNum(Math.abs(T.in-T.out))}</span></div></div>
+      <div style="display:flex;flex-direction:column;gap:4px"><span class="qv-label">Total bank balance — all companies</span><span style="font-size:28px;font-weight:700">₹${fmtRs(T.bal)}</span><span style="font-size:11px;color:#8B8676">${T.banks} bank account${T.banks!==1?'s':''} · latest saved statement of each</span></div>
+      <div style="display:flex;flex-direction:column;gap:4px"><span class="qv-label">Inflow (credits)</span><span style="font-size:26px;font-weight:700;color:var(--green)">₹${fmtRs(T.in)}</span></div>
+      <div style="display:flex;flex-direction:column;gap:4px"><span class="qv-label">Outflow (payments + other debits)</span><span style="font-size:26px;font-weight:700;color:var(--red)">₹${fmtRs(T.out)}</span></div>
+      <div style="display:flex;flex-direction:column;gap:4px"><span class="qv-label">Net movement</span><span style="font-size:26px;font-weight:700;${T.in-T.out<0?'color:var(--red)':''}">${T.in-T.out<0?'− ':''}₹${fmtRs(Math.abs(T.in-T.out))}</span></div></div>
     <div class="wo-rate-note" style="margin-top:8px">Inflow comes from the credits you enter in each bank's statement check (Bank balance tab); outflow is BRS payments in the period plus the other debits from those checks. ${list.some(c => c.missing) ? 'Banks with no saved statement check yet show ₹0 balance.' : ''}</div>
     <div class="home-grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${list.map((c, i) => { const mx = Math.max(c.inflow, c.outflow, 1);
       return `<div class="home-proj-card" data-co="${escapeHtml(c.name)}" style="cursor:pointer">
         <div class="pname">${escapeHtml(c.name)}</div>
         <div class="ploc">${c.banks.length ? c.banks.length + ' bank account' + (c.banks.length>1?'s':'') : 'No bank accounts yet'}${c.asOn ? ' · as on ' + c.asOn : ''}</div>
-        <div style="font-size:11px;color:#8B8676;margin-top:6px">BANK BALANCE</div><div style="font-size:24px;font-weight:700">₹${fmtNum(c.balance)}</div>
-        <div class="home-card-stats"><div><span class="qv-label">Inflow</span><br><span style="color:var(--green)">₹${fmtNum(c.inflow)}</span></div><div><span class="qv-label">Outflow</span><br><span style="color:var(--red)">₹${fmtNum(c.outflow)}</span></div></div>
+        <div style="font-size:11px;color:#8B8676;margin-top:6px">BANK BALANCE</div><div style="font-size:24px;font-weight:700">₹${fmtRs(c.balance)}</div>
+        <div class="home-card-stats"><div><span class="qv-label">Inflow</span><br><span style="color:var(--green)">₹${fmtRs(c.inflow)}</span></div><div><span class="qv-label">Outflow</span><br><span style="color:var(--red)">₹${fmtRs(c.outflow)}</span></div></div>
         <div class="bd-bar-track" style="margin-top:8px"><div class="bd-bar-fill" style="width:${c.inflow/mx*100}%;background:var(--green)"></div></div>
         <div class="bd-bar-track" style="margin-top:3px"><div class="bd-bar-fill" style="width:${c.outflow/mx*100}%;background:var(--red)"></div></div>
         <div style="font-size:11px;color:#8B8676;margin-top:6px">${c.banks.map(b => escapeHtml(b.label.replace(/^.*?–\s*/, ''))).join(' · ')}</div></div>`; }).join('')}</div>`;
@@ -1652,11 +1664,11 @@ async function brsBalance(){
   const calc = () => {
     const exp = v('bbOpen') + v('bbCr') - pays - v('bbOd'), diff = v('bbClose') - exp, has = document.getElementById('bbClose').value !== '';
     document.getElementById('bbCalc').innerHTML = `<table class="wo-doc-table" style="min-width:420px;font-size:13px"><tbody>
-      <tr><td>Opening balance</td><td class="num">₹${fmtNum(v('bbOpen'))}</td></tr><tr><td>+ Credits</td><td class="num">₹${fmtNum(v('bbCr'))}</td></tr>
-      <tr><td>− Payments entered in BRS (nett)</td><td class="num">₹${fmtNum(pays)}</td></tr><tr><td>− Other debits</td><td class="num">₹${fmtNum(v('bbOd'))}</td></tr>
-      <tr style="font-weight:700"><td>Expected closing</td><td class="num">₹${fmtNum(exp)}</td></tr><tr><td>Closing per statement</td><td class="num">₹${fmtNum(v('bbClose'))}</td></tr>
+      <tr><td>Opening balance</td><td class="num">₹${fmtRs(v('bbOpen'))}</td></tr><tr><td>+ Credits</td><td class="num">₹${fmtRs(v('bbCr'))}</td></tr>
+      <tr><td>− Payments entered in BRS (nett)</td><td class="num">₹${fmtRs(pays)}</td></tr><tr><td>− Other debits</td><td class="num">₹${fmtRs(v('bbOd'))}</td></tr>
+      <tr style="font-weight:700"><td>Expected closing</td><td class="num">₹${fmtRs(exp)}</td></tr><tr><td>Closing per statement</td><td class="num">₹${fmtRs(v('bbClose'))}</td></tr>
       <tr style="font-weight:700;color:${!has ? '#8B8676' : Math.abs(diff) < 0.5 ? '#2F855A' : 'var(--red)'}"><td>Difference</td><td class="num">${!has ? '—' : Math.abs(diff) < 0.5 ? '✓ Reconciled' : (diff < 0 ? '− ' : '+ ') + '₹' + fmtNum(Math.abs(diff))}</td></tr></tbody></table>
-      ${has && diff < -0.5 ? `<div class="wo-rate-note" style="color:var(--red);margin-top:6px">₹${fmtNum(Math.abs(diff))} has left the bank that is not entered in BRS. Check the statement for missing UTRs.</div>` : has && diff > 0.5 ? `<div class="wo-rate-note" style="color:var(--red);margin-top:6px">Closing is ₹${fmtNum(diff)} higher than expected: a credit may be missing, or a BRS entry was entered twice.</div>` : ''}`;
+      ${has && diff < -0.5 ? `<div class="wo-rate-note" style="color:var(--red);margin-top:6px">₹${fmtRs(Math.abs(diff))} has left the bank that is not entered in BRS. Check the statement for missing UTRs.</div>` : has && diff > 0.5 ? `<div class="wo-rate-note" style="color:var(--red);margin-top:6px">Closing is ₹${fmtRs(diff)} higher than expected: a credit may be missing, or a BRS entry was entered twice.</div>` : ''}`;
   };
   const loadPays = async () => {
     f.bank = document.getElementById('bbBank').value; f.from = document.getElementById('bbFrom').value; f.to = document.getElementById('bbTo').value;
@@ -1702,11 +1714,11 @@ async function brsRecon(){
     const ids = new Set(brsBanks().map(b => b.id)); const E = (data.entries || []).filter(x => ids.has(x.bank_id)), M = (data.missing || []).filter(x => !x.company || x.company === B.company);
     const grp = k => E.filter(x => x.status === k), tot = a => a.reduce((s, x) => s + Number(x.net), 0);
     const tbl = (rows, heads, cells) => rows.length ? `<div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto;margin-bottom:6px"><table class="wo-doc-table" style="width:100%;font-size:12.5px"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${cells(r).map(c => `<td>${escapeHtml(c ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="wo-rate-note" style="margin-bottom:6px">None.</div>`;
-    const eCells = r => [r.entry_date, r.payee, r.project, r.bill_ref, fmtNum(r.net), r.utr, r.req_no ? `${r.req_no} (₹${fmtNum(r.req_net)})` : ''];
+    const eCells = r => [r.entry_date, r.payee, r.project, r.bill_ref, fmtNum(r.net), r.utr, r.req_no ? `${r.req_no} (₹${fmtRs(r.req_net)})` : ''];
     const eHead = ['Date','Payee','Project','Bill ref','Nett ₹','UTR','Payments request'];
-    out.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:12px 0"><div class="bd-card"><span class="qv-label">Matched</span><div class="bd-value" style="color:#2F855A">${grp('matched').length} · ₹${fmtNum(tot(grp('matched')))}</div></div>
+    out.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:12px 0"><div class="bd-card"><span class="qv-label">Matched</span><div class="bd-value" style="color:#2F855A">${grp('matched').length} · ₹${fmtRs(tot(grp('matched')))}</div></div>
       <div class="bd-card"><span class="qv-label">Amount differs</span><div class="bd-value">${grp('amount_diff').length}</div></div>
-      <div class="bd-card"><span class="qv-label">Paid in bank, NOT in Payments</span><div class="bd-value" style="${grp('not_in_payments').length?'color:var(--red)':''}">${grp('not_in_payments').length} · ₹${fmtNum(tot(grp('not_in_payments')))}</div></div>
+      <div class="bd-card"><span class="qv-label">Paid in bank, NOT in Payments</span><div class="bd-value" style="${grp('not_in_payments').length?'color:var(--red)':''}">${grp('not_in_payments').length} · ₹${fmtRs(tot(grp('not_in_payments')))}</div></div>
       <div class="bd-card"><span class="qv-label">Paid in Payments, missing in BRS</span><div class="bd-value" style="${M.length?'color:var(--red)':''}">${M.length}</div></div></div>
       <h4 style="margin:14px 0 6px;color:var(--red)">Paid in bank but no approved payment request</h4>${tbl(grp('not_in_payments'), eHead, eCells)}
       <h4 style="margin:14px 0 6px">Amount differs from the Payments record</h4>${tbl(grp('amount_diff'), eHead, eCells)}
@@ -1759,7 +1771,7 @@ async function renderDeskView(){
       <div style="display:flex;gap:8px;align-items:center"><button class="btn primary" style="width:auto" id="dkPaste">＋ Paste indent</button><select id="dkProj" class="btn" style="font-weight:500"><option value="">All projects</option>${(D.projects||[]).map(p => `<option value="${p.id}" ${p.id===D.project?'selected':''}>${escapeHtml(p.name)}</option>`).join('')}</select></div></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0">
       ${kpi('Live POs', live.length)}${kpi('Awaiting delivery', R.filter(r=>r.stage==='awaiting_delivery').length)}${kpi('GRNs to verify', sum(r=>r.grn_unverified+r.grn_query), 'photo check by accounts', sum(r=>r.grn_unverified+r.grn_query)>0)}
-      ${kpi('Original bills pending', sum(r=>r.bills_pending), 'from site', sum(r=>r.bills_pending)>0)}${kpi('Payable now', '₹'+fmtNum(R.filter(r=>DK_PAYABLE_STAGES.includes(r.stage)).reduce((a,r)=>a+Math.max(0,dkPayable(r)),0)), '', true)}${kpi('POs needing attention', R.filter(r=>(r.flags||[]).length).length, '', R.some(r=>(r.flags||[]).length))}</div>
+      ${kpi('Original bills pending', sum(r=>r.bills_pending), 'from site', sum(r=>r.bills_pending)>0)}${kpi('Payable now', '₹'+fmtRs(R.filter(r=>DK_PAYABLE_STAGES.includes(r.stage)).reduce((a,r)=>a+Math.max(0,dkPayable(r)),0)), '', true)}${kpi('POs needing attention', R.filter(r=>(r.flags||[]).length).length, '', R.some(r=>(r.flags||[]).length))}</div>
     <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap">${[['indents','Indents'],['pos','All POs'],['verify','Verify GRNs'],['bills','Original bills'],['mats','Materials & rates']].map(t => `<button class="btn tiny ${D.tab===t[0]?'primary':''}" style="width:auto" data-dt="${t[0]}">${t[1]}</button>`).join('')}</div>
     <div id="dkBody"></div>`;
   document.getElementById('dkPaste').onclick = () => indPasteModal();
@@ -1791,7 +1803,7 @@ function dkGrnCard(g, opts){
   const bs = { pending:['Original bill pending','#B7791F'], received:['Original bill received','#2F855A'], waived:['Bill waived','#4A5568'] }[g.bill_status];
   const late = g.bill_status === 'pending' && g.bill_due && new Date(g.bill_due) < new Date(new Date().toDateString());
   const chip = (x) => `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;color:#fff;background:${x[1]}">${x[0]}</span>`;
-  return `<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${escapeHtml(g.grn_no)}</b> · ${escapeHtml(g.po_no||'')} <span class="meta">${escapeHtml(g.project_name||'')} · ${escapeHtml(g.supplier||'')}</span><div class="meta">Received ${purDate(g.grn_date)} · Challan ${escapeHtml(g.challan_no||'—')} · Vehicle ${escapeHtml(g.vehicle_no||'—')}${g.value?` · ₹${fmtNum(Math.round(g.value))} incl. GST`:''}</div></div><div>${chip(vs)} ${chip(bs)}${late?' <span style="color:var(--red);font-size:11px;font-weight:700">OVERDUE since '+purDate(g.bill_due)+'</span>':(g.bill_status==='pending'&&g.bill_due?` <span class="meta">due ${purDate(g.bill_due)}</span>`:'')}</div></div>
+  return `<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${escapeHtml(g.grn_no)}</b> · ${escapeHtml(g.po_no||'')} <span class="meta">${escapeHtml(g.project_name||'')} · ${escapeHtml(g.supplier||'')}</span><div class="meta">Received ${purDate(g.grn_date)} · Challan ${escapeHtml(g.challan_no||'—')} · Vehicle ${escapeHtml(g.vehicle_no||'—')}${g.value?` · ₹${fmtRs(Math.round(g.value))} incl. GST`:''}</div></div><div>${chip(vs)} ${chip(bs)}${late?' <span style="color:var(--red);font-size:11px;font-weight:700">OVERDUE since '+purDate(g.bill_due)+'</span>':(g.bill_status==='pending'&&g.bill_due?` <span class="meta">due ${purDate(g.bill_due)}</span>`:'')}</div></div>
     <div style="margin:8px 0">${escapeHtml(g.items||'')}</div>${g.remarks?`<div class="meta" style="white-space:pre-line">${escapeHtml(g.remarks)}</div>`:''}
     <div style="display:flex;gap:18px;flex-wrap:wrap;margin:8px 0"><div><div class="meta">Material</div>${dkPhotoStrip(g.material_photos,'material photo')}</div><div><div class="meta">Invoice / challan</div>${dkPhotoStrip(g.invoice_photos,'invoice photo')}</div></div>
     ${g.verify_status==='query'&&g.verify_note?`<div class="meta" style="color:#C53030">Query to site: ${escapeHtml(g.verify_note)}</div>`:''}
@@ -1831,11 +1843,11 @@ async function deskPO(){
   const { o, lines, grns, invs, revs, m } = D.cur;
   const recv = {}, rej = {}; grns.forEach(g => (g.pur_grn_lines||[]).forEach(l => { recv[l.po_line_id] = (recv[l.po_line_id]||0) + Number(l.qty); rej[l.po_line_id] = (rej[l.po_line_id]||0) + Number(l.rejected_qty); }));
   const money = m ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0">
-      <div class="bd-card"><span class="qv-label">PO value</span><div class="bd-value">₹${fmtNum(m.ordered)}</div></div><div class="bd-card"><span class="qv-label">Goods received</span><div class="bd-value">₹${fmtNum(m.received)}</div></div>
-      <div class="bd-card"><span class="qv-label">Invoiced</span><div class="bd-value">₹${fmtNum(m.invoiced)}</div></div><div class="bd-card"><span class="qv-label">Paid</span><div class="bd-value bd-billed">₹${fmtNum(Number(m.advance_paid)+Number(m.bill_paid))}</div></div>
-      <div class="bd-card"><span class="qv-label">${purPayable(m)<-0.5?'Advance not yet adjusted':'Payable now'}</span><div class="bd-value" style="${purPayable(m)>0.5?'color:var(--red)':''}">₹${fmtNum(Math.abs(purPayable(m)))}</div>${Number(m.in_pipeline)>0?`<div style="font-size:10.5px;color:#8B8676">+ ₹${fmtNum(m.in_pipeline)} in approval / payment sheets</div>`:''}</div></div>` : '';
+      <div class="bd-card"><span class="qv-label">PO value</span><div class="bd-value">₹${fmtRs(m.ordered)}</div></div><div class="bd-card"><span class="qv-label">Goods received</span><div class="bd-value">₹${fmtRs(m.received)}</div></div>
+      <div class="bd-card"><span class="qv-label">Invoiced</span><div class="bd-value">₹${fmtRs(m.invoiced)}</div></div><div class="bd-card"><span class="qv-label">Paid</span><div class="bd-value bd-billed">₹${fmtRs(Number(m.advance_paid)+Number(m.bill_paid))}</div></div>
+      <div class="bd-card"><span class="qv-label">${purPayable(m)<-0.5?'Advance not yet adjusted':'Payable now'}</span><div class="bd-value" style="${purPayable(m)>0.5?'color:var(--red)':''}">₹${fmtRs(Math.abs(purPayable(m)))}</div>${Number(m.in_pipeline)>0?`<div style="font-size:10.5px;color:#8B8676">+ ₹${fmtRs(m.in_pipeline)} in approval / payment sheets</div>`:''}</div></div>` : '';
   const pr = o.pending_rev;
-  const prHtml = pr ? `<div class="card" style="border-color:#B7791F;background:#FFF8E6"><h3 style="margin:0 0 6px">Revision waiting for approval</h3><div class="meta">Reason: ${escapeHtml(pr.reason||'')} · New PO total ₹${fmtNum(pr.new_total)} (now ₹${fmtNum(o.total_amount)})${pr.rate_changed?' · rate changed':''}</div>
+  const prHtml = pr ? `<div class="card" style="border-color:#B7791F;background:#FFF8E6"><h3 style="margin:0 0 6px">Revision waiting for approval</h3><div class="meta">Reason: ${escapeHtml(pr.reason||'')} · New PO total ₹${fmtRs(pr.new_total)} (now ₹${fmtRs(o.total_amount)})${pr.rate_changed?' · rate changed':''}</div>
     <table class="wo-doc-table" style="width:100%;font-size:12.5px;margin-top:8px"><thead><tr><th style="text-align:left">Item</th><th class="num">Qty</th><th class="num">Rate ₹</th></tr></thead><tbody>${(pr.lines||[]).map(x => { const l = lines.find(z => z.id === x.id); if(!l) return ''; const chg = Number(x.qty)!==Number(l.qty)||Number(x.rate)!==Number(l.rate); return `<tr style="${chg?'background:#FFF1CC':''}"><td>${escapeHtml(l.description)}</td><td class="num">${fmtNum(l.qty)} → ${fmtNum(x.qty)}</td><td class="num">${fmtNum(l.rate)} → ${fmtNum(x.rate)}</td></tr>`; }).join('')}</tbody></table>
     ${canPurApprove()?`<div style="display:flex;gap:8px;margin-top:10px"><button class="btn tiny" style="width:auto;background:#2F855A;color:#fff;border-color:#2F855A" id="dkRevOk">Approve revision</button><button class="btn tiny" style="width:auto" id="dkRevNo">Reject</button></div>`:'<div class="meta" style="margin-top:6px">Waiting for the PM / Owner.</div>'}</div>` : '';
   main.innerHTML = `<button class="btn tiny" style="width:auto" id="dkBack">← All purchase orders</button>
@@ -1852,7 +1864,7 @@ async function deskPO(){
     ${o.revised_after_submit && o.status === 'pending_approval' ? `<div class="locked-note" style="margin:8px 0;color:#B7791F">Lines were added to this PO after it was submitted (merged from an indent). Please re-check the items and total before approving.</div>` : ''}
     <div class="card"><h3 style="margin:0 0 8px">Items</h3><div style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:820px"><thead><tr><th>#</th><th style="text-align:left">Item</th><th>Unit</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Rejected</th><th class="num">Pending</th><th class="num">Rate ₹</th><th class="num">GST %</th><th class="num">Amount ₹</th></tr></thead><tbody>
       ${lines.map((l,i) => `<tr><td>${i+1}</td><td>${escapeHtml(l.description)}</td><td>${escapeHtml(l.unit)}</td><td class="num">${fmtNum(l.qty)}</td><td class="num">${fmtNum(recv[l.id]||0)}</td><td class="num" style="${(rej[l.id]||0)>0?'color:var(--red)':''}">${(rej[l.id]||0)>0?fmtNum(rej[l.id]):'—'}</td><td class="num">${fmtNum(Math.max(0,l.qty-(recv[l.id]||0)))}</td><td class="num">${fmtNum(l.rate)}</td><td class="num">${fmtNum(l.gst_pct)}</td><td class="num">${fmtNum(l.qty*l.rate)}</td></tr>`).join('')}${Number(o.freight_amount) ? `<tr style="background:#F6F4EE"><td>${lines.length+1}</td><td>Transportation / Freight charges</td><td>LS</td><td class="num">1</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">${fmtNum(o.freight_amount)}</td><td class="num">${fmtNum(o.freight_gst_pct)}</td><td class="num">${fmtNum(o.freight_amount)}</td></tr>` : ''}</tbody></table></div>
-      <div style="text-align:right;margin-top:6px">Basic ₹${fmtNum(o.total_basic)} + GST ₹${fmtNum(o.total_gst)} = <b>₹${fmtNum(o.total_amount)}</b></div></div>
+      <div style="text-align:right;margin-top:6px">Basic ₹${fmtRs(o.total_basic)} + GST ₹${fmtRs(o.total_gst)} = <b>₹${fmtRs(o.total_amount)}</b></div></div>
     <div class="card"><h3 style="margin:0 0 8px">Goods received (${grns.length})</h3><div id="dkGrns">${grns.length ? '' : '<div class="meta">Nothing received yet.</div>'}</div></div>
     <div class="card"><h3 style="margin:0 0 8px">Supplier invoices</h3><table class="wo-doc-table" style="width:100%;font-size:12.5px"><thead><tr><th style="text-align:left">Invoice no.</th><th>Date</th><th class="num">Total ₹</th><th class="num">Paid ₹</th><th class="num">Balance ₹</th></tr></thead><tbody>
       ${invs.length ? invs.map(i => { const bal = Number(i.total)-Number(i.paid)-Number(i.in_pipeline); return `<tr><td style="font-weight:600">${escapeHtml(i.invoice_no)}</td><td>${purDate(i.invoice_date)}</td><td class="num">${fmtNum(i.total)}</td><td class="num">${fmtNum(i.paid)}${Number(i.in_pipeline)>0?`<div class="meta">+${fmtNum(i.in_pipeline)} pending</div>`:''}</td><td class="num" style="${bal>0.5?'font-weight:600':'color:#2F855A'}">${bal>0.5?fmtNum(bal):'✓ paid'}</td></tr>`; }).join('') : '<tr><td colspan="5" class="meta" style="text-align:center;padding:12px">No invoices entered yet.</td></tr>'}</tbody></table></div>
@@ -1895,7 +1907,7 @@ function deskEditDraft(){
   const bind = () => { const trs = [...body.querySelectorAll('tr')]; let b = 0, g = 0;
     trs.forEach((tr,i) => { const l = F[i]; const a = (+l.qty||0)*(+l.rate||0); b += a; g += a*(+l.gst_pct||0)/100; tr.querySelector('.el-a').textContent = a ? fmtNum(a) : '—'; });
     const fr = Number(o.freight_amount) || 0, fg = fr*(Number(o.freight_gst_pct ?? 18))/100;
-    document.getElementById('edTot').innerHTML = `Basic ₹${fmtNum(b)}${fr ? ' + Freight ₹' + fmtNum(fr) : ''} + GST ₹${fmtNum(g+fg)} = <b>₹${fmtNum(b+fr+g+fg)}</b>`; return trs; };
+    document.getElementById('edTot').innerHTML = `Basic ₹${fmtRs(b)}${fr ? ' + Freight ₹' + fmtNum(fr) : ''} + GST ₹${fmtRs(g+fg)} = <b>₹${fmtRs(b+fr+g+fg)}</b>`; return trs; };
   const wire = () => { const trs = bind();
     trs.forEach((tr,i) => { const l = F[i];
       tr.querySelector('.el-d').oninput = e => l.description = e.target.value; tr.querySelector('.el-u').oninput = e => l.unit = e.target.value;
@@ -1922,7 +1934,7 @@ function deskReviseModal(){
     <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="rvSave">Submit revision</button></div>`);
   const calc = () => { let nt = 0, rate = false; lines.forEach(l => { const q = parseFloat(document.querySelector(`.rvq[data-l="${l.id}"]`).value)||0, r = parseFloat(document.querySelector(`.rvr[data-l="${l.id}"]`).value)||0; nt += q*r*(1+l.gst_pct/100); if(r !== Number(l.rate)) rate = true; });
     const need = (rate || nt > o.total_amount*1.1) && myRole !== 'owner';
-    document.getElementById('rvInfo').innerHTML = `New PO total ₹${fmtNum(Math.round(nt))} (was ₹${fmtNum(o.total_amount)}) — ${need ? '<span style="color:#B7791F">will need approval before it applies</span>' : '<span style="color:#2F855A">applies immediately</span>'}`; };
+    document.getElementById('rvInfo').innerHTML = `New PO total ₹${fmtRs(Math.round(nt))} (was ₹${fmtRs(o.total_amount)}) — ${need ? '<span style="color:#B7791F">will need approval before it applies</span>' : '<span style="color:#2F855A">applies immediately</span>'}`; };
   document.querySelectorAll('.rvq,.rvr').forEach(i => i.oninput = calc); calc();
   document.getElementById('rvSave').onclick = async () => {
     const ls = lines.map(l => ({ id: l.id, qty: parseFloat(document.querySelector(`.rvq[data-l="${l.id}"]`).value), rate: parseFloat(document.querySelector(`.rvr[data-l="${l.id}"]`).value), gst_pct: l.gst_pct }));
@@ -1939,7 +1951,7 @@ function deskInvModal(){
   ['ivBasic','ivGst'].forEach(x => document.getElementById(x).oninput = tot); tot();
   document.getElementById('ivSave').onclick = async () => {
     const total = v('ivBasic') + v('ivGst');
-    if(m && Number(m.invoiced) + total > Number(m.received) + 1 && !confirm(`Invoiced total would become ₹${fmtNum(Number(m.invoiced) + total)} but goods received so far are only ₹${fmtNum(m.received)} (incl. GST).\n\nThe supplier may be billing for material not yet received. Save anyway?`)) return;
+    if(m && Number(m.invoiced) + total > Number(m.received) + 1 && !confirm(`Invoiced total would become ₹${fmtRs(Number(m.invoiced) + total)} but goods received so far are only ₹${fmtRs(m.received)} (incl. GST).\n\nThe supplier may be billing for material not yet received. Save anyway?`)) return;
     const { error } = await sb.rpc('pur_inv_save', { p: { po_id: o.id, invoice_no: document.getElementById('ivNo').value, invoice_date: document.getElementById('ivDate').value, basic: v('ivBasic'), gst: v('ivGst'), remarks: document.getElementById('ivRem').value } });
     if(error) return purErr(error); closeModal(); toast('Invoice saved.'); deskPO(); };
 }
@@ -2126,10 +2138,10 @@ function indRevRender(){
      <td><select class="rs" ${dis} style="width:100%">${supOpts(r.supplier_id)}</select></td>
      <td><input class="rr" ${dis} type="number" step="any" value="${r.rate??''}" placeholder="enter" style="width:80px;${r.rate==null&&r.material_id?'border-color:#C53030':''}">${r.rate_new?'<div class="meta" style="color:#B7791F">new rate</div>':''}</td>
      <td><select class="rb" ${dis} style="width:100%">${budOpts(r.budget_item_id, r)}</select>${r._bsug&&r.budget_item_id?'<div class="meta" style="color:#B7791F">suggested</div>':''}</td>
-     <td style="text-align:right;white-space:nowrap">${dn?'₹'+fmtNum(Number(r.qty)*Number(r.rate)):''}</td>
+     <td style="text-align:right;white-space:nowrap">${dn?'₹'+fmtRs(Number(r.qty)*Number(r.rate)):''}</td>
      <td style="text-align:center"><input type="checkbox" class="rk" ${dis} ${r.ok?'checked':''} ${dn?'':'disabled'}></td></tr>`; }).join('')}
    </tbody></table></div>
-   <div style="display:flex;justify-content:space-between;margin-top:10px;flex-wrap:wrap;gap:8px"><details><summary class="meta" style="cursor:pointer">Original text from site</summary><pre style="white-space:pre-wrap;font-size:12px">${escapeHtml(ind.raw_text)}</pre></details><div><b>Indicative total: ₹${fmtNum(total)}</b> <span class="meta">(excl. GST) · POs are created per vendor and go for approval</span></div></div>`;
+   <div style="display:flex;justify-content:space-between;margin-top:10px;flex-wrap:wrap;gap:8px"><details><summary class="meta" style="cursor:pointer">Original text from site</summary><pre style="white-space:pre-wrap;font-size:12px">${escapeHtml(ind.raw_text)}</pre></details><div><b>Indicative total: ₹${fmtRs(total)}</b> <span class="meta">(excl. GST) · POs are created per vendor and go for approval</span></div></div>`;
   document.getElementById('inBack').onclick = () => { D.indOpen = null; D.rev = null; renderDeskView(); };
   if(!open) return;
   main.querySelectorAll('tr[data-r]').forEach(tr => {
@@ -2171,7 +2183,7 @@ function indRevRender(){
       if(!confirm(`Raise PO for ${ready.length} ticked line(s) across ${new Set(ready.map(r => r.supplier_id)).size} vendor(s)?` + (left ? `\n\n${left} other line(s) stay pending on this indent.` : ''))) return;
       return go({}); }
     openModal(`<h3>Add to an existing PO?</h3><div class="meta" style="margin-bottom:8px">These vendors already have a PO that is not yet approved (created within the last 3 days). Adding keeps one PO and one delivery per vendor.</div>
-      ${opts.map(o => `<div class="field"><label>${escapeHtml(o.supplier_name)} — ${escapeHtml(o.po_no || 'Draft PO')} · ${purDate(o.created_at)} · ${o.lines} line(s) · ₹${fmtNum(o.total)} · ${o.status === 'draft' ? 'draft' : 'pending approval'}</label>
+      ${opts.map(o => `<div class="field"><label>${escapeHtml(o.supplier_name)} — ${escapeHtml(o.po_no || 'Draft PO')} · ${purDate(o.created_at)} · ${o.lines} line(s) · ₹${fmtRs(o.total)} · ${o.status === 'draft' ? 'draft' : 'pending approval'}</label>
         <select class="mgSel" data-sup="${o.supplier_id}"><option value="${o.po_id}">Add to ${escapeHtml(o.po_no || 'this PO')}</option><option value="">Create a new PO</option></select></div>`).join('')}
       <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="mgGo">Continue</button></div>`);
     document.getElementById('mgGo').onclick = () => { const m = {}; document.querySelectorAll('.mgSel').forEach(el => { if(el.value) m[el.dataset.sup] = el.value; }); go(m); };
@@ -2644,8 +2656,8 @@ function renderHomeDashboard(){
     </div>
 
     <div class="bill-summary" style="max-width:none; display:grid; grid-template-columns:repeat(2,1fr); gap:16px;">
-      <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Total Budget — All Projects</span><span style="font-size:26px;font-weight:700;letter-spacing:0.01em;" id="homeTotalBudget">…</span></div>
-      <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Total Billed — All Projects</span><span style="font-size:26px;font-weight:700;color:var(--green);" id="homeTotalBilled">…</span></div>
+      <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Total Budget — All Projects</span><span style="font-size:clamp(20px,2vw,26px);font-weight:700;letter-spacing:0.01em;" id="homeTotalBudget">…</span></div>
+      <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Total Billed — All Projects</span><span style="font-size:clamp(20px,2vw,26px);font-weight:700;color:var(--green);" id="homeTotalBilled">…</span></div>
     </div>
 
     <div id="homeProjectGrid" class="home-grid"></div>
@@ -2717,8 +2729,8 @@ function renderHomeDashboard(){
     const totalBilledAll = Object.values(summaries).reduce((s,x) => s + Number(x.total_billed_value||0), 0);
     const tb = document.getElementById('homeTotalBudget');
     const tl = document.getElementById('homeTotalBilled');
-    if(tb) tb.textContent = '₹'+fmtNum(totalBudgetAll);
-    if(tl) tl.textContent = '₹'+fmtNum(totalBilledAll);
+    if(tb) tb.textContent = '₹'+fmtRs(totalBudgetAll);
+    if(tl) tl.textContent = '₹'+fmtRs(totalBilledAll);
 
     state.projects.forEach(p => {
       const s = summaries[p.id];
@@ -2727,8 +2739,8 @@ function renderHomeDashboard(){
       const pct = budget > 0 ? Math.min(100, billed/budget*100) : 0;
       const card = document.getElementById(`home-card-${p.id}`);
       if(!card) return;
-      card.querySelector('.home-card-budget').textContent = '₹'+fmtNum(budget);
-      card.querySelector('.home-card-billed').textContent = '₹'+fmtNum(billed);
+      card.querySelector('.home-card-budget').textContent = '₹'+fmtRs(budget);
+      card.querySelector('.home-card-billed').textContent = '₹'+fmtRs(billed);
       card.querySelector('.home-card-bar').style.width = pct+'%';
     });
   })();
@@ -2910,9 +2922,9 @@ async function renderSiteBillsTab(project){
           <div><div class="wo-sc-name">${escapeHtml((c.ra_subcontractors || {}).name || '')} <span style="font-weight:400;font-size:12px;">· ${escapeHtml((c.ra_work_orders || {}).wo_ref || '')}</span></div>
             <div class="wo-meta">${escapeHtml((eng[c.submitted_by] || {}).full_name || 'Engineer')} · ${sbDate(c.submitted_at)}</div></div>
           <div><span class="badge ${c.status === 'billed' ? 'billable' : c.status === 'rejected' ? '' : 'internal'}">${c.status.replace('_', ' ')}</span>${c.flagged ? ` <span class="badge" style="background:var(--red);color:#fff;" title="${escapeHtml(c.flag_note || '')}">over item budget</span>` : ''}</div></div>
-        ${(c.ra_site_claim_lines || []).map(l => `<div style="font-size:13px;margin-top:5px;">${escapeHtml(itemName(l.budget_item_id))} — ${escapeHtml(getStagePath(l.floor_stage_id))} · flats ${escapeHtml((l.flat_ids || []).map(i => flatNo[i] || '?').join(', '))} · <b>${fmtNum(l.qty)} ${escapeHtml(l.unit || '')}</b>${l.amount != null ? ` · ₹${fmtNum(l.amount)}` : ''}${l.over_item ? ' ⚠' : ''}</div>`).join('')}
+        ${(c.ra_site_claim_lines || []).map(l => `<div style="font-size:13px;margin-top:5px;">${escapeHtml(itemName(l.budget_item_id))} — ${escapeHtml(getStagePath(l.floor_stage_id))} · flats ${escapeHtml((l.flat_ids || []).map(i => flatNo[i] || '?').join(', '))} · <b>${fmtNum(l.qty)} ${escapeHtml(l.unit || '')}</b>${l.amount != null ? ` · ₹${fmtRs(l.amount)}` : ''}${l.over_item ? ' ⚠' : ''}</div>`).join('')}
         ${c.remarks ? `<div class="wo-doc-scope" style="margin-top:6px;">“${escapeHtml(c.remarks)}”</div>` : ''}
-        ${!lump ? `<div style="font-size:12.5px;margin-top:6px;">Claim value: <b>₹${fmtNum(amt(c))}</b></div>` : ''}
+        ${!lump ? `<div style="font-size:12.5px;margin-top:6px;">Claim value: <b>₹${fmtRs(amt(c))}</b></div>` : ''}
         ${c.status === 'rejected' && c.review_note ? `<div style="color:var(--red);font-size:12.5px;margin-top:4px;">Rejected: ${escapeHtml(c.review_note)}</div>` : ''}
         ${canAct && (c.status === 'new' || c.status === 'under_review') ? `<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;"><button class="btn tiny primary sbBill">Create RA bill</button>${c.status === 'new' ? `<button class="btn tiny sbReview">Mark under review</button>` : ''}<button class="btn tiny sbReject">Reject</button></div>` : ''}
         ${c.status === 'billed' && c.bill_id ? `<div style="margin-top:8px;"><button class="btn tiny sbOpen">Open bill</button></div>` : ''}
@@ -2987,7 +2999,7 @@ function budTypeStrip(){
   const cur = state.budType || 'ALL', tot = { L:0, M:0, P:0, Z:0 }, cnt = { L:0, M:0, P:0, Z:0 };
   (state.budgetItems || []).forEach(b => { const t = b.cost_type || 'L'; cnt[t]++; if(b.budgeted_rate) tot[t] += Number(b.budgeted_qty) * Number(b.budgeted_rate); });
   const all = tot.L + tot.M + tot.P + tot.Z;
-  const card = (k, label, val, n, color) => `<button data-bt="${k}" style="flex:1;min-width:130px;text-align:left;cursor:pointer;border:1px solid ${cur===k?color:'var(--paper-line)'};border-top:3px solid ${color};background:${cur===k?'#FBF8F0':'#fff'};padding:8px 12px;font:inherit"><div class="meta" style="font-size:11px;letter-spacing:.04em">${label}</div><div style="font-size:18px;font-weight:700;color:#1d1b16">₹${fmtNum(val)}</div><div class="meta" style="font-size:10.5px">${n} line${n===1?'':'s'}</div></button>`;
+  const card = (k, label, val, n, color) => `<button data-bt="${k}" style="flex:1;min-width:130px;text-align:left;cursor:pointer;border:1px solid ${cur===k?color:'var(--paper-line)'};border-top:3px solid ${color};background:${cur===k?'#FBF8F0':'#fff'};padding:8px 12px;font:inherit"><div class="meta" style="font-size:11px;letter-spacing:.04em">${label}</div><div style="font-size:18px;font-weight:700;color:#1d1b16">₹${fmtRs(val)}</div><div class="meta" style="font-size:10.5px">${n} line${n===1?'':'s'}</div></button>`;
   return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 4px">${card('ALL','ALL COSTS',all,(state.budgetItems||[]).length,'#4A4538')}${['L','M','P','Z'].map(k => card(k, k + ' · ' + BT[k][0].toUpperCase(), tot[k], cnt[k], BT[k][1])).join('')}</div><div class="meta" style="margin:0 0 12px;font-size:11.5px">${cur==='ALL'?'Showing every cost type. New lines are added as <b>L</b> (labour) — pick M, P or Z above to add those.':'Showing <b>'+BT[cur][0]+'</b> lines only. New lines are added as <b>'+cur+'</b>.'}</div>`;
 }
 async function budMaterialsModal(project){
@@ -2999,12 +3011,12 @@ async function budMaterialsModal(project){
   const bar = (b, o) => { const p = b > 0 ? Math.min(100, o / b * 100) : 0, over = b > 0 && o > b; return `<div style="height:5px;background:#EFEAD9;border-radius:3px;min-width:70px"><div style="height:5px;width:${p}%;border-radius:3px;background:${over?'#C53030':'#B7791F'}"></div></div>`; };
   openWideModal(`<div><h3 style="margin-bottom:2px">Materials budget — ${escapeHtml(project.name)}</h3>
    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 14px">
-     <div class="bd-card" style="flex:1"><span class="qv-label">TOTAL MATERIALS BUDGET</span><div class="bd-value">₹${fmtNum(data.total_budget)}</div>${unp ? `<div class="meta" style="color:#B7791F">${unp} line${unp===1?'':'s'} without a rate — total will rise once priced</div>` : ''}</div>
-     <div class="bd-card" style="flex:1"><span class="qv-label">ORDERED SO FAR</span><div class="bd-value">₹${fmtNum(data.total_ordered)}</div><div class="meta">${data.total_budget>0?Math.round(data.total_ordered/data.total_budget*100)+'% of budget':''}</div></div></div>
+     <div class="bd-card" style="flex:1"><span class="qv-label">TOTAL MATERIALS BUDGET</span><div class="bd-value">₹${fmtRs(data.total_budget)}</div>${unp ? `<div class="meta" style="color:#B7791F">${unp} line${unp===1?'':'s'} without a rate — total will rise once priced</div>` : ''}</div>
+     <div class="bd-card" style="flex:1"><span class="qv-label">ORDERED SO FAR</span><div class="bd-value">₹${fmtRs(data.total_ordered)}</div><div class="meta">${data.total_budget>0?Math.round(data.total_ordered/data.total_budget*100)+'% of budget':''}</div></div></div>
    <div style="max-height:56vh;overflow:auto;border:1px solid var(--paper-line)"><table class="wo-doc-table" style="width:100%;font-size:12.5px"><thead><tr><th style="text-align:left">Stage materials (budget summed across all stages)</th><th>Unit</th><th>Budget qty</th><th>Budget ₹</th><th>Ordered</th><th>Received</th><th style="min-width:90px">Used</th></tr></thead><tbody>
-   ${st.length ? st.map(x => `<tr><td>${escapeHtml(x.name)} <span class="meta">· ${x.lines} stage${x.lines===1?'':'s'}</span></td><td style="text-align:center">${escapeHtml(x.unit)}</td><td style="text-align:right">${fmtNum(x.budget_qty)}</td><td style="text-align:right">${x.unpriced===x.lines?'<span class="meta">no rate</span>':'₹'+fmtNum(x.budget_value)}</td><td style="text-align:right">${fmtNum(x.ordered_qty)}</td><td style="text-align:right">${fmtNum(x.received_qty)}</td><td>${bar(x.budget_qty, x.ordered_qty)}</td></tr>`).join('') : `<tr><td colspan="7" class="meta" style="padding:14px;text-align:center">No stage materials yet — use “Generate materials from norms”.</td></tr>`}
+   ${st.length ? st.map(x => `<tr><td>${escapeHtml(x.name)} <span class="meta">· ${x.lines} stage${x.lines===1?'':'s'}</span></td><td style="text-align:center">${escapeHtml(x.unit)}</td><td style="text-align:right">${fmtNum(x.budget_qty)}</td><td style="text-align:right">${x.unpriced===x.lines?'<span class="meta">no rate</span>':'₹'+fmtRs(x.budget_value)}</td><td style="text-align:right">${fmtNum(x.ordered_qty)}</td><td style="text-align:right">${fmtNum(x.received_qty)}</td><td>${bar(x.budget_qty, x.ordered_qty)}</td></tr>`).join('') : `<tr><td colspan="7" class="meta" style="padding:14px;text-align:center">No stage materials yet — use “Generate materials from norms”.</td></tr>`}
    </tbody></table>
-   ${cm.length ? `<table class="wo-doc-table" style="width:100%;font-size:12.5px;margin-top:10px"><thead><tr><th style="text-align:left">Common &amp; other materials (lump sum)</th><th>Budget ₹</th><th>Ordered ₹</th><th style="min-width:90px">Used</th></tr></thead><tbody>${cm.map(x => `<tr><td>${escapeHtml(x.name)}</td><td style="text-align:right">${x.unpriced?'<span class="meta" style="color:#B7791F">set amount</span>':'₹'+fmtNum(x.budget_value)}</td><td style="text-align:right">₹${fmtNum(x.ordered_value)}</td><td>${bar(x.budget_value, x.ordered_value)}</td></tr>`).join('')}</tbody></table>` : ''}</div>
+   ${cm.length ? `<table class="wo-doc-table" style="width:100%;font-size:12.5px;margin-top:10px"><thead><tr><th style="text-align:left">Common &amp; other materials (lump sum)</th><th>Budget ₹</th><th>Ordered ₹</th><th style="min-width:90px">Used</th></tr></thead><tbody>${cm.map(x => `<tr><td>${escapeHtml(x.name)}</td><td style="text-align:right">${x.unpriced?'<span class="meta" style="color:#B7791F">set amount</span>':'₹'+fmtRs(x.budget_value)}</td><td style="text-align:right">₹${fmtRs(x.ordered_value)}</td><td>${bar(x.budget_value, x.ordered_value)}</td></tr>`).join('')}</tbody></table>` : ''}</div>
    <div class="meta" style="margin-top:8px">Stage materials are controlled on the project total. Common lines (shuttering, electrical, safety, tools…) appear here when the first PO uses them — set their lump-sum budget in the Common (site-wide) stage.</div>
    <div class="modal-actions"><button class="btn" onclick="closeModal()">Close</button></div></div>`);
 }
@@ -3038,7 +3050,7 @@ function renderBudgetTab(project){
   const totalBudget = summary ? Number(summary.total_budget_value) : 0;
   const totalBilled = summary ? Number(summary.total_billed_value) : 0;
   tabContent.innerHTML = `
-    <div class="wo-rate-note" style="margin-bottom:14px;">${state.stages.length} WBS stage${state.stages.length!==1?'s':''} · ${billableStages} billable · ${state.budgetItems.length} budget item${state.budgetItems.length!==1?'s':''} · Total Budget ₹${fmtNum(totalBudget)} · Billed ₹${fmtNum(totalBilled)}</div>
+    <div class="wo-rate-note" style="margin-bottom:14px;">${state.stages.length} WBS stage${state.stages.length!==1?'s':''} · ${billableStages} billable · ${state.budgetItems.length} budget item${state.budgetItems.length!==1?'s':''} · Total Budget ₹${fmtRs(totalBudget)} · Billed ₹${fmtRs(totalBilled)}</div>
     ${!canEditBudgetItems() ? `<div class="locked-note"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Signed in as ${myRole.toUpperCase()} — budgets are set by Owner/PM and locked. You can review, but not edit, this structure.</div>` : ''}
     ${canEditBudgetItems() ? `<div class="wo-rate-note">Tick items and Ctrl+C (⌘+C on Mac) to copy, then click into any stage and Ctrl+V to paste — or use the Copy/Paste buttons if you're on a touch device.</div>` : ''}
     ${budTypeStrip()}
@@ -3163,9 +3175,9 @@ async function renderBvbTab(project){
   tc.innerHTML = `
     <div class="wo-rate-note" style="margin-bottom:12px;">Budget compared with what has actually been billed to subcontractors on this project. Billed value = bill quantity × the Work Order rate, counting <b>${f.basis === 'all' ? 'submitted, approved and paid' : 'approved and paid'}</b> bills (drafts and deleted bills are never counted).</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px;">
-      <div class="bd-card"><span class="qv-label">Total budget</span><div class="bd-value">₹${fmtNum(totB)}</div></div>
-      <div class="bd-card"><span class="qv-label">Billed</span><div class="bd-value bd-billed">₹${fmtNum(totL)}</div></div>
-      <div class="bd-card"><span class="qv-label">Balance to bill</span><div class="bd-value" style="${totL > totB ? 'color:var(--red)' : ''}">${totL > totB ? '− ' : ''}₹${fmtNum(Math.abs(totB - totL))}</div></div>
+      <div class="bd-card"><span class="qv-label">Total budget</span><div class="bd-value">₹${fmtRs(totB)}</div></div>
+      <div class="bd-card"><span class="qv-label">Billed</span><div class="bd-value bd-billed">₹${fmtRs(totL)}</div></div>
+      <div class="bd-card"><span class="qv-label">Balance to bill</span><div class="bd-value" style="${totL > totB ? 'color:var(--red)' : ''}">${totL > totB ? '− ' : ''}₹${fmtRs(Math.abs(totB - totL))}</div></div>
       <div class="bd-card"><span class="qv-label">Used</span><div class="bd-value">${pcTxt(totL, totB)}</div></div>
       <div class="bd-card"><span class="qv-label">Items over budget</span><div class="bd-value" style="${over ? 'color:var(--red)' : ''}">${over}${nobud ? ` <small style="font-size:11px;font-weight:500">(${nobud} with no budget)</small>` : ''}</div></div>
     </div>
@@ -3180,10 +3192,10 @@ async function renderBvbTab(project){
       <table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:920px;">
         <thead><tr><th style="text-align:left">WBS / Item</th><th>Unit</th><th class="num">Budget qty</th><th class="num">Rate ₹</th><th class="num">Budget ₹</th><th class="num">Billed qty</th><th class="num">Billed ₹</th><th class="num">Balance qty</th><th class="num">Balance ₹</th><th class="num">Used</th></tr></thead>
         <tbody>${rows.length ? rows.map(r => r.type === 'group'
-          ? `<tr style="background:#F5F2EA;font-weight:700;"><td colspan="4" style="padding-left:${8 + r.depth * 14}px">${escapeHtml(r.name)}</td><td class="num">₹${fmtNum(r.bamt)}</td><td></td><td class="num">₹${fmtNum(r.lamt)}</td><td></td><td class="num" style="${cls(r.lamt, r.bamt)}">${r.lamt > r.bamt ? '− ' : ''}₹${fmtNum(Math.abs(r.bamt - r.lamt))}</td><td class="num">${pcTxt(r.lamt, r.bamt)}</td></tr>`
+          ? `<tr style="background:#F5F2EA;font-weight:700;"><td colspan="4" style="padding-left:${8 + r.depth * 14}px">${escapeHtml(r.name)}</td><td class="num">₹${fmtRs(r.bamt)}</td><td></td><td class="num">₹${fmtRs(r.lamt)}</td><td></td><td class="num" style="${cls(r.lamt, r.bamt)}">${r.lamt > r.bamt ? '− ' : ''}₹${fmtRs(Math.abs(r.bamt - r.lamt))}</td><td class="num">${pcTxt(r.lamt, r.bamt)}</td></tr>`
           : `<tr><td style="padding-left:${8 + r.depth * 14}px">${escapeHtml(r.desc)}${needle ? `<div style="font-size:10.5px;color:#8B8676">${escapeHtml(r.path)}</div>` : ''}</td><td>${escapeHtml(r.unit)}</td><td class="num">${qf(r.bq)}</td><td class="num">${r.br ? fmtNum(r.br) : '—'}</td><td class="num">${r.bamt ? fmtNum(r.bamt) : '—'}</td><td class="num">${r.lq ? qf(r.lq) : '—'}</td><td class="num">${r.lamt ? fmtNum(r.lamt) : '—'}</td><td class="num" style="${r.lq > r.bq ? 'color:var(--red);' : ''}">${r.lq || r.bq ? qf(r.bq - r.lq) : '—'}</td><td class="num" style="${cls(r.lamt, r.bamt)}">${r.bamt || r.lamt ? (r.lamt > r.bamt ? '− ' : '') + fmtNum(Math.abs(r.bamt - r.lamt)) : '—'}</td><td class="num" style="${cls(r.lamt, r.bamt)}">${r.bamt || r.lamt ? pcTxt(r.lamt, r.bamt) : '—'}</td></tr>`).join('')
           : `<tr><td colspan="10" style="text-align:center;padding:18px;color:#8B8676;">Nothing matches.</td></tr>`}
-          ${rows.length ? `<tr style="background:var(--navy);color:#fff;font-weight:700;"><td colspan="4">PROJECT TOTAL</td><td class="num">₹${fmtNum(totB)}</td><td></td><td class="num">₹${fmtNum(totL)}</td><td></td><td class="num">${totL > totB ? '− ' : ''}₹${fmtNum(Math.abs(totB - totL))}</td><td class="num">${pcTxt(totL, totB)}</td></tr>` : ''}
+          ${rows.length ? `<tr style="background:var(--navy);color:#fff;font-weight:700;"><td colspan="4">PROJECT TOTAL</td><td class="num">₹${fmtRs(totB)}</td><td></td><td class="num">₹${fmtRs(totL)}</td><td></td><td class="num">${totL > totB ? '− ' : ''}₹${fmtRs(Math.abs(totB - totL))}</td><td class="num">${pcTxt(totL, totB)}</td></tr>` : ''}
         </tbody></table></div>
     <div class="wo-rate-note" style="margin-top:8px;">Red = billed above budget (a Work Order rate higher than the budgeted rate also shows here). "No budget" = billed against an item with no budget value.</div>`;
   const rerender = () => renderBvbTab(project);
@@ -3260,7 +3272,7 @@ async function purRenderList(project, body){
   body.innerHTML = `
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px;">
       <div class="bd-card"><span class="qv-label">POs raised</span><div class="bd-value">${all.filter(o=>o.status!=='draft'&&o.status!=='cancelled').length}</div></div>
-      <div class="bd-card"><span class="qv-label">Open commitment (incl. GST)</span><div class="bd-value">₹${fmtNum(open)}</div></div>
+      <div class="bd-card"><span class="qv-label">Open commitment (incl. GST)</span><div class="bd-value">₹${fmtRs(open)}</div></div>
       <div class="bd-card"><span class="qv-label">Awaiting approval</span><div class="bd-value" style="${pend?'color:var(--red)':''}">${pend}</div></div>
     </div>
     <div class="toolbar" style="gap:8px;flex-wrap:wrap;">
@@ -3344,13 +3356,13 @@ function purRenderForm(project, body){
     let basic = 0, gst = 0;
     trs.forEach((tr,i) => { const l = F.lines[i]; const a = (+l.qty||0)*(+l.rate||0); basic += a; gst += a*(+l.gst_pct||0)/100; tr.querySelector('.pl-amt').textContent = a ? fmtNum(a) : '—'; });
     const fr = Math.max(+F.freight_amount || 0, 0), frg = fr * (F.freight_gst_pct === '' ? 18 : +F.freight_gst_pct || 0) / 100;
-    document.getElementById('pfTot').innerHTML = `Basic ₹${fmtNum(basic)}${fr ? ' &nbsp;+&nbsp; Freight ₹' + fmtNum(fr) : ''} &nbsp;+&nbsp; GST ₹${fmtNum(gst + frg)} &nbsp;=&nbsp; <b style="font-size:15px">₹${fmtNum(basic + fr + gst + frg)}</b>`;
+    document.getElementById('pfTot').innerHTML = `Basic ₹${fmtRs(basic)}${fr ? ' &nbsp;+&nbsp; Freight ₹' + fmtNum(fr) : ''} &nbsp;+&nbsp; GST ₹${fmtRs(gst + frg)} &nbsp;=&nbsp; <b style="font-size:15px">₹${fmtRs(basic + fr + gst + frg)}</b>`;
     // budget hints
     trs.forEach((tr,i) => { const l = F.lines[i], el = tr.querySelector('.pl-hint'); if(!l.hint){ el.textContent = ''; return; }
       const same = F.lines.reduce((a,x) => a + (x.budget_item_id === l.budget_item_id ? (+x.qty||0)*(+x.rate||0) : 0), 0);
       const used = Number(l.hint.committed) + same, bud = Number(l.hint.budget_value), over = used > bud + 0.5 || bud === 0;
       el.style.color = over ? 'var(--red)' : '#2F855A';
-      el.textContent = `Budget ₹${fmtNum(bud)} (${purQ(l.hint.budget_qty)} ${l.hint.unit||''} @ ₹${fmtNum(l.hint.budget_rate)}) · committed incl. this PO ₹${fmtNum(used)}${over ? ' — OVER BUDGET, needs owner approval' : ''}`; });
+      el.textContent = `Budget ₹${fmtRs(bud)} (${purQ(l.hint.budget_qty)} ${l.hint.unit||''} @ ₹${fmtRs(l.hint.budget_rate)}) · committed incl. this PO ₹${fmtRs(used)}${over ? ' — OVER BUDGET, needs owner approval' : ''}`; });
   };
   trs.forEach((tr,i) => { const l = F.lines[i];
     tr.querySelector('.pl-item').onchange = async e => { const id = labels[e.target.value];
@@ -3425,11 +3437,11 @@ async function purRenderPO(project, body){
   const [mr, ir] = await Promise.all([ sb.rpc('pur_po_money', { p_po: o.id }), sb.rpc('pur_inv_list', { p_po: o.id }) ]);
   const m = (mr.data || [])[0], invs = ir.data || [];
   const moneyHtml = m ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0">
-      <div class="bd-card"><span class="qv-label">PO value (incl. GST)</span><div class="bd-value">₹${fmtNum(m.ordered)}</div></div>
-      <div class="bd-card"><span class="qv-label">Goods received (incl. GST)</span><div class="bd-value">₹${fmtNum(m.received)}</div></div>
-      <div class="bd-card"><span class="qv-label">Invoiced</span><div class="bd-value">₹${fmtNum(m.invoiced)}</div></div>
-      <div class="bd-card"><span class="qv-label">Paid (advance ₹${fmtNum(m.advance_paid)} + bills ₹${fmtNum(m.bill_paid)})</span><div class="bd-value bd-billed">₹${fmtNum(Number(m.advance_paid) + Number(m.bill_paid))}</div></div>
-      <div class="bd-card"><span class="qv-label">${purPayable(m) < -0.5 ? 'Advance not yet adjusted' : 'Payable now'}</span><div class="bd-value" style="${purPayable(m) > 0.5 ? 'color:var(--red)' : ''}">₹${fmtNum(Math.abs(purPayable(m)))}</div>${Number(m.in_pipeline) > 0 ? `<div style="font-size:10.5px;color:#8B8676">+ ₹${fmtNum(m.in_pipeline)} in approval / payment sheets</div>` : ''}</div></div>` : '';
+      <div class="bd-card"><span class="qv-label">PO value (incl. GST)</span><div class="bd-value">₹${fmtRs(m.ordered)}</div></div>
+      <div class="bd-card"><span class="qv-label">Goods received (incl. GST)</span><div class="bd-value">₹${fmtRs(m.received)}</div></div>
+      <div class="bd-card"><span class="qv-label">Invoiced</span><div class="bd-value">₹${fmtRs(m.invoiced)}</div></div>
+      <div class="bd-card"><span class="qv-label">Paid (advance ₹${fmtRs(m.advance_paid)} + bills ₹${fmtRs(m.bill_paid)})</span><div class="bd-value bd-billed">₹${fmtRs(Number(m.advance_paid) + Number(m.bill_paid))}</div></div>
+      <div class="bd-card"><span class="qv-label">${purPayable(m) < -0.5 ? 'Advance not yet adjusted' : 'Payable now'}</span><div class="bd-value" style="${purPayable(m) > 0.5 ? 'color:var(--red)' : ''}">₹${fmtRs(Math.abs(purPayable(m)))}</div>${Number(m.in_pipeline) > 0 ? `<div style="font-size:10.5px;color:#8B8676">+ ₹${fmtRs(m.in_pipeline)} in approval / payment sheets</div>` : ''}</div></div>` : '';
   const invHtml = ['issued','closed'].includes(o.status) ? `<div style="display:flex;justify-content:space-between;align-items:center;margin:16px 0 6px"><h4 style="margin:0">Supplier invoices</h4>${canInv() ? '<button class="btn tiny primary" id="invAdd">+ Add invoice</button>' : ''}</div>
     <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:760px"><thead><tr><th style="text-align:left">Invoice no.</th><th>Date</th><th class="num">Basic ₹</th><th class="num">GST ₹</th><th class="num">Total ₹</th><th class="num">Paid ₹</th><th class="num">Balance ₹</th><th></th></tr></thead><tbody>
     ${invs.length ? invs.map(i => { const bal = Number(i.total) - Number(i.paid) - Number(i.in_pipeline); return `<tr><td style="font-weight:600">${escapeHtml(i.invoice_no)}</td><td>${purDate(i.invoice_date)}</td><td class="num">${fmtNum(i.basic)}</td><td class="num">${fmtNum(i.gst)}</td><td class="num">${fmtNum(i.total)}</td><td class="num">${fmtNum(i.paid)}${Number(i.in_pipeline) > 0 ? '<div style="font-size:10px;color:#8B8676">+' + fmtNum(i.in_pipeline) + ' pending</div>' : ''}</td><td class="num" style="${bal > 0.5 ? 'font-weight:600' : 'color:#2F855A'}">${bal > 0.5 ? fmtNum(bal) : '✓ paid'}</td><td>${canPurApprove() || myRole === 'accounts' ? `<button class="btn tiny" data-invdel="${i.id}">Delete</button>` : ''}</td></tr>`; }).join('') : `<tr><td colspan="8" style="text-align:center;padding:14px;color:#8B8676">No invoices yet. Enter each supplier invoice here; accounts then raises the payment in the Payments app against it.</td></tr>`}</tbody></table></div>` : '';
@@ -3449,8 +3461,8 @@ async function purRenderPO(project, body){
         ${Number(o.freight_amount) ? `<tr style="background:#F6F4EE"><td>${lines.length+1}</td><td>—</td><td>Transportation / Freight charges</td><td>LS</td><td class="num">1</td><td class="num">—</td><td class="num">—</td><td class="num">${fmtNum(o.freight_amount)}</td><td class="num">${o.freight_gst_pct}</td><td class="num">${fmtNum(o.freight_amount)}</td></tr>` : ''}
         <tr style="font-weight:700"><td colspan="9" class="num">Basic</td><td class="num">${fmtNum(o.total_basic)}</td></tr>
         <tr><td colspan="9" class="num">GST</td><td class="num">${fmtNum(o.total_gst)}</td></tr>
-        <tr style="background:var(--navy);color:#fff;font-weight:700"><td colspan="9" class="num">PO TOTAL</td><td class="num">₹${fmtNum(o.total_amount)}</td></tr></tbody></table></div>
-    <div style="font-size:12px;color:#6b665a;margin:8px 0">Received so far (basic): ₹${fmtNum(totRec)} of ₹${fmtNum(totOrd)}</div>
+        <tr style="background:var(--navy);color:#fff;font-weight:700"><td colspan="9" class="num">PO TOTAL</td><td class="num">₹${fmtRs(o.total_amount)}</td></tr></tbody></table></div>
+    <div style="font-size:12px;color:#6b665a;margin:8px 0">Received so far (basic): ₹${fmtRs(totRec)} of ₹${fmtRs(totOrd)}</div>
     ${moneyHtml}${invHtml}
     ${grns.length ? `<h4 style="margin:14px 0 6px">Goods received against this PO</h4><div style="font-size:12.5px">${grns.map(g => `<div>• <b>${escapeHtml(g.grn_no)}</b> · ${purDate(g.grn_date)} · challan ${escapeHtml(g.challan_no||'—')} · vehicle ${escapeHtml(g.vehicle_no||'—')} · ${g.source==='site'?'entered at site':'entered by office'}</div>`).join('')}</div>` : ''}`;
   document.getElementById('poBack').onclick = () => { P.openId = null; renderPurchaseTab(project); };
@@ -3483,7 +3495,7 @@ function purInvModal(project, o, m){
   document.getElementById('ivCancel').onclick = closeModal;
   document.getElementById('ivSave').onclick = async () => {
     const total = v('ivBasic') + v('ivGst');
-    if(m && Number(m.invoiced) + total > Number(m.received) + 1 && !confirm(`Invoiced total would become ₹${fmtNum(Number(m.invoiced) + total)} but goods received so far are only ₹${fmtNum(m.received)} (incl. GST).\n\nThe supplier may be billing for material not yet received. Save anyway?`)) return;
+    if(m && Number(m.invoiced) + total > Number(m.received) + 1 && !confirm(`Invoiced total would become ₹${fmtRs(Number(m.invoiced) + total)} but goods received so far are only ₹${fmtRs(m.received)} (incl. GST).\n\nThe supplier may be billing for material not yet received. Save anyway?`)) return;
     const { error } = await sb.rpc('pur_inv_save', { p: { po_id: o.id, invoice_no: document.getElementById('ivNo').value, invoice_date: document.getElementById('ivDate').value, basic: v('ivBasic'), gst: v('ivGst'), remarks: document.getElementById('ivRem').value } });
     if(error) return purErr(error); closeModal(); toast('Invoice saved.'); renderPurchaseTab(project); };
 }
@@ -3617,9 +3629,9 @@ async function purRenderBvp(project, body){
   const tB = rows.reduce((a,r) => a + Number(r.budget_value), 0), tC = rows.reduce((a,r) => a + Number(r.committed), 0), tR = rows.reduce((a,r) => a + Number(r.received_value), 0);
   body.innerHTML = `<div class="wo-rate-note" style="margin-bottom:10px">Budget items that have purchase orders. <b>Committed</b> = value of POs awaiting approval, approved, issued (closed POs count only what was actually received). <b>Received</b> = GRN quantity × PO rate. Red = committed above budget.</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px;">
-      <div class="bd-card"><span class="qv-label">Budget (these items)</span><div class="bd-value">₹${fmtNum(tB)}</div></div>
-      <div class="bd-card"><span class="qv-label">PO committed</span><div class="bd-value">₹${fmtNum(tC)}</div></div>
-      <div class="bd-card"><span class="qv-label">Received at site</span><div class="bd-value bd-billed">₹${fmtNum(tR)}</div></div></div>
+      <div class="bd-card"><span class="qv-label">Budget (these items)</span><div class="bd-value">₹${fmtRs(tB)}</div></div>
+      <div class="bd-card"><span class="qv-label">PO committed</span><div class="bd-value">₹${fmtRs(tC)}</div></div>
+      <div class="bd-card"><span class="qv-label">Received at site</span><div class="bd-value bd-billed">₹${fmtRs(tR)}</div></div></div>
     <div class="toolbar"><button class="btn tiny" id="bCsv">⬇ CSV</button><button class="btn tiny" id="bPdf">🖨 PDF</button></div>
     <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto;"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:820px;">
     <thead><tr><th style="text-align:left">Budget item</th><th>Unit</th><th class="num">Budget ₹</th><th class="num">PO committed ₹</th><th class="num">Received ₹</th><th class="num">Balance ₹</th></tr></thead>
@@ -3978,8 +3990,8 @@ function printSubcontractorLedger(sc, bills, payments, t){
       <div class="wo-doc-title">SUBCONTRACTOR LEDGER</div>
       <div style="font-size:12px;margin-bottom:10px;"><b>${escapeHtml(sc.name)}</b> (${escapeHtml(sc.acct_code||'')}) · Statement as on ${printFileDate()}</div>
       <table class="wo-doc-table" style="margin-bottom:12px;"><tbody>
-        <tr><td>Total Billed (net)</td><td class="num">₹${fmtNum(t.totalBilled)}</td><td>Paid to Vendor</td><td class="num">₹${fmtNum(t.totalPaidToVendor)}</td></tr>
-        <tr><td>TDS Deducted</td><td class="num">₹${fmtNum(t.totalTds)}</td><td><b>Outstanding</b></td><td class="num"><b>₹${fmtNum(t.outstanding)}</b></td></tr>
+        <tr><td>Total Billed (net)</td><td class="num">₹${fmtRs(t.totalBilled)}</td><td>Paid to Vendor</td><td class="num">₹${fmtRs(t.totalPaidToVendor)}</td></tr>
+        <tr><td>TDS Deducted</td><td class="num">₹${fmtRs(t.totalTds)}</td><td><b>Outstanding</b></td><td class="num"><b>₹${fmtRs(t.outstanding)}</b></td></tr>
       </tbody></table>
       <h3 class="section">Bills</h3>
       <table class="wo-doc-table"><thead><tr><th>Project</th><th>WO / Bill</th><th>Period to</th><th>Status</th><th>Net ₹</th></tr></thead><tbody>${bRows}</tbody></table>
@@ -4013,10 +4025,10 @@ function renderSubcontractorLedger(){
     </div>
 
     <div class="bill-summary" style="max-width:none; display:grid; grid-template-columns:repeat(5,1fr); gap:16px;">
-      <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Total Billed</span><span style="font-size:16px;font-weight:700;">₹${fmtNum(totalBilled)}</span></div>
-      <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Paid to Vendor</span><span style="font-size:16px;font-weight:700;color:var(--green);">₹${fmtNum(totalPaidToVendor)}</span></div>
-      <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">TDS Deducted</span><span style="font-size:16px;font-weight:700;color:var(--steel);">₹${fmtNum(totalTds)}</span></div>
-      <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Outstanding</span><span style="font-size:16px;font-weight:700;color:${outstanding>0?'var(--red)':'var(--green)'};">₹${fmtNum(outstanding)}</span></div>
+      <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Total Billed</span><span style="font-size:16px;font-weight:700;">₹${fmtRs(totalBilled)}</span></div>
+      <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Paid to Vendor</span><span style="font-size:16px;font-weight:700;color:var(--green);">₹${fmtRs(totalPaidToVendor)}</span></div>
+      <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">TDS Deducted</span><span style="font-size:16px;font-weight:700;color:var(--steel);">₹${fmtRs(totalTds)}</span></div>
+      <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Outstanding</span><span style="font-size:16px;font-weight:700;color:${outstanding>0?'var(--red)':'var(--green)'};">₹${fmtRs(outstanding)}</span></div>
       <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Last Payment</span><span style="font-size:14px;font-weight:600;">${lastPayment ? lastPayment.date_paid+' · ₹'+fmtNum(lastPayment.amount_paid) : '—'}</span></div>
     </div>
 
@@ -4055,7 +4067,7 @@ function renderSubcontractorLedger(){
         <span class="unit">${escapeHtml(b._woRef)} · ${escapeHtml(b.bill_ref||('Bill #'+(b.bill_no||'—')))} · Project bill ${b.project_bill_no||'—'}</span>
         <span class="qty">${b.period_to||''}</span>
         <span class="rate">${b.status}</span>
-        <span class="amount">₹${fmtNum(b._net)}</span>
+        <span class="amount">₹${fmtRs(b._net)}</span>
       </div>`).join('')}
     ` : `<div class="wo-lines-empty">No submitted bills yet.</div>`}
 
@@ -4067,8 +4079,8 @@ function renderSubcontractorLedger(){
         <span class="unit">${escapeHtml((p.ra_projects||{}).name || '')}</span>
         <span class="unit">${escapeHtml(PAYMENT_TYPE_LABELS[p.payment_type] || '—')}</span>
         <span class="unit"><b>${escapeHtml(p.paying_company || '—')}</b></span>
-        <span class="qty">₹${fmtNum(p.amount_paid)}</span>
-        <span class="qty">₹${fmtNum(p.tds_amount||0)}</span>
+        <span class="qty">₹${fmtRs(p.amount_paid)}</span>
+        <span class="qty">₹${fmtRs(p.tds_amount||0)}</span>
         <span class="unit">${escapeHtml(p.mode||'—')}${p.notes ? ' · '+escapeHtml(p.notes) : ''}</span>
       </div>`).join('')}
     ` : `<div class="wo-lines-empty">No payments recorded yet.</div>`}
@@ -4488,7 +4500,7 @@ function renderWODetail(project){
     <button class="btn tiny" id="backToWOList" style="margin-bottom:14px;">← Back to Work Orders</button>
     <div class="wo-form">
       <h3 class="wo-form-title">#${wo.order_no} — ${escapeHtml(sc.name||'')} <span class="u" style="font-size:11px;color:#8B8676;">${escapeHtml(sc.acct_code||'')}</span></h3>
-      <div class="wo-rate-note">Ref ${escapeHtml(wo.wo_ref)} · ${wo.wo_date} · Retention ${wo.retention_pct}% · TDS ${wo.tds_pct}% · Safety ${wo.safety_pct?wo.safety_pct+'%':'₹'+fmtNum(wo.safety_amount||0)} · GST ${wo.gst_pct||0}%</div>
+      <div class="wo-rate-note">Ref ${escapeHtml(wo.wo_ref)} · ${wo.wo_date} · Retention ${wo.retention_pct}% · TDS ${wo.tds_pct}% · Safety ${wo.safety_pct?wo.safety_pct+'%':'₹'+fmtRs(wo.safety_amount||0)} · GST ${wo.gst_pct||0}%</div>
 
       <h4 class="wo-lines-title">Scope of Work</h4>
       <div class="bitem-head" style="grid-template-columns:1fr 100px 100px;"><span>Item</span><span class="qty">WO Qty</span><span class="rate">Rate ₹</span></div>
@@ -4497,7 +4509,7 @@ function renderWODetail(project){
         return `<div class="bitem" style="grid-template-columns:1fr 100px 100px;">
           <span class="desc">${escapeHtml(item.description||'')}<div class="wo-line-path">${escapeHtml(getStagePath(item.stage_id))}</div></span>
           <span class="qty">${l.estimated_qty?fmtNum(l.estimated_qty):'—'} ${escapeHtml(item.unit||'')}</span>
-          <span class="rate">₹${fmtNum(l.agreed_rate||0)}</span>
+          <span class="rate">₹${fmtRs(l.agreed_rate||0)}</span>
         </div>`;
       }).join('')}
 
@@ -4820,11 +4832,11 @@ function renderBillEntry(project){
           ${canEditRow && !LS ? `<div class="bitem-links">${last ? `<a href="#" class="bill-split" data-line="${l.id}" title="Bill this item again against another floor / WBS">+ another floor</a>` : ''}${k === 0 ? `<a href="#" class="bill-hide" data-line="${l.id}" title="Leave this Work Order line out of this bill (quantity becomes zero and it is not shown or printed)">✕ not in this bill</a>` : `<a href="#" class="bill-rmrow" data-row="${rid}">✕ remove row</a>`}</div>` : ''}
           </div></span>
         <span class="unit">${escapeHtml(item.unit||'')}</span>
-        <span class="rate">${l.activity==='lumpsum' ? '—' : '₹'+fmtNum(rate)}</span>
+        <span class="rate">${l.activity==='lumpsum' ? '—' : '₹'+fmtRs(rate)}</span>
         <span class="qty" id="billPrev-${rid}">${fmtNum(fPrev)}</span>
         <span style="text-align:right;">${canEditRow ? `<input type="number" inputmode="decimal" step="0.001" class="bill-line-qty" data-row="${rid}" data-line="${l.id}" data-rate="${rate}" data-ref="${defaultBI(l) || ''}" value="${thisQty||''}" placeholder="0">` : `<span class="qty">${fmtNum(thisQty)}</span>`}</span>
         <span class="qty" id="billCum-${rid}" data-prev="${fPrev}">${fmtNum(fCum)}</span>
-        <span class="amount" id="billAmt-${rid}">₹${fmtNum(thisQty * rate)}</span>
+        <span class="amount" id="billAmt-${rid}">₹${fmtRs(thisQty * rate)}</span>
       </div>`;
     }).join('');
   }).join('');
@@ -4882,14 +4894,14 @@ function renderBillEntry(project){
       <div class="wo-rate-note">Overriding here only changes GST for this one bill — the Work Order's own GST setting stays as-is for future bills.</div>
 
       <div class="bill-summary bill-sticky">
-        <div class="bs-cell"><label>Sub total (A)</label><b id="billSubTotal">₹${fmtNum(subTotal)}</b></div>
-        <div class="bs-cell"><label>Retention ${wo.retention_pct}%</label><b id="billRetention">− ₹${fmtNum(retentionAmt)}</b></div>
-        <div class="bs-cell"><label>TDS ${wo.tds_pct}%</label><b id="billTds">− ₹${fmtNum(tdsAmt)}</b></div>
-        <div class="bs-cell"><label>Safety</label><b id="billSafety">− ₹${fmtNum(safetyAmt)}</b></div>
-        <div class="bs-cell"><label>Debit</label><b id="billDebit">− ₹${fmtNum(debitAmt)}</b></div>
-        <div class="bs-cell"><label>GST <span id="billGstPct">${effectiveGstPct}</span>%</label><b id="billGst">+ ₹${fmtNum(gstAmt)}</b></div>
-        <div class="bs-cell bs-net"><label>Net payable (this bill)</label><b id="billNet">₹${fmtNum(netPayable)}</b></div>
-        <div class="bs-cell bs-cum"><label>Cumulative bill value</label><b>₹${fmtNum(cumulativeSubTotal)}</b></div>
+        <div class="bs-cell"><label>Sub total (A)</label><b id="billSubTotal">₹${fmtRs(subTotal)}</b></div>
+        <div class="bs-cell"><label>Retention ${wo.retention_pct}%</label><b id="billRetention">− ₹${fmtRs(retentionAmt)}</b></div>
+        <div class="bs-cell"><label>TDS ${wo.tds_pct}%</label><b id="billTds">− ₹${fmtRs(tdsAmt)}</b></div>
+        <div class="bs-cell"><label>Safety</label><b id="billSafety">− ₹${fmtRs(safetyAmt)}</b></div>
+        <div class="bs-cell"><label>Debit</label><b id="billDebit">− ₹${fmtRs(debitAmt)}</b></div>
+        <div class="bs-cell"><label>GST <span id="billGstPct">${effectiveGstPct}</span>%</label><b id="billGst">+ ₹${fmtRs(gstAmt)}</b></div>
+        <div class="bs-cell bs-net"><label>Net payable (this bill)</label><b id="billNet">₹${fmtRs(netPayable)}</b></div>
+        <div class="bs-cell bs-cum"><label>Cumulative bill value</label><b>₹${fmtRs(cumulativeSubTotal)}</b></div>
       </div>
 
       ${isEditable && isDraft ? `
@@ -4956,7 +4968,7 @@ function renderBillEntry(project){
       const rate = parseFloat(inp.dataset.rate) || 0;
       const amt = qty * rate;
       st += amt;
-      const ae = document.getElementById(`billAmt-${inp.dataset.row}`); if(ae) ae.textContent = '₹'+fmtNum(amt);
+      const ae = document.getElementById(`billAmt-${inp.dataset.row}`); if(ae) ae.textContent = '₹'+fmtRs(amt);
     });
     document.querySelectorAll('[id^="billCum-"]').forEach(c => {
       const rid = c.id.slice(8); const inp = document.querySelector(`.bill-line-qty[data-row="${rid}"]`); if(!inp) return;
@@ -4973,14 +4985,14 @@ function renderBillEntry(project){
     const gst = st * gstPctNow/100;
     const debitInput = document.getElementById('billDebitAmount');
     const deb = debitInput ? (parseFloat(debitInput.value) || 0) : debitAmt;
-    document.getElementById('billSubTotal').textContent = '₹'+fmtNum(st);
+    document.getElementById('billSubTotal').textContent = '₹'+fmtRs(st);
     document.getElementById('billRetention').textContent = '− ₹'+fmtNum(ret);
     document.getElementById('billTds').textContent = '− ₹'+fmtNum(tds);
     document.getElementById('billSafety').textContent = '− ₹'+fmtNum(saf);
     document.getElementById('billDebit').textContent = '− ₹'+fmtNum(deb);
     document.getElementById('billGstPct').textContent = gstPctNow;
     document.getElementById('billGst').textContent = '+ ₹'+fmtNum(gst);
-    document.getElementById('billNet').textContent = '₹'+fmtNum(st - ret - tds - saf - deb + gst);
+    document.getElementById('billNet').textContent = '₹'+fmtRs(st - ret - tds - saf - deb + gst);
     if(LS) lsUpdateTrack();
   };
   document.querySelectorAll('.bill-line-qty').forEach(inp => inp.addEventListener('input', recompute));
@@ -5171,7 +5183,7 @@ function printBill(bill, wo, lines, subTotal, retentionAmt, tdsAmt, safetyAmt, d
         <div>
           <h4>Work Order</h4>
           <div class="n">${escapeHtml([...new Set([wo.wo_ref].concat((lines||[]).filter(l => l._woRef && Number(lineMap[l.id]||0) > 0).map(l => l._woRef)))].filter(Boolean).join(" + "))}</div>
-          Retention ${wo.retention_pct}% · TDS ${wo.tds_pct}% · Safety ${wo.safety_pct?wo.safety_pct+'%':'₹'+fmtNum(wo.safety_amount||0)} · GST ${gstPct}%${bill.gst_pct!==null&&bill.gst_pct!==undefined?' (overridden for this bill)':''}
+          Retention ${wo.retention_pct}% · TDS ${wo.tds_pct}% · Safety ${wo.safety_pct?wo.safety_pct+'%':'₹'+fmtRs(wo.safety_amount||0)} · GST ${gstPct}%${bill.gst_pct!==null&&bill.gst_pct!==undefined?' (overridden for this bill)':''}
         </div>
       </div>
 
@@ -5186,9 +5198,9 @@ function printBill(bill, wo, lines, subTotal, retentionAmt, tdsAmt, safetyAmt, d
         <tbody>
           ${rows}
           <tr class="wo-doc-total-row">
-            <td colspan="5">Sub Total (A)</td><td class="num">₹${fmtNum(prevSubTotal)}</td>
-            <td></td><td class="num">₹${fmtNum(subTotal)}</td>
-            <td></td><td class="num">₹${fmtNum(cumulativeSubTotal)}</td>
+            <td colspan="5">Sub Total (A)</td><td class="num">₹${fmtRs(prevSubTotal)}</td>
+            <td></td><td class="num">₹${fmtRs(subTotal)}</td>
+            <td></td><td class="num">₹${fmtRs(cumulativeSubTotal)}</td>
           </tr>
         </tbody>
       </table>
@@ -5211,9 +5223,9 @@ function printBill(bill, wo, lines, subTotal, retentionAmt, tdsAmt, safetyAmt, d
         <thead><tr><th>Previous Bill</th><th>This Bill</th><th>Cumulative Bill</th></tr></thead>
         <tbody>
           <tr class="wo-doc-total-row">
-            <td class="num">₹${fmtNum(prevNetPayable)}</td>
-            <td class="num">₹${fmtNum(netPayable)}</td>
-            <td class="num">₹${fmtNum(cumulativeNet)}</td>
+            <td class="num">₹${fmtRs(prevNetPayable)}</td>
+            <td class="num">₹${fmtRs(netPayable)}</td>
+            <td class="num">₹${fmtRs(cumulativeNet)}</td>
           </tr>
         </tbody>
       </table>
@@ -5254,7 +5266,7 @@ function renderBillLedgerNote(wo, netPayable){
   return `
     <h4 class="wo-lines-title">Payment</h4>
     <div class="locked-note">
-      💳 This bill's Net Payable is ₹${fmtNum(netPayable)}. Payments to ${escapeHtml(sc.name||'this subcontractor')} are recorded on account, not against individual bills —
+      💳 This bill's Net Payable is ₹${fmtRs(netPayable)}. Payments to ${escapeHtml(sc.name||'this subcontractor')} are recorded on account, not against individual bills —
       see <strong>Subcontractors → ${escapeHtml(sc.name||'')} → View Ledger</strong> for the running balance and to record a payment.
     </div>
   `;
@@ -5455,7 +5467,7 @@ function renderBillsTab(project){
 
   tabContent.innerHTML = `
     <div class="bill-summary" style="max-width:none;">
-      <div class="bill-summary-row" style="flex-direction:column; align-items:flex-start; gap:4px;"><span class="qv-label">Total Net Billed (this project)</span><span style="font-size:16px;font-weight:700;">₹${fmtNum(totalNet)}</span></div>
+      <div class="bill-summary-row" style="flex-direction:column; align-items:flex-start; gap:4px;"><span class="qv-label">Total Net Billed (this project)</span><span style="font-size:16px;font-weight:700;">₹${fmtRs(totalNet)}</span></div>
     </div>
     <div class="wo-rate-note">Paid amounts and outstanding balances are tracked per subcontractor, not per project — see <strong>Subcontractors → [vendor] → View Ledger</strong> for those figures.</div>
 
@@ -5554,7 +5566,7 @@ function renderBillsTab(project){
           <td>${escapeHtml(sc.name||'')} <span class="u">${escapeHtml(sc.acct_code||'')}</span></td>
           <td>${escapeHtml(wo.wo_ref||'')}</td>
           <td>${b.period_from||'—'} to ${b.period_to||'—'}</td>
-          <td class="num">₹${fmtNum(b._net)}</td>
+          <td class="num">₹${fmtRs(b._net)}</td>
           <td><span class="badge ${b.status==='draft'?'internal':'billable'}">${b.status}</span></td>
           <td class="dt-actions">
             ${b.finalized_at ? `<span class="finalized-chip" title="Finalized ${new Date(b.finalized_at).toLocaleDateString('en-IN')}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Finalized</span>`
@@ -6225,7 +6237,7 @@ function renderWorkOrdersTab(project){
           <td>${wo.wo_date}</td>
           <td class="num">${wo.retention_pct}%</td>
           <td class="num">${wo.tds_pct}%</td>
-          <td class="num">${wo.safety_pct?wo.safety_pct+'%':'₹'+fmtNum(wo.safety_amount||0)}</td>
+          <td class="num">${wo.safety_pct?wo.safety_pct+'%':'₹'+fmtRs(wo.safety_amount||0)}</td>
           <td class="num">${wo.gst_pct||0}%</td>
           <td class="num">${lineCount}</td>
           <td><span class="badge ${wo.status==='active'?'billable':'internal'}" ${wo.status==='draft'?'style="background:#FFF4D6;color:#8A6200;"':''}>${wo.status==='draft'?'Draft':wo.status}</span></td>
@@ -6823,11 +6835,11 @@ async function printWorkOrder(woId, project){
           <thead><tr><th>Sl No</th><th>Description</th><th>Unit</th><th>Qty</th><th>Rate ₹</th><th>Amount ₹</th></tr></thead>
           <tbody>
             ${rows}
-            <tr class="wo-doc-total-row"><td colspan="5">Total</td><td class="num">₹${fmtNum(total)}</td></tr>
+            <tr class="wo-doc-total-row"><td colspan="5">Total</td><td class="num">₹${fmtRs(total)}</td></tr>
           </tbody>
         </table>
 
-        <div class="wo-doc-deduct-lines" style="margin:10px 0 4px;text-align:right;"><b style="font-size:10px;">Deductions:</b> Retention @${wo.retention_pct||0}% &nbsp;·&nbsp; TDS @${wo.tds_pct||0}% &nbsp;·&nbsp; Safety ${wo.safety_pct ? '@'+wo.safety_pct+'%' : '₹'+fmtNum(wo.safety_amount||0)} &nbsp;·&nbsp; GST ${wo.gst_pct||0}%</div>
+        <div class="wo-doc-deduct-lines" style="margin:10px 0 4px;text-align:right;"><b style="font-size:10px;">Deductions:</b> Retention @${wo.retention_pct||0}% &nbsp;·&nbsp; TDS @${wo.tds_pct||0}% &nbsp;·&nbsp; Safety ${wo.safety_pct ? '@'+wo.safety_pct+'%' : '₹'+fmtRs(wo.safety_amount||0)} &nbsp;·&nbsp; GST ${wo.gst_pct||0}%</div>
 
         ${wo.remarks ? `<h3 class="section">Remarks / Special Notes</h3><div class="wo-doc-terms">${escapeHtml(wo.remarks)}</div>` : ''}
         <h3 class="section">Terms &amp; Conditions</h3>
@@ -6864,7 +6876,7 @@ function renderStageNode(stage){
     <span class="toggle">${hasChildren ? (expanded ? '▾' : '▸') : '·'}</span>
     <span class="stage-name">${escapeHtml(stage.name)}</span>
     <span class="badge ${stage.category_type}">${stage.category_type}</span>
-    ${rollupTotal > 0 ? `<span class="stage-rollup-total">₹${fmtNum(rollupTotal)}</span>` : ''}
+    ${rollupTotal > 0 ? `<span class="stage-rollup-total">₹${fmtRs(rollupTotal)}</span>` : ''}
     ${directlyLocked ? `<span class="lock-badge lock-badge-own" title="${stage.lock_reason ? escapeHtml(stage.lock_reason) : 'Billing locked by Owner'}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Locked</span>` : ''}
     ${inheritedLock ? `<span class="lock-badge lock-badge-inherited" title="A stage above this one is locked"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Inherited</span>` : ''}
     <span class="stage-actions">
@@ -6981,8 +6993,8 @@ function renderStageNode(stage){
           <span class="desc">${canEditBudgetItems() ? `<input type="checkbox" class="bi-select-cb" data-item="${it.id}" ${state.selectedItemIds.has(it.id)?'checked':''}>` : ''}${it.cost_type && it.cost_type !== 'L' ? `<span title="${BT[it.cost_type][0]}${it.auto?' · auto from norm':''}" style="display:inline-block;min-width:16px;text-align:center;margin-right:6px;padding:0 4px;border-radius:4px;font-size:10.5px;font-weight:700;color:#fff;background:${BT[it.cost_type][1]}">${it.cost_type}</span>` : ''}${escapeHtml(it.description)}${it.auto ? ` <span class="meta" style="font-size:10.5px;color:#B7791F">auto</span>` : ''}${itemLocked ? ` <span class="lock-badge lock-badge-own" title="${it.lock_reason?escapeHtml(it.lock_reason):'Billing locked by Owner'}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>` : ''}${itemInheritedLock ? ` <span class="lock-badge lock-badge-inherited" title="Locked via its WBS stage"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>` : ''}</span>
           <span class="unit">${escapeHtml(it.unit)}</span>
           <span class="qty">${fmtNum(it.budgeted_qty)}</span>
-          <span class="rate">${it.budgeted_rate ? '₹'+fmtNum(it.budgeted_rate) : '—'}</span>
-          <span class="amount">${lineValue !== null ? '₹'+fmtNum(lineValue) : '—'}</span>
+          <span class="rate">${it.budgeted_rate ? '₹'+fmtRs(it.budgeted_rate) : '—'}</span>
+          <span class="amount">${lineValue !== null ? '₹'+fmtRs(lineValue) : '—'}</span>
           <span class="del">${canEditBudgetItems() ? `<button class="icon-btn edit-item" title="Edit"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-1px"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>` : ''}${isOwner() ? `<button class="icon-btn item-lock-toggle" title="${itemLocked?'Unlock this item':'Lock this item'}">${itemLocked?'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 7.75-3.9"/></svg>':'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'}</button>` : ''}${canEditBudgetItems() ? `<button class="icon-btn">✕</button>` : ''}</span>
         `;
         const editBtn = r.querySelector('.edit-item');
@@ -7046,7 +7058,7 @@ function renderStageNode(stage){
 
         const updateAmountPreview = () => {
           const q = parseFloat(qtyInput.value), r = parseFloat(rateInput.value);
-          amountPreview.textContent = (!isNaN(q) && !isNaN(r)) ? '₹'+fmtNum(q*r) : '—';
+          amountPreview.textContent = (!isNaN(q) && !isNaN(r)) ? '₹'+fmtRs(q*r) : '—';
         };
         qtyInput.addEventListener('input', updateAmountPreview);
         rateInput.addEventListener('input', updateAmountPreview);
@@ -7168,7 +7180,7 @@ function renderStageNode(stage){
         subRow.innerHTML = `
           <span class="desc">Stage subtotal${unpriced ? ` <span class="unpriced-note">(${unpriced} item${unpriced>1?'s':''} unpriced, excluded)</span>` : ''}</span>
           <span></span><span></span><span></span>
-          <span class="amount">₹${fmtNum(subtotal)}</span>
+          <span class="amount">₹${fmtRs(subtotal)}</span>
           <span></span>
         `;
         itemsWrap.appendChild(subRow);
@@ -7669,6 +7681,7 @@ function renderPaginationControls(containerId, page, totalPages, onChange){
   if(prevBtn) prevBtn.onclick = () => onChange(page - 1);
   if(nextBtn) nextBtn.onclick = () => onChange(page + 1);
 }
+function fmtRs(n){ n = Number(n) || 0; return Math.abs(n) >= 1000 ? Math.round(n).toLocaleString('en-IN') : n.toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
 function fmtNum(n){ return Number(n).toLocaleString('en-IN', { maximumFractionDigits: 3 }); }
 
 /* ============================================================================
