@@ -7883,9 +7883,9 @@ function printTable(title, subtitle, headers, rows, filename){
    SALES — customers, issuing companies, sales invoices, receipts (Owner / Accounts)
 ============================================================================ */
 function canSales(){ return myRole === 'owner' || myRole === 'accounts'; }
-const SAL = { tab:'invoices', companies:[], banks:[], customers:[], invoices:[], f:{ company:'', status:'', q:'' }, openId:null, ed:null };
+const SAL = { tab:'invoices', companies:[], banks:[], customers:[], invoices:[], f:{ company:'', status:'', q:'', customer:'' }, openId:null, ed:null };
 const salF2 = v => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits:2, maximumFractionDigits:2 });
-const salStatus = { draft:['Draft','#8B8676'], issued:['Issued','#2F855A'], cancelled:['Cancelled','#C53030'] };
+const salStatus = { draft:['Draft','#8B8676'], issued:['Sent','#2F855A'], cancelled:['Cancelled','#C53030'] };
 function salChip(st, extra){ const x = salStatus[st] || [st,'#888']; return `<span style="display:inline-block;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;background:${extra ? extra[1] : x[1]}">${extra ? extra[0] : x[0]}</span>`; }
 function salWords(n){
   return purWords(n).toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace('Indian Rupees', 'Indian Rupee').replace(/ And /g, ' and ');
@@ -7913,7 +7913,7 @@ function salInvoicesTab(){
   const body = document.getElementById('salBody');
   const q = SAL.f.q.trim().toLowerCase();
   const inCo = SAL.invoices.filter(i => !SAL.f.company || i.company_id === SAL.f.company);
-  const rows = inCo.filter(i => (!SAL.f.status || i.status === SAL.f.status) && (!q || [i.invoice_no, i.customer_name, i.project_ref, i.po_ref].join(' ').toLowerCase().includes(q)));
+  const rows = inCo.filter(i => (!SAL.f.status || i.status === SAL.f.status) && (!SAL.f.customer || i.customer_id === SAL.f.customer) && (!q || [i.invoice_no, i.customer_name, i.project_ref, i.po_ref].join(' ').toLowerCase().includes(q)));
   const issued = rows.filter(i => i.status === 'issued');
   const billed = issued.reduce((t,i) => t + Number(i.total), 0), recv = issued.reduce((t,i) => t + Number(i.received), 0);
   const today = new Date(new Date().toDateString());
@@ -7925,7 +7925,9 @@ function salInvoicesTab(){
       ${card('Invoiced (issued)', '₹' + fmtRs(billed))}${card('Received', '₹' + fmtRs(recv), 'var(--green)')}${card('Outstanding', '₹' + fmtRs(billed - recv), billed - recv > 0.5 ? 'var(--red)' : '')}${card('Overdue', '₹' + fmtRs(overdue), overdue > 0.5 ? 'var(--red)' : '')}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
       <input id="salQ" placeholder="Search invoice no., customer, reference…" value="${escapeHtml(SAL.f.q)}" style="flex:1;min-width:220px">
-      <select id="salFSt" style="width:auto"><option value="">All statuses</option>${Object.keys(salStatus).map(s => `<option value="${s}" ${SAL.f.status === s ? 'selected' : ''}>${salStatus[s][0]}</option>`).join('')}</select></div>
+      <select id="salFCu" style="width:auto;max-width:240px"><option value="">All customers</option>${SAL.customers.map(c => `<option value="${c.id}" ${SAL.f.customer === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select>
+      <select id="salFSt" style="width:auto"><option value="">All statuses</option>${Object.keys(salStatus).map(s => `<option value="${s}" ${SAL.f.status === s ? 'selected' : ''}>${salStatus[s][0]}</option>`).join('')}</select>
+      <button class="btn tiny" style="width:auto" id="salExpCo" title="Download the list below, grouped company by company with sub-totals">⬇ Company-wise</button><button class="btn tiny" style="width:auto" id="salExpCu" title="Download the list below, grouped customer by customer with sub-totals">⬇ Customer-wise</button></div>
     <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px;min-width:820px"><thead><tr><th style="text-align:left">Invoice no.</th><th>Date</th><th style="text-align:left">Customer</th><th style="text-align:left">Company</th><th class="num">Total ₹</th><th class="num">Received ₹</th><th class="num">Balance ₹</th><th>Due</th><th>Status</th></tr></thead><tbody>
     ${rows.length ? rows.map(i => { const bal = Number(i.total) - Number(i.received); const od = i.status === 'issued' && bal > 0.5 && i.due_date && new Date(i.due_date) < today;
       return `<tr data-salinv="${i.id}" style="cursor:pointer"><td style="font-weight:600;white-space:nowrap">${escapeHtml(i.invoice_no || 'DRAFT')}</td><td style="white-space:nowrap">${purDate(i.invoice_date)}</td><td>${escapeHtml(i.customer_name)}</td><td>${escapeHtml(i.company_name)}</td><td class="num">${salF2(i.total)}</td><td class="num">${i.status === 'issued' ? salF2(i.received) : ''}</td><td class="num" style="${bal > 0.5 && i.status === 'issued' ? 'font-weight:600' : ''}">${i.status === 'issued' ? (bal > 0.5 ? salF2(bal) : '✓ paid') : ''}</td><td style="white-space:nowrap;${od ? 'color:#C53030;font-weight:700' : ''}">${i.status === 'issued' ? purDate(i.due_date) : ''}</td><td>${salChip(i.status, od ? ['Overdue','#C53030'] : (i.status === 'issued' && bal <= 0.5 ? ['Paid','#2F855A'] : null))}</td></tr>`; }).join('')
@@ -7933,8 +7935,35 @@ function salInvoicesTab(){
   document.getElementById('salQ').oninput = e => { SAL.f.q = e.target.value; const p = e.target.selectionStart; salInvoicesTab(); const x = document.getElementById('salQ'); x.focus(); x.setSelectionRange(p, p); };
   body.querySelectorAll('[data-salco-tab]').forEach(b => b.onclick = () => { SAL.f.company = b.dataset.salcoTab; salInvoicesTab(); });
   document.getElementById('salFSt').onchange = e => { SAL.f.status = e.target.value; salInvoicesTab(); };
+  document.getElementById('salFCu').onchange = e => { SAL.f.customer = e.target.value; salInvoicesTab(); };
+  document.getElementById('salExpCo').onclick = () => salExport('company', rows);
+  document.getElementById('salExpCu').onclick = () => salExport('customer', rows);
   body.querySelectorAll('[data-salinv]').forEach(tr => tr.onclick = () => { SAL.openId = tr.dataset.salinv; renderSalesView(); });
   const nb = document.getElementById('salNewInv'); if(nb) nb.onclick = () => salInvoiceEditor(null, SAL.f.company ? { company_id: SAL.f.company } : null);
+}
+function salExport(kind, rows){
+  if(!rows.length) return toast('Nothing to export for this selection.', true);
+  const key = kind === 'company' ? 'company_name' : 'customer_name';
+  const sorted = rows.slice().sort((a, b) => String(a[key]).localeCompare(String(b[key])) || String(a.invoice_date).localeCompare(String(b.invoice_date)) || String(a.invoice_no || '').localeCompare(String(b.invoice_no || '')));
+  const H = ['Company','Customer','Customer GSTIN','Invoice no.','Pro forma no.','Invoice date','Due date','Status','Project','W.O.','Project ref','Sub total','CGST','SGST','IGST','Rounding','Total','Received','Balance'];
+  const n = v => v === null || v === undefined || v === '' ? '' : Number(v).toFixed(2), d = v => v ? new Date(v).toLocaleDateString('en-GB') : '';
+  const esc = v => { const t = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const out = [H.join(',')]; let grp = null, acc = null;
+  const flush = () => { if(acc) out.push(['Sub-total (sent invoices): ' + grp, '', '', '', '', '', '', '', '', '', '', n(acc.sub), n(acc.cg), n(acc.sg), n(acc.ig), n(acc.rd), n(acc.tot), n(acc.rec), n(acc.tot - acc.rec)].map(esc).join(',')); out.push(''); };
+  const grand = { sub:0, cg:0, sg:0, ig:0, rd:0, tot:0, rec:0 };
+  sorted.forEach(i => {
+    if(grp !== i[key]){ if(acc) flush(); grp = i[key]; acc = { sub:0, cg:0, sg:0, ig:0, rd:0, tot:0, rec:0 }; }
+    const sent = i.status === 'issued', bal = Number(i.total) - Number(i.received);
+    if(sent){ acc.sub += +i.subtotal; acc.cg += +i.cgst; acc.sg += +i.sgst; acc.ig += +i.igst; acc.rd += +i.round_amt; acc.tot += +i.total; acc.rec += +i.received; grand.sub += +i.subtotal; grand.cg += +i.cgst; grand.sg += +i.sgst; grand.ig += +i.igst; grand.rd += +i.round_amt; grand.tot += +i.total; grand.rec += +i.received; }
+    out.push([i.company_name, i.customer_name, i.customer_gstin, i.invoice_no || '', i.pf_no || '', d(i.invoice_date), d(i.due_date), salStatus[i.status] ? salStatus[i.status][0] : i.status, i.project_name, i.wo_ref, i.project_ref, n(i.subtotal), n(i.cgst), n(i.sgst), n(i.igst), n(i.round_amt), n(i.total), sent ? n(i.received) : '', sent ? n(bal) : ''].map(esc).join(','));
+  });
+  flush();
+  out.push(['GRAND TOTAL (sent invoices)', '', '', '', '', '', '', '', '', '', '', n(grand.sub), n(grand.cg), n(grand.sg), n(grand.ig), n(grand.rd), n(grand.tot), n(grand.rec), n(grand.tot - grand.rec)].map(esc).join(','));
+  const blob = new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'Sales invoices - ' + (kind === 'company' ? 'company-wise' : 'customer-wise') + ' ' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast('Downloaded ' + sorted.length + ' invoice(s). Opens in Excel.');
 }
 function salCustomersTab(){
   const body = document.getElementById('salBody');
@@ -8048,7 +8077,7 @@ async function salInvoiceEditor(id, preset){
         <div class="field"><label>GST % (total)</label><input type="number" id="siPct" step="0.01" min="0" value="${inv && Number(inv.gst_pct) ? inv.gst_pct : 18}"></div><div class="field"><label>Default SAC / HSN (fills blank lines)</label><input id="siSac" value="${escapeHtml(v('sac') || '')}"></div></div>
         <div class="field"><label>Notes</label><textarea id="siNotes" rows="2">${escapeHtml(inv ? (inv.notes || '') : 'Thanks for your business.')}</textarea></div></div>
       <div id="siTot" style="background:#F7F4EC;border-radius:10px;padding:12px 14px"></div></div>
-    <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn" style="width:auto" id="siSave">Save draft</button><button class="btn primary" style="width:auto" id="siIssue">Save &amp; issue</button></div>`);
+    <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn" style="width:auto" id="siSave">Save draft</button><button class="btn primary" style="width:auto" id="siIssue">Save &amp; mark as sent</button></div>`);
   const g = x => document.getElementById(x);
   const amt = l => Math.round((Number(l.qty) || 0) * (Number(l.rate) || 0) * (l.debit ? -1 : 1) * 100) / 100;
   const totals = () => {
@@ -8078,7 +8107,7 @@ async function salInvoiceEditor(id, preset){
   const save = async issue => {
     const { data, error } = await sb.rpc('sal_invoice_save', { p: payload() }); if(error) return purErr(error);
     let msg = 'Draft saved.';
-    if(issue){ if(!confirm('Issue this invoice? It gets its invoice number and can no longer be edited.')) { closeModal(); SAL.openId = data; return renderSalesView(); } const r = await sb.rpc('sal_invoice_issue', { p_id: data }); if(r.error) return purErr(r.error); msg = 'Invoice ' + r.data + ' issued.'; }
+    if(issue){ if(!confirm('Mark as sent? It becomes the final tax invoice with its invoice number, and can no longer be edited.')) { closeModal(); SAL.openId = data; return renderSalesView(); } const r = await sb.rpc('sal_invoice_issue', { p_id: data }); if(r.error) return purErr(r.error); msg = 'Invoice ' + r.data + ' marked as sent.'; }
     closeModal(); toast(msg); SAL.openId = data; renderSalesView(); };
   g('siSave').onclick = () => save(false); g('siIssue').onclick = () => save(true);
 }
@@ -8094,8 +8123,9 @@ async function salInvoiceView(id){
   main.innerHTML = `<button class="btn tiny" id="salBack" style="margin-bottom:12px">← All invoices</button>
     <div class="proj-header"><div><h1>${escapeHtml(inv.invoice_no || 'Draft invoice')} ${salChip(inv.status, od ? ['Overdue','#C53030'] : (issued && bal <= 0.5 ? ['Paid','#2F855A'] : null))}</h1><div class="meta">${escapeHtml(co.name)} → ${escapeHtml(cu.name)}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn tiny" style="width:auto" id="salPdf">⬇ Download PDF</button>
-        ${draft ? '<button class="btn tiny" style="width:auto" id="salEdit">✎ Edit</button><button class="btn tiny primary" style="width:auto" id="salIssue">Issue invoice</button>' : ''}
+        ${inv.status !== 'cancelled' ? '<button class="btn tiny" style="width:auto" id="salPf">⬇ Pro forma invoice</button>' : ''}
+        <button class="btn tiny" style="width:auto" id="salPdf" ${inv.invoice_no ? '' : 'disabled title="Available after Mark as sent"'}>⬇ Tax invoice</button>
+        ${draft ? '<button class="btn tiny" style="width:auto" id="salEdit">✎ Edit</button><button class="btn tiny primary" style="width:auto" id="salIssue">Mark as sent</button>' : ''}
         ${issued ? '<button class="btn tiny primary" style="width:auto" id="salRcpt">＋ Record receipt</button>' : ''}
         ${inv.status !== 'cancelled' ? `<button class="btn tiny" style="width:auto;color:#C53030" id="salCancel">${draft ? 'Delete draft' : 'Cancel invoice'}</button>` : ''}</div></div>
     <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px">${kv('Invoice date', purDate(inv.invoice_date))}${kv('Terms', escapeHtml(inv.terms || ''))}${kv('Due date', issued || inv.due_date ? purDate(inv.due_date) : '')}${kv('P.O. #', escapeHtml(inv.po_ref || ''))}${kv('CCI project reference', escapeHtml(inv.project_ref || ''))}${inv.wo_ref ? kv('W.O. #', escapeHtml(inv.wo_ref)) : ''}${inv.place_of_supply ? kv('Place of supply', escapeHtml(inv.place_of_supply)) : ''}${inv.project_name ? kv('Project', escapeHtml(inv.project_name)) : ''}${kv('Total', '₹' + salF2(inv.total))}${issued ? kv('Received', '₹' + salF2(recv)) + kv('Balance due', '<span style="color:' + (bal > 0.5 ? '#C53030' : '#2F855A') + '">₹' + salF2(bal) + '</span>') : ''}</div>
@@ -8110,9 +8140,10 @@ async function salInvoiceView(id){
     ${inv.status === 'cancelled' ? `<div class="locked-note">Cancelled — ${escapeHtml(inv.cancel_reason || '')}</div>` : ''}`;
   const on = (x, fn) => { const e = document.getElementById(x); if(e) e.onclick = fn; };
   on('salBack', () => { SAL.openId = null; renderSalesView(); });
-  on('salPdf', () => salPrintInvoice(data));
+  on('salPdf', () => salPrintInvoice(data, 'tax'));
+  on('salPf', async () => { const r = await sb.rpc('sal_invoice_proforma', { p_id: id }); if(r.error) return purErr(r.error); data.invoice.pf_no = r.data; salPrintInvoice(data, 'proforma'); });
   on('salEdit', () => salInvoiceEditor(id));
-  on('salIssue', async () => { if(!confirm('Issue this invoice? It gets its invoice number and can no longer be edited.')) return; const r = await sb.rpc('sal_invoice_issue', { p_id: id }); if(r.error) return purErr(r.error); toast('Invoice ' + r.data + ' issued.'); salInvoiceView(id); });
+  on('salIssue', async () => { if(!confirm('Mark as sent? It becomes the final tax invoice with its invoice number, and can no longer be edited.')) return; const r = await sb.rpc('sal_invoice_issue', { p_id: id }); if(r.error) return purErr(r.error); toast('Invoice ' + r.data + ' marked as sent.'); salInvoiceView(id); });
   on('salRcpt', () => salReceiptModal(id, bal));
   on('salCancel', async () => {
     if(draft){ if(!confirm('Delete this draft invoice?')) return; const r = await sb.rpc('sal_invoice_cancel', { p_id: id, p_reason: '' }); if(r.error) return purErr(r.error); SAL.openId = null; return renderSalesView(); }
@@ -8133,21 +8164,22 @@ function salReceiptModal(id, bal){
     if(r.error) return purErr(r.error); closeModal(); toast('Receipt saved.'); salInvoiceView(id); };
 }
 /* ---- invoice PDF (CCI sample layout) ---- */
-function salPrintInvoice(d){
+function salPrintInvoice(d, mode){
+  const pf = mode === 'proforma';
   const inv = d.invoice, co = d.company, lines = d.lines, e = escapeHtml, f2 = salF2;
   const logoSrc = document.querySelector('.cci-doc-logo')?.src || '';
-  const issued = inv.status === 'issued', recv = Number(d.received), bal = Number(inv.total) - recv;
+  const issued = inv.status === 'issued' && !pf, recv = Number(d.received), bal = Number(inv.total) - recv;
   const dt = x => x ? new Date(x).toLocaleDateString('en-GB') : '';
   const bt = (inv.bill_to || '').split('\n'), billName = bt.shift() || '';
   const lineSac = lines.some(l => l.sac), tax = inv.gst_mode !== 'none' && co.gstin;
   const rows = lines.map(l => { const parts = String(l.description).split('\n'); return `<tr><td class="c">${l.seq}</td><td>${e(parts[0])}${parts.slice(1).map(x => '<br>' + e(x)).join('')}${l.sac ? '<br><span class="inv-mut">SAC: ' + e(l.sac) + '</span>' : ''}</td><td>${e(l.uom || '')}</td><td class="r">${f2(l.qty)}</td><td class="r">${f2(l.rate)}</td><td class="r">${f2(l.amount)}</td></tr>`; }).join('');
   const gstRows = inv.gst_mode === 'intra' ? `<div class="invt"><span>CGST (${inv.gst_pct / 2}%)</span><span>${f2(inv.cgst)}</span></div><div class="invt"><span>SGST (${inv.gst_pct / 2}%)</span><span>${f2(inv.sgst)}</span></div>` : inv.gst_mode === 'inter' ? `<div class="invt"><span>IGST (${inv.gst_pct}%)</span><span>${f2(inv.igst)}</span></div>` : '';
-  const live = inv.status === 'issued';
+  const live = pf || inv.status === 'issued';
   document.getElementById('printArea').innerHTML = `<div class="inv-doc">${live ? '' : `<div class="wo-doc-draftmark">${inv.status === 'cancelled' ? 'CANCELLED' : 'DRAFT'}</div>`}
     <div class="inv-box">
-      <div class="inv-head"><div class="inv-logo">${logoSrc ? `<img src="${logoSrc}">` : ''}</div><div class="inv-co"><div class="inv-coname">${e(co.name)}</div><div style="white-space:pre-line">${e(co.address || '')}${co.gstin ? '<br>GSTIN ' + e(co.gstin) : ''}</div></div><div class="inv-title">${tax ? 'TAX INVOICE' : 'INVOICE'}</div></div>
+      <div class="inv-head"><div class="inv-logo">${logoSrc ? `<img src="${logoSrc}">` : ''}</div><div class="inv-co"><div class="inv-coname">${e(co.name)}</div><div style="white-space:pre-line">${e(co.address || '')}${co.gstin ? '<br>GSTIN ' + e(co.gstin) : ''}</div></div><div class="inv-title">${pf ? 'PRO FORMA INVOICE' : (tax ? 'TAX INVOICE' : 'INVOICE')}</div></div>
       <div class="inv-meta"><div class="inv-metal"><table>
-        <tr><td>#</td><td><b>: ${e(inv.invoice_no || 'DRAFT')}</b></td></tr><tr><td>Invoice Date</td><td><b>: ${dt(inv.invoice_date)}</b></td></tr>${co.show_terms === false ? '' : `<tr><td>Terms</td><td><b>: ${e(inv.terms || '')}</b></td></tr><tr><td>Due Date</td><td><b>: ${dt(inv.due_date)}</b></td></tr>`}${inv.po_ref ? `<tr><td>P.O.#</td><td><b>: ${e(inv.po_ref)}</b></td></tr>` : ''}${inv.wo_ref ? `<tr><td>W.O.#</td><td><b>: ${e(inv.wo_ref)}</b></td></tr>` : ''}${inv.place_of_supply ? `<tr><td>Place Of Supply</td><td><b>: ${e(inv.place_of_supply)}</b></td></tr>` : ''}${inv.sac && !lineSac ? `<tr><td>SAC / HSN</td><td><b>: ${e(inv.sac)}</b></td></tr>` : ''}</table></div>
+        <tr><td>${pf ? 'Pro Forma #' : 'Invoice#'}</td><td><b>: ${e(pf ? (inv.pf_no || '') : (inv.invoice_no || 'DRAFT'))}</b></td></tr><tr><td>Invoice Date</td><td><b>: ${dt(inv.invoice_date)}</b></td></tr>${co.show_terms === false ? '' : `<tr><td>Terms</td><td><b>: ${e(inv.terms || '')}</b></td></tr><tr><td>Due Date</td><td><b>: ${dt(inv.due_date)}</b></td></tr>`}${inv.po_ref ? `<tr><td>P.O.#</td><td><b>: ${e(inv.po_ref)}</b></td></tr>` : ''}${inv.wo_ref ? `<tr><td>W.O.#</td><td><b>: ${e(inv.wo_ref)}</b></td></tr>` : ''}${inv.place_of_supply ? `<tr><td>Place Of Supply</td><td><b>: ${e(inv.place_of_supply)}</b></td></tr>` : ''}${inv.sac && !lineSac ? `<tr><td>SAC / HSN</td><td><b>: ${e(inv.sac)}</b></td></tr>` : ''}</table></div>
         <div class="inv-metar">${(inv.project_ref || inv.project_name) ? `<table>${inv.project_ref ? `<tr><td>CCI Project Reference</td><td><b>: ${e(inv.project_ref)}</b></td></tr>` : ''}${inv.project_name ? `<tr><td>Project</td><td><b>: ${e(inv.project_name)}</b></td></tr>` : ''}</table>` : ''}</div></div>
       <div class="inv-parties"><div class="inv-ph">Bill To</div><div class="inv-ph">${e(co.ship_label || 'Ship To')}</div>
         <div class="inv-pb"><b>${e(billName)}</b><div style="white-space:pre-line">${e(bt.join('\n'))}</div></div><div class="inv-pb" style="white-space:pre-line">${e(inv.ship_to || '')}</div></div>
@@ -8159,7 +8191,7 @@ function salPrintInvoice(d){
           <div class="inv-sign">${co.signatory ? `<div style="font-weight:600;margin-bottom:34px;color:#222">${e(co.signatory)}</div>` : ''}Authorized Signature</div></div></div>
     </div>
     <div class="inv-foot"><span>${co.form_code ? 'Client 01 Copy /Commercial Dept. 01 Copy/Projects 01 Copy' : e(co.footer_text || '')}</span><span>${e(co.form_code || '')}</span></div></div>`;
-  setTimeout(() => printWithFilename((inv.invoice_no || 'Draft invoice').replace(/[\/\\]/g, '-')), 100);
+  setTimeout(() => printWithFilename((pf ? 'Pro forma ' + (inv.pf_no || '') : (inv.invoice_no || 'Draft invoice')).replace(/[\/\\]/g, '-')), 100);
 }
 
 let toastTimer;
