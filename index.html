@@ -1763,6 +1763,35 @@ function deskState(){ return state.desk = state.desk || { tab:'indents', project
 function dkChip(s){ const [t,c] = DK_STAGE[s] || [s,'#888']; return `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;color:#fff;background:${c};white-space:nowrap">${t}</span>`; }
 function dkFlags(f){ return (f||[]).map(x => `<span style="display:inline-block;margin:1px 3px 1px 0;padding:1px 7px;border-radius:9px;font-size:10.5px;font-weight:600;background:#FDECEA;color:#9b2c20;white-space:nowrap">⚑ ${DK_FLAG[x]||x}</span>`).join(''); }
 const dkPayable = r => Math.max(Number(r.received), Number(r.invoiced)) - Number(r.paid);
+const PUR_INV_TYPES = { 'application/pdf':'pdf', 'image/jpeg':'jpg', 'image/png':'png', 'image/webp':'webp' };
+async function purInvUpload(file, poId){
+  if(!file) return null;
+  const ext = PUR_INV_TYPES[file.type];
+  if(!ext) throw new Error('Upload the invoice as a PDF or a photo (JPG / PNG).');
+  if(file.size > 10*1024*1024) throw new Error('That file is larger than 10 MB. Please upload a smaller one.');
+  const path = `invoices/${poId}/${Date.now()}.${ext}`;
+  const { error } = await sb.storage.from('pur-photos').upload(path, file, { contentType:file.type, upsert:false });
+  if(error) throw new Error('Could not upload the file: ' + error.message);
+  return path;
+}
+async function purInvOpen(path){
+  const w = window.open('', '_blank');
+  const { data, error } = await sb.storage.from('pur-photos').createSignedUrl(path, 300);
+  if(error || !data){ if(w) w.close(); return toast('Could not open the invoice file.', true); }
+  if(w) w.location = data.signedUrl; else location.href = data.signedUrl;
+}
+function purInvFileCell(i, canEdit){
+  return i.file_path ? `<button class="btn tiny" data-invview="${escapeHtml(i.file_path)}">📎 View</button>` + (canEdit ? ` <button class="btn tiny" data-invatt="${i.id}" data-po="${i.po_id}">Replace</button>` : '') : (canEdit ? `<button class="btn tiny" data-invatt="${i.id}" data-po="${i.po_id}">⬆ Upload PDF</button>` : '<span class="meta">—</span>');
+}
+function purInvWire(root, reload){
+  root.querySelectorAll('[data-invview]').forEach(b => b.onclick = () => purInvOpen(b.dataset.invview));
+  root.querySelectorAll('[data-invatt]').forEach(b => b.onclick = () => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,image/*';
+    inp.onchange = async () => { const f = inp.files[0]; if(!f) return;
+      try{ b.disabled = true; const path = await purInvUpload(f, b.dataset.po); const { error } = await sb.rpc('pur_inv_attach', { p_id: b.dataset.invatt, p_path: path }); if(error) throw error; toast('Invoice file saved.'); reload(); }
+      catch(e){ b.disabled = false; toast(e.message || 'Upload failed.', true); } };
+    inp.click(); });
+}
 function dkPhotoStrip(paths, label){
   if(!paths || !paths.length) return `<span class="meta" style="color:#C53030">No ${label}</span>`;
   return paths.map(p => `<img data-ph="${escapeHtml(p)}" alt="${label}" title="${label}" style="width:64px;height:64px;object-fit:cover;border:1px solid var(--paper-line);border-radius:6px;cursor:pointer;background:#EFEADC;margin-right:6px">`).join('');
@@ -1903,8 +1932,8 @@ async function deskPO(){
       ${lines.map((l,i) => `<tr><td>${i+1}</td><td>${escapeHtml(l.description)}</td><td>${escapeHtml(l.unit)}</td><td class="num">${fmtNum(l.qty)}</td><td class="num">${fmtNum(recv[l.id]||0)}</td><td class="num" style="${(rej[l.id]||0)>0?'color:var(--red)':''}">${(rej[l.id]||0)>0?fmtNum(rej[l.id]):'—'}</td><td class="num">${fmtNum(Math.max(0,l.qty-(recv[l.id]||0)))}</td><td class="num">${fmtNum(l.rate)}</td><td class="num">${fmtNum(l.gst_pct)}</td><td class="num">${fmtNum(l.qty*l.rate)}</td></tr>`).join('')}${Number(o.freight_amount) ? `<tr style="background:#F6F4EE"><td>${lines.length+1}</td><td>Transportation / Freight charges</td><td>LS</td><td class="num">1</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">${fmtNum(o.freight_amount)}</td><td class="num">${fmtNum(o.freight_gst_pct)}</td><td class="num">${fmtNum(o.freight_amount)}</td></tr>` : ''}</tbody></table></div>
       <div style="text-align:right;margin-top:6px">Basic ₹${fmtRs(o.total_basic)} + GST ₹${fmtRs(o.total_gst)} = <b>₹${fmtRs(o.total_amount)}</b></div></div>
     <div class="card"><h3 style="margin:0 0 8px">Goods received (${grns.length})</h3><div id="dkGrns">${grns.length ? '' : '<div class="meta">Nothing received yet.</div>'}</div></div>
-    <div class="card"><h3 style="margin:0 0 8px">Supplier invoices</h3><table class="wo-doc-table" style="width:100%;font-size:12.5px"><thead><tr><th style="text-align:left">Invoice no.</th><th>Date</th><th class="num">Total ₹</th><th class="num">Paid ₹</th><th class="num">Balance ₹</th></tr></thead><tbody>
-      ${invs.length ? invs.map(i => { const bal = Number(i.total)-Number(i.paid)-Number(i.in_pipeline); return `<tr><td style="font-weight:600">${escapeHtml(i.invoice_no)}</td><td>${purDate(i.invoice_date)}</td><td class="num">${fmtNum(i.total)}</td><td class="num">${fmtNum(i.paid)}${Number(i.in_pipeline)>0?`<div class="meta">+${fmtNum(i.in_pipeline)} pending</div>`:''}</td><td class="num" style="${bal>0.5?'font-weight:600':'color:#2F855A'}">${bal>0.5?fmtNum(bal):'✓ paid'}</td></tr>`; }).join('') : '<tr><td colspan="5" class="meta" style="text-align:center;padding:12px">No invoices entered yet.</td></tr>'}</tbody></table></div>
+    <div class="card"><h3 style="margin:0 0 8px">Supplier invoices</h3><table class="wo-doc-table" style="width:100%;font-size:12.5px"><thead><tr><th style="text-align:left">Invoice no.</th><th>Date</th><th class="num">Total ₹</th><th class="num">Paid ₹</th><th class="num">Balance ₹</th><th>Invoice file</th></tr></thead><tbody>
+      ${invs.length ? invs.map(i => { const bal = Number(i.total)-Number(i.paid)-Number(i.in_pipeline); return `<tr><td style="font-weight:600">${escapeHtml(i.invoice_no)}</td><td>${purDate(i.invoice_date)}</td><td class="num">${fmtNum(i.total)}</td><td class="num">${fmtNum(i.paid)}${Number(i.in_pipeline)>0?`<div class="meta">+${fmtNum(i.in_pipeline)} pending</div>`:''}</td><td class="num" style="${bal>0.5?'font-weight:600':'color:#2F855A'}">${bal>0.5?fmtNum(bal):'✓ paid'}</td><td style="white-space:nowrap">${purInvFileCell(i, canVerify())}</td></tr>`; }).join('') : '<tr><td colspan="6" class="meta" style="text-align:center;padding:12px">No invoices entered yet.</td></tr>'}</tbody></table></div>
     <div class="card"><h3 style="margin:0 0 8px">Revision history</h3>${revs.length ? revs.map(r => `<div style="border-bottom:1px solid #EEE9DB;padding:6px 0"><b>Rev ${r.rev}</b> <span class="meta">${purDate(r.changed_at)}</span> — ${escapeHtml(r.reason||'')}<div class="meta">${escapeHtml(r.summary||'')}</div></div>`).join('') : '<div class="meta">Original PO — no revisions.</div>'}</div>`;
   document.getElementById('dkBack').onclick = () => { D.openId = null; renderDeskView(); };
   const gb = document.getElementById('dkGrns');
@@ -1916,6 +1945,7 @@ async function deskPO(){
   const dl1 = document.getElementById('dkDownload'); if(dl1) dl1.onclick = () => purPrintPO(state.projects.find(x => x.id === o.project_id) || { name: o.ra_projects?.name || '' }, o, lines);
   const rv1 = document.getElementById('dkRevise'); if(rv1) rv1.onclick = () => deskReviseModal();
   const iv1 = document.getElementById('dkInv'); if(iv1) iv1.onclick = () => deskInvModal();
+  purInvWire(main, () => deskPO());
   const ct1 = document.getElementById('dkContact'); if(ct1){
     sb.from('staff_directory').select('ea_user_id,name,phone').eq('active', true).order('name').then(({ data }) => { const st = data || [];
       ct1.innerHTML = `<option value="">— none —</option>` + st.map(x => `<option value="${x.ea_user_id}" ${x.ea_user_id === o.contact_staff_id ? 'selected' : ''}>${escapeHtml(x.name)}</option>`).join('');
@@ -1987,14 +2017,15 @@ function deskInvModal(){
   const D = deskState(), { o, m } = D.cur;
   openModal(`<h3>Add supplier invoice — ${escapeHtml(o.po_no)}</h3><div class="wo-form-grid"><div class="field"><label>Supplier invoice no. *</label><input id="ivNo"></div><div class="field"><label>Invoice date</label><input type="date" id="ivDate" value="${new Date().toISOString().slice(0,10)}"></div>
     <div class="field"><label>Basic ₹ *</label><input type="number" step="0.01" min="0" id="ivBasic"></div><div class="field"><label>GST ₹</label><input type="number" step="0.01" min="0" id="ivGst" value="0"></div></div>
-    <div id="ivTot" style="margin:8px 0;font-weight:600"></div><div class="field"><label>Remarks</label><input id="ivRem"></div>
+    <div id="ivTot" style="margin:8px 0;font-weight:600"></div><div class="field"><label>Invoice file — PDF or photo (optional, max 10 MB)</label><input type="file" id="ivFile" accept="application/pdf,image/*"></div><div class="field"><label>Remarks</label><input id="ivRem"></div>
     <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="ivSave">Save invoice</button></div>`);
   const v = x => parseFloat(document.getElementById(x).value) || 0, tot = () => { document.getElementById('ivTot').textContent = 'Invoice total ₹' + fmtNum(v('ivBasic') + v('ivGst')); };
   ['ivBasic','ivGst'].forEach(x => document.getElementById(x).oninput = tot); tot();
   document.getElementById('ivSave').onclick = async () => {
     const total = v('ivBasic') + v('ivGst');
     if(m && Number(m.invoiced) + total > Number(m.received) + 1 && !confirm(`Invoiced total would become ₹${fmtRs(Number(m.invoiced) + total)} but goods received so far are only ₹${fmtRs(m.received)} (incl. GST).\n\nThe supplier may be billing for material not yet received. Save anyway?`)) return;
-    const { error } = await sb.rpc('pur_inv_save', { p: { po_id: o.id, invoice_no: document.getElementById('ivNo').value, invoice_date: document.getElementById('ivDate').value, basic: v('ivBasic'), gst: v('ivGst'), remarks: document.getElementById('ivRem').value } });
+    let fp = null; try{ fp = await purInvUpload(document.getElementById('ivFile').files[0], o.id); }catch(e){ return toast(e.message, true); }
+    const { error } = await sb.rpc('pur_inv_save', { p: { po_id: o.id, invoice_no: document.getElementById('ivNo').value, invoice_date: document.getElementById('ivDate').value, basic: v('ivBasic'), gst: v('ivGst'), remarks: document.getElementById('ivRem').value, file_path: fp } });
     if(error) return purErr(error); closeModal(); toast('Invoice saved.'); deskPO(); };
 }
 
@@ -3489,7 +3520,7 @@ async function purRenderPO(project, body){
       <div class="bd-card"><span class="qv-label">${purPayable(m) < -0.5 ? 'Advance not yet adjusted' : 'Payable now'}</span><div class="bd-value" style="${purPayable(m) > 0.5 ? 'color:var(--red)' : ''}">₹${fmtRs(Math.abs(purPayable(m)))}</div>${Number(m.in_pipeline) > 0 ? `<div style="font-size:10.5px;color:#8B8676">+ ₹${fmtRs(m.in_pipeline)} in approval / payment sheets</div>` : ''}</div></div>` : '';
   const invHtml = ['issued','closed'].includes(o.status) ? `<div style="display:flex;justify-content:space-between;align-items:center;margin:16px 0 6px"><h4 style="margin:0">Supplier invoices</h4>${canInv() ? '<button class="btn tiny primary" id="invAdd">+ Add invoice</button>' : ''}</div>
     <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:760px"><thead><tr><th style="text-align:left">Invoice no.</th><th>Date</th><th class="num">Basic ₹</th><th class="num">GST ₹</th><th class="num">Total ₹</th><th class="num">Paid ₹</th><th class="num">Balance ₹</th><th></th></tr></thead><tbody>
-    ${invs.length ? invs.map(i => { const bal = Number(i.total) - Number(i.paid) - Number(i.in_pipeline); return `<tr><td style="font-weight:600">${escapeHtml(i.invoice_no)}</td><td>${purDate(i.invoice_date)}</td><td class="num">${fmtNum(i.basic)}</td><td class="num">${fmtNum(i.gst)}</td><td class="num">${fmtNum(i.total)}</td><td class="num">${fmtNum(i.paid)}${Number(i.in_pipeline) > 0 ? '<div style="font-size:10px;color:#8B8676">+' + fmtNum(i.in_pipeline) + ' pending</div>' : ''}</td><td class="num" style="${bal > 0.5 ? 'font-weight:600' : 'color:#2F855A'}">${bal > 0.5 ? fmtNum(bal) : '✓ paid'}</td><td>${canPurApprove() || myRole === 'accounts' ? `<button class="btn tiny" data-invdel="${i.id}">Delete</button>` : ''}</td></tr>`; }).join('') : `<tr><td colspan="8" style="text-align:center;padding:14px;color:#8B8676">No invoices yet. Enter each supplier invoice here; accounts then raises the payment in the Payments app against it.</td></tr>`}</tbody></table></div>` : '';
+    ${invs.length ? invs.map(i => { const bal = Number(i.total) - Number(i.paid) - Number(i.in_pipeline); return `<tr><td style="font-weight:600">${escapeHtml(i.invoice_no)}</td><td>${purDate(i.invoice_date)}</td><td class="num">${fmtNum(i.basic)}</td><td class="num">${fmtNum(i.gst)}</td><td class="num">${fmtNum(i.total)}</td><td class="num">${fmtNum(i.paid)}${Number(i.in_pipeline) > 0 ? '<div style="font-size:10px;color:#8B8676">+' + fmtNum(i.in_pipeline) + ' pending</div>' : ''}</td><td class="num" style="${bal > 0.5 ? 'font-weight:600' : 'color:#2F855A'}">${bal > 0.5 ? fmtNum(bal) : '✓ paid'}</td><td style="white-space:nowrap">${purInvFileCell(i, canInv())} ${canPurApprove() || myRole === 'accounts' ? `<button class="btn tiny" data-invdel="${i.id}">Delete</button>` : ''}</td></tr>`; }).join('') : `<tr><td colspan="8" style="text-align:center;padding:14px;color:#8B8676">No invoices yet. Enter each supplier invoice here; accounts then raises the payment in the Payments app against it.</td></tr>`}</tbody></table></div>` : '';
   body.innerHTML = `
     <button class="btn tiny" id="poBack">← All POs</button>
     <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin:10px 0">
@@ -3512,6 +3543,7 @@ async function purRenderPO(project, body){
     ${grns.length ? `<h4 style="margin:14px 0 6px">Goods received against this PO</h4><div style="font-size:12.5px">${grns.map(g => `<div>• <b>${escapeHtml(g.grn_no)}</b> · ${purDate(g.grn_date)} · challan ${escapeHtml(g.challan_no||'—')} · vehicle ${escapeHtml(g.vehicle_no||'—')} · ${g.source==='site'?'entered at site':'entered by office'}</div>`).join('')}</div>` : ''}`;
   document.getElementById('poBack').onclick = () => { P.openId = null; renderPurchaseTab(project); };
   const ia = document.getElementById('invAdd'); if(ia) ia.onclick = () => purInvModal(project, o, m);
+  purInvWire(body, () => renderPurchaseTab(project));
   body.querySelectorAll('[data-invdel]').forEach(b => b.onclick = async () => { if(!confirm('Delete this invoice entry?')) return; const { error } = await sb.rpc('pur_inv_void', { p_id: b.dataset.invdel }); if(error) return purErr(error); toast('Invoice deleted.'); renderPurchaseTab(project); });
   const run = async (fn, okMsg) => { const { error } = await fn(); if(error) return purErr(error); if(okMsg) toast(okMsg); renderPurchaseTab(project); };
   body.querySelectorAll('[data-act]').forEach(b => b.onclick = async () => { const a = b.dataset.act;
@@ -3532,7 +3564,7 @@ function purInvModal(project, o, m){
   openModal(`<h3>Add supplier invoice — ${escapeHtml(o.po_no)}</h3>
     <div class="wo-form-grid"><div class="field"><label>Supplier invoice no. *</label><input id="ivNo"></div><div class="field"><label>Invoice date</label><input type="date" id="ivDate" value="${new Date().toISOString().slice(0,10)}"></div>
     <div class="field"><label>Basic amount ₹ *</label><input type="number" step="0.01" min="0" id="ivBasic"></div><div class="field"><label>GST ₹</label><input type="number" step="0.01" min="0" id="ivGst" value="0"></div></div>
-    <div id="ivTot" style="margin:8px 0;font-weight:600"></div><div class="field"><label>Remarks</label><input id="ivRem"></div>
+    <div id="ivTot" style="margin:8px 0;font-weight:600"></div><div class="field"><label>Invoice file — PDF or photo (optional, max 10 MB)</label><input type="file" id="ivFile" accept="application/pdf,image/*"></div><div class="field"><label>Remarks</label><input id="ivRem"></div>
     <div class="modal-actions"><button class="btn" id="ivCancel">Cancel</button><button class="btn primary" id="ivSave">Save invoice</button></div>`);
   const v = id => parseFloat(document.getElementById(id).value) || 0;
   const tot = () => { document.getElementById('ivTot').textContent = 'Invoice total ₹' + fmtNum(v('ivBasic') + v('ivGst')); };
@@ -3541,7 +3573,8 @@ function purInvModal(project, o, m){
   document.getElementById('ivSave').onclick = async () => {
     const total = v('ivBasic') + v('ivGst');
     if(m && Number(m.invoiced) + total > Number(m.received) + 1 && !confirm(`Invoiced total would become ₹${fmtRs(Number(m.invoiced) + total)} but goods received so far are only ₹${fmtRs(m.received)} (incl. GST).\n\nThe supplier may be billing for material not yet received. Save anyway?`)) return;
-    const { error } = await sb.rpc('pur_inv_save', { p: { po_id: o.id, invoice_no: document.getElementById('ivNo').value, invoice_date: document.getElementById('ivDate').value, basic: v('ivBasic'), gst: v('ivGst'), remarks: document.getElementById('ivRem').value } });
+    let fp = null; try{ fp = await purInvUpload(document.getElementById('ivFile').files[0], o.id); }catch(e){ return toast(e.message, true); }
+    const { error } = await sb.rpc('pur_inv_save', { p: { po_id: o.id, invoice_no: document.getElementById('ivNo').value, invoice_date: document.getElementById('ivDate').value, basic: v('ivBasic'), gst: v('ivGst'), remarks: document.getElementById('ivRem').value, file_path: fp } });
     if(error) return purErr(error); closeModal(); toast('Invoice saved.'); renderPurchaseTab(project); };
 }
 function purGrnModal(project, o, lines, recv){
