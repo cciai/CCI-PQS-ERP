@@ -8099,9 +8099,10 @@ async function salInvoiceEditor(id, preset){
   const E = SAL.ed = { lines: (lines.length ? lines : [{ description:'', uom:'', qty:'', rate:'' }]).map(l => ({ description: l.description || '', uom: l.uom || '', sac: l.sac || '', qty: l.qty === '' ? '' : Number(l.qty), debit: Number(l.rate) < 0, rate: l.rate === '' ? '' : Math.abs(Number(l.rate)) })) };
   const v = k => inv ? inv[k] : '';
   const terms = (inv && inv.terms) || 'Due on Receipt';
-  openWideModal(`<h3>${id ? 'Edit draft invoice' : 'New sales invoice'}</h3>
+  const sentEdit = !!(inv && inv.status === 'issued');
+  openWideModal(`<h3>${sentEdit ? 'Edit sent invoice — ' + escapeHtml(inv.invoice_no || '') : (id ? 'Edit draft invoice' : 'New sales invoice')}</h3>${sentEdit ? '<div class="wo-rate-note" style="margin-bottom:8px">This invoice has already been sent. Your change is recorded in the audit log with the previous version. The invoice number and issuing company stay the same, and the date must stay in the same financial year.</div>' : ''}
     <div class="wo-form-grid">
-      <div class="field"><label>Issuing company *</label><select id="siCo">${SAL.companies.filter(c => c.active || (inv && c.id === inv.company_id)).map(c => `<option value="${c.id}" ${inv && inv.company_id === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>
+      <div class="field"><label>Issuing company *</label><select id="siCo" ${sentEdit ? 'disabled' : ''}>${SAL.companies.filter(c => c.active || (inv && c.id === inv.company_id)).map(c => `<option value="${c.id}" ${inv && inv.company_id === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Customer * <a href="#" id="siNewCust" style="font-weight:600;margin-left:6px">＋ new</a></label><select id="siCust"><option value="">Select customer</option>${SAL.customers.map(c => `<option value="${c.id}" ${inv && inv.customer_id === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Project (optional)</label><select id="siProj"><option value="">—</option>${projects.map(p => `<option value="${p.id}" ${inv && inv.project_id === p.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Invoice date *</label><input type="date" id="siDate" value="${v('invoice_date') || today}"></div>
@@ -8121,7 +8122,7 @@ async function salInvoiceEditor(id, preset){
         <div class="field"><label>GST % (total)</label><input type="number" id="siPct" step="0.01" min="0" value="${inv && Number(inv.gst_pct) ? inv.gst_pct : 18}"></div><div class="field"><label>Default SAC / HSN (fills blank lines)</label><input id="siSac" value="${escapeHtml(v('sac') || '')}"></div></div>
         <div class="field"><label>Notes</label><textarea id="siNotes" rows="2">${escapeHtml(inv ? (inv.notes || '') : 'Thanks for your business.')}</textarea></div></div>
       <div id="siTot" style="background:#F7F4EC;border-radius:10px;padding:12px 14px"></div></div>
-    <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn" style="width:auto" id="siSave">Save draft</button><button class="btn primary" style="width:auto" id="siIssue">Save &amp; mark as sent</button></div>`);
+    <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn ${sentEdit ? 'primary' : ''}" style="width:auto" id="siSave">${sentEdit ? 'Save changes' : 'Save draft'}</button>${sentEdit ? '' : '<button class="btn primary" style="width:auto" id="siIssue">Save &amp; mark as sent</button>'}</div>`);
   const g = x => document.getElementById(x);
   const amt = l => Math.round((Number(l.qty) || 0) * (Number(l.rate) || 0) * (l.debit ? -1 : 1) * 100) / 100;
   const totals = () => {
@@ -8149,11 +8150,12 @@ async function salInvoiceEditor(id, preset){
   const payload = () => ({ id: id || null, company_id: g('siCo').value, customer_id: g('siCust').value, project_id: g('siProj').value || null, invoice_date: g('siDate').value, terms: g('siTerms').value, due_date: g('siDue').value || null, po_ref: g('siPo').value, project_ref: g('siRef').value, wo_ref: g('siWo').value, place_of_supply: g('siPos').value, project_name: g('siPname').value, bank_id: g('siBank').value || null, ship_to: g('siShip').value, gst_mode: g('siGst').value, gst_pct: g('siGst').value === 'none' ? 0 : g('siPct').value, sac: g('siSac').value, notes: g('siNotes').value,
     lines: E.lines.filter(l => String(l.description).trim()).map(l => ({ description: l.description, uom: l.uom, qty: Number(l.qty) || 0, rate: (Number(l.rate) || 0) * (l.debit ? -1 : 1), sac: (l.sac || '').trim() || g('siSac').value.trim() })) });
   const save = async issue => {
+    if(sentEdit && !confirm('This invoice has already been sent. Save these changes?')) return;
     const { data, error } = await sb.rpc('sal_invoice_save', { p: payload() }); if(error) return purErr(error);
-    let msg = 'Draft saved.';
+    let msg = sentEdit ? 'Changes saved.' : 'Draft saved.';
     if(issue){ if(!confirm('Mark as sent? It becomes the final tax invoice with its invoice number, and can no longer be edited.')) { closeModal(); SAL.openId = data; return renderSalesView(); } const r = await sb.rpc('sal_invoice_issue', { p_id: data }); if(r.error) return purErr(r.error); msg = 'Invoice ' + r.data + ' marked as sent.'; }
     closeModal(); toast(msg); SAL.openId = data; renderSalesView(); };
-  g('siSave').onclick = () => save(false); g('siIssue').onclick = () => save(true);
+  g('siSave').onclick = () => save(false); if(g('siIssue')) g('siIssue').onclick = () => save(true);
 }
 /* ---- invoice view ---- */
 async function salInvoiceView(id){
@@ -8169,6 +8171,7 @@ async function salInvoiceView(id){
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${inv.status !== 'cancelled' ? '<button class="btn tiny" style="width:auto" id="salPf">⬇ Pro forma invoice</button>' : ''}
         <button class="btn tiny" style="width:auto" id="salPdf" ${inv.invoice_no ? '' : 'disabled title="Available after Mark as sent"'}>⬇ Tax invoice</button>
+        ${issued && isOwner() ? '<button class="btn tiny" style="width:auto" id="salEdit" title="Owner only — changes are logged">✎ Edit invoice</button>' : ''}
         ${draft ? '<button class="btn tiny" style="width:auto" id="salEdit">✎ Edit</button><button class="btn tiny primary" style="width:auto" id="salIssue">Mark as sent</button>' : ''}
         ${issued ? '<button class="btn tiny primary" style="width:auto" id="salRcpt">＋ Record receipt</button>' : ''}
         ${inv.status !== 'cancelled' ? `<button class="btn tiny" style="width:auto;color:#C53030" id="salCancel">${draft ? 'Delete draft' : 'Cancel invoice'}</button>` : ''}</div></div>
