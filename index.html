@@ -420,7 +420,11 @@
 
   .overlay{ position:fixed; inset:0; background:rgba(10,15,25,0.55); display:none; align-items:center; justify-content:center; z-index:50; }
   .overlay.show{ display:flex; }
-  .modal{ background:#fff; border-radius:12px; padding:24px 26px; width:380px; max-width:90vw; box-shadow:0 30px 80px rgba(0,0,0,0.4); }
+  .modal{ background:#fff; border-radius:12px; padding:24px 26px; width:380px; max-width:90vw; max-height:92vh; overflow:auto; box-shadow:0 30px 80px rgba(0,0,0,0.4); }
+  .modal.wide .modal-actions{ position:sticky; bottom:-24px; background:#fff; padding:12px 0 2px; border-top:1px solid #EEE9DC; z-index:2; }
+  .co-grid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 16px; }
+  @media(max-width:700px){ .co-grid{ grid-template-columns:1fr; } .co-grid .span2, .co-grid .span3{ grid-column:auto; } }
+  .co-grid .span2{ grid-column:span 2; } .co-grid .span3{ grid-column:1 / -1; }
   .modal.wide{ width:min(1040px,94vw); max-width:94vw; max-height:90vh; overflow:auto; }
   .modal h3{ font-family:'Barlow Condensed',sans-serif; margin:0 0 16px; font-size:17px; }
   .radio-row{ display:flex; gap:10px; }
@@ -7990,11 +7994,11 @@ function salCompaniesTab(){
 function salCustomerModal(c, after){
   c = c || {};
   const f = (id, label, val, extra) => `<div class="field"><label>${label}</label><input id="${id}" value="${escapeHtml(val || '')}" ${extra || ''}></div>`;
-  openModal(`<h3>${c.id ? 'Edit customer' : 'Add customer'}</h3>
-    <div class="wo-form-grid">${f('cuName', 'Customer name *', c.name)}${f('cuContact', 'Contact person', c.contact_person)}</div>
+  openWideModal(`<h3>${c.id ? 'Edit customer' : 'Add customer'}</h3>
+    <div class="co-grid">${f('cuName', 'Customer name *', c.name)}${f('cuContact', 'Contact person', c.contact_person)}</div>
     <div class="field"><label>Address (building, street, area)</label><textarea id="cuAddr" rows="2">${escapeHtml(c.address || '')}</textarea></div>
-    <div class="wo-form-grid">${f('cuCity', 'City', c.city)}${f('cuState', 'State', c.state || 'Tamil Nadu')}${f('cuPin', 'Pincode', c.pincode)}${f('cuCountry', 'Country', c.country || 'India')}</div>
-    <div class="wo-form-grid">${f('cuGstin', 'GSTIN', c.gstin)}${f('cuPan', 'PAN', c.pan)}${f('cuPhone', 'Phone', c.phone)}${f('cuEmail', 'Email', c.email)}</div>
+    <div class="co-grid">${f('cuCity', 'City', c.city)}${f('cuState', 'State', c.state || 'Tamil Nadu')}${f('cuPin', 'Pincode', c.pincode)}${f('cuCountry', 'Country', c.country || 'India')}</div>
+    <div class="co-grid">${f('cuGstin', 'GSTIN', c.gstin)}${f('cuPan', 'PAN', c.pan)}${f('cuPhone', 'Phone', c.phone)}${f('cuEmail', 'Email', c.email)}</div>
     <div class="modal-actions">${c.id && !c.invoices ? '<button class="btn" id="cuDel" style="margin-right:auto;color:#C53030">Remove</button>' : ''}<button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="cuSave">Save customer</button></div>`);
   const g = id => document.getElementById(id).value;
   document.getElementById('cuSave').onclick = async () => {
@@ -8020,17 +8024,18 @@ function salBankModal(b){
 }
 function salCompanyModal(c){
   c = c || {};
-  const f = (id, label, val) => `<div class="field"><label>${label}</label><input id="${id}" value="${escapeHtml(val == null ? '' : val)}"></div>`;
-  openModal(`<h3>${c.id ? 'Edit company' : 'Add company'}</h3>
-    <div class="wo-form-grid">${f('coName', 'Company name *', c.name)}${f('coPrefix', 'Invoice number prefix * (e.g. CCIPRO)', c.series_prefix)}</div>
-    <div class="field"><label>Address (printed under the name)</label><textarea id="coAddr" rows="2">${escapeHtml(c.address || '')}</textarea></div>
-    <div class="wo-form-grid">${f('coPan', 'PAN', c.pan)}${f('coGstin', 'GSTIN (if registered)', c.gstin)}</div>
-    <div class="meta" style="margin-bottom:6px">Bank accounts are added from the company card (＋ Add bank) and chosen on each invoice.</div>
-    <div class="wo-form-grid">${f('coForm', 'Form code (printed in footer, optional)', c.form_code)}${f('coStart', 'Next invoice number in a new financial year starts at', c.start_no == null ? 1 : c.start_no)}</div>
-    <div class="wo-form-grid">${f('coSep', 'Between prefix and year (blank = none)', c.no_sep == null ? ' ' : c.no_sep)}${f('coPad', 'Digits in the serial (2 = 07, 3 = 041)', c.no_pad || 2)}${f('coSign', 'Signatory name (printed above Authorized Signature)', c.signatory)}${f('coShip', 'Label for site address on invoice', c.ship_label || 'Ship To')}</div>
-    <div class="field"><label>Footer line (optional)</label><input id="coFoot" value="${escapeHtml(c.footer_text || '')}" placeholder="This is a Computer Generated Invoice"></div>
-    <div style="display:flex;gap:18px;flex-wrap:wrap;margin:6px 0"><label><input type="checkbox" id="coRound" ${c.round_off ? 'checked' : ''}> Round total to nearest rupee</label><label><input type="checkbox" id="coTerms" ${c.show_terms === false ? '' : 'checked'}> Show terms &amp; due date</label><label><input type="checkbox" id="coBal" ${c.show_balance === false ? '' : 'checked'}> Show balance due</label></div>
-    <div class="meta">Numbers continue automatically within a financial year (Apr–Mar). The “starts at” value is used only for a financial year with no invoice issued yet.</div>
+  const f = (id, label, val, cls, ph) => `<div class="field ${cls || ''}"><label>${label}</label><input id="${id}" value="${escapeHtml(val == null ? '' : val)}" ${ph ? `placeholder="${escapeHtml(ph)}"` : ''}></div>`;
+  openWideModal(`<h3>${c.id ? 'Edit company' : 'Add company'}</h3>
+    <div class="co-grid">
+      ${f('coName', 'Company name *', c.name, 'span2')}${f('coPrefix', 'Invoice number prefix * (e.g. CCI)', c.series_prefix)}
+      <div class="field span2"><label>Address (printed under the name)</label><textarea id="coAddr" rows="3">${escapeHtml(c.address || '')}</textarea></div>
+      <div><div class="field">${'<label>PAN</label><input id="coPan" value="' + escapeHtml(c.pan || '') + '">'}</div><div class="field"><label>GSTIN (if registered)</label><input id="coGstin" value="${escapeHtml(c.gstin || '')}"></div></div>
+      ${f('coSep', 'Between prefix and year (blank = none)', c.no_sep == null ? ' ' : c.no_sep)}${f('coPad', 'Digits in serial (2 = 07, 3 = 041)', c.no_pad || 2)}${f('coStart', 'Next number in a new financial year', c.start_no == null ? 1 : c.start_no)}
+      ${f('coSign', 'Signatory name (above Authorized Signature)', c.signatory)}${f('coShip', 'Label for site address on invoice', c.ship_label || 'Ship To')}${f('coForm', 'Form code (footer, optional)', c.form_code)}
+      ${f('coFoot', 'Footer line (optional)', c.footer_text, 'span3', 'This is a Computer Generated Invoice')}
+      <div class="span3" style="display:flex;gap:22px;flex-wrap:wrap"><label><input type="checkbox" id="coRound" ${c.round_off ? 'checked' : ''}> Round total to nearest rupee</label><label><input type="checkbox" id="coTerms" ${c.show_terms === false ? '' : 'checked'}> Show terms &amp; due date</label><label><input type="checkbox" id="coBal" ${c.show_balance === false ? '' : 'checked'}> Show balance due</label></div>
+    </div>
+    <div class="meta" style="margin-top:8px">Bank accounts: use “＋ Add bank” on the company card; choose one on each invoice. Numbers continue automatically within a financial year (Apr–Mar); “Next number” applies only to a year with no invoice yet.</div>
     <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="coSave">Save company</button></div>`);
   const g = id => document.getElementById(id).value;
   document.getElementById('coSave').onclick = async () => {
