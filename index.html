@@ -1275,25 +1275,34 @@ async function loadSupplierLedger(supplierId){
   try{
     const { data, error } = await withRetry(() => sb.from('ra_payments').select('*, ra_projects(name)').eq('supplier_id', supplierId).order('date_paid', { ascending: false }));
     if(error){ toast(error.message, true); state.supLedgerPayments = []; } else state.supLedgerPayments = data || [];
+    const iv = await sb.rpc('pur_inv_list', { p_supplier: supplierId });
+    state.supLedgerInvoices = iv.error ? [] : (iv.data || []);
   } catch(err){ toast('Could not load the ledger — please try again.', true); console.error(err); state.supLedgerPayments = []; }
 }
 
 function renderSupplierLedger(){
-  const sp = state.viewingSupLedgerFor, pays = state.supLedgerPayments || [];
+  const sp = state.viewingSupLedgerFor, pays = state.supLedgerPayments || [], invs = state.supLedgerInvoices || [];
+  const billed = invs.reduce((t,i) => t + Number(i.total||0), 0), owed = invs.reduce((t,i) => t + Math.max(Number(i.total||0) - Number(i.paid||0), 0), 0);
   const paid = pays.reduce((t,p) => t + Number(p.amount_paid||0), 0), tds = pays.reduce((t,p) => t + Number(p.tds_amount||0), 0);
   const byCo = {}; pays.forEach(p => { const k = p.paying_company || 'Company not tagged'; byCo[k] = (byCo[k]||0) + Number(p.amount_paid||0) + Number(p.tds_amount||0); });
   const cell = (l, v, c) => `<div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">${l}</span><span style="font-size:16px;font-weight:700;${c?'color:'+c+';':''}">${v}</span></div>`;
   document.getElementById('main').innerHTML = `
     <button class="btn tiny" id="backToSupList" style="margin-bottom:14px;">← Back to Suppliers</button>
-    <div class="proj-header"><div><h1>${escapeHtml(sp.name)}</h1><div class="meta">${escapeHtml(sp.acct_code||'')} · Supplier ledger — payments made through the Payments app</div></div></div>
-    <div class="bill-summary" style="max-width:none; display:grid; grid-template-columns:repeat(4,1fr); gap:16px;">
+    <div class="proj-header"><div><h1>${escapeHtml(sp.name)}</h1><div class="meta">${escapeHtml(sp.acct_code||'')} · Supplier ledger — bills entered against POs and payments made through the Payments app</div></div></div>
+    <div class="bill-summary" style="max-width:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:16px;">
+      ${cell('Bills entered', invs.length)}
+      ${cell('Billed (incl. GST)', '₹'+fmtRs(billed))}
+      ${cell('Bills outstanding', '₹'+fmtRs(owed), owed > 0.5 ? 'var(--red)' : 'var(--green)')}
       ${cell('Payments', pays.length)}
       ${cell('Paid to Supplier', '₹'+fmtRs(paid), 'var(--green)')}
       ${cell('TDS Deducted', '₹'+fmtRs(tds), 'var(--steel)')}
       ${cell('Last Payment', pays[0] ? pays[0].date_paid+' · ₹'+fmtNum(pays[0].amount_paid) : '—')}
     </div>
     ${Object.keys(byCo).length ? `<div class="wo-rate-note" style="margin:12px 0;"><b>Paid by company:</b> ${Object.entries(byCo).map(([k,v]) => escapeHtml(k)+' ₹'+fmtNum(v)).join(' · ')}</div>` : ''}
-    <h4 class="wo-lines-title">Payments (${pays.length})</h4>
+    <h4 class="wo-lines-title">Bills (${invs.length})</h4>
+    ${invs.length ? `<div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:13px;min-width:640px"><thead><tr><th style="text-align:left">Invoice no.</th><th style="text-align:left">PO</th><th>Date</th><th class="num">Bill ₹</th><th class="num">Paid ₹</th><th class="num">Balance ₹</th><th>Invoice file</th></tr></thead><tbody>
+      ${invs.map(i => { const bal = Math.max(Number(i.total) - Number(i.paid), 0); return `<tr><td style="font-weight:600">${escapeHtml(i.invoice_no)}</td><td>${escapeHtml(i.po_no||'')}</td><td>${purDate(i.invoice_date)}</td><td class="num">${fmtNum(i.total)}</td><td class="num">${fmtNum(i.paid)}${Number(i.in_pipeline)>0?`<div class="meta">+${fmtNum(i.in_pipeline)} pending</div>`:''}</td><td class="num" style="${bal>0.5?'font-weight:600':'color:#2F855A'}">${bal>0.5?fmtNum(bal):'✓ paid'}</td><td>${i.file_path?`<button class="btn tiny" data-invview="${escapeHtml(i.file_path)}">📎 View</button>`:'<span class="meta">—</span>'}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="wo-lines-empty">No supplier bills entered yet. Bills added on a PO (Purchase Desk) appear here.</div>`}
+    <h4 class="wo-lines-title" style="margin-top:18px">Payments (${pays.length})</h4>
     ${pays.length ? `
       <div class="bitem-head" style="grid-template-columns:1fr 1fr 1.2fr 1fr 1fr 1.4fr;"><span>Date</span><span>Project</span><span>Paying Company</span><span>Paid</span><span>TDS</span><span>Reference</span></div>
       ${pays.map(p => `<div class="bitem" style="grid-template-columns:1fr 1fr 1.2fr 1fr 1fr 1.4fr;">
@@ -1306,6 +1315,7 @@ function renderSupplierLedger(){
       </div>`).join('')}
     ` : `<div class="wo-lines-empty">No payments yet. Payments marked Paid in the Payments app appear here automatically.</div>`}`;
   document.getElementById('backToSupList').onclick = () => { state.viewingSupLedgerFor = null; renderSuppliersView(); };
+  purInvWire(document.getElementById('main'), () => {});
 }
 
 /* ---------- TRACES flag + "share for Tally" (WhatsApp text) ---------- */
