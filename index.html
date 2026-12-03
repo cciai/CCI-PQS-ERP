@@ -1873,7 +1873,7 @@ function dkGrnCard(g, opts){
     ${g.verify_status==='query'&&g.verify_note?`<div class="grn-query">Query to site: ${escapeHtml(g.verify_note)}</div>`:''}
     ${canVerify()?`<div class="grn-actions">
       ${g.verify_status!=='verified'?`<button class="btn tiny grn-ok" data-gv="${g.id}">✔ Verify GRN</button><button class="btn tiny" data-gq="${g.id}">Raise query to site</button>`:`<span class="meta">Verified ${g.verified_at?purDate(g.verified_at):''}</span>`}
-      ${g.bill_status==='pending'?`<button class="btn tiny" data-gb="${g.id}">📄 Original bill received</button>`:''}${g.bill_status==='pending'&&myRole==='owner'?`<button class="btn tiny grn-quiet" data-gw="${g.id}">Waive bill</button>`:''}</div>`:''}</div>`;
+      ${g.bill_status==='pending'?`<button class="btn tiny" data-gb="${g.id}">📄 Original bill received</button>`:''}${canInv()?`<button class="btn tiny" data-gi="${g.po_id}">＋ Add supplier invoice</button>`:''}${g.bill_status==='pending'&&myRole==='owner'?`<button class="btn tiny grn-quiet" data-gw="${g.id}">Waive bill</button>`:''}</div>`:''}</div>`;
 }
 function dkWireGrn(root, reload){
   root.querySelectorAll('[data-gv]').forEach(b => b.onclick = async () => { const { error } = await sb.rpc('pur_grn_verify', { p_id: b.dataset.gv, p_action: 'verified', p_note: null }); if(error) return purErr(error); toast('GRN verified.'); reload(); });
@@ -1881,6 +1881,13 @@ function dkWireGrn(root, reload){
     document.getElementById('dkQs').onclick = async () => { const { error } = await sb.rpc('pur_grn_verify', { p_id: b.dataset.gq, p_action: 'query', p_note: document.getElementById('dkQn').value }); if(error) return purErr(error); closeModal(); toast('Query sent to site.'); reload(); }; });
   root.querySelectorAll('[data-gb]').forEach(b => b.onclick = async () => { const { error } = await sb.rpc('pur_grn_bill', { p_id: b.dataset.gb, p_action: 'received', p_note: null }); if(error) return purErr(error); toast('Original bill marked received.'); reload(); });
   root.querySelectorAll('[data-gw]').forEach(b => b.onclick = async () => { if(!confirm('Waive the original bill for this GRN?')) return; const { error } = await sb.rpc('pur_grn_bill', { p_id: b.dataset.gw, p_action: 'waived', p_note: 'Waived by owner' }); if(error) return purErr(error); toast('Bill waived.'); reload(); });
+  root.querySelectorAll('[data-gi]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const [po, mn] = await Promise.all([ sb.from('pur_po').select('*').eq('id', b.dataset.gi).single(), sb.rpc('pur_po_money', { p_po: b.dataset.gi }) ]);
+    b.disabled = false;
+    if(po.error || !po.data) return toast('Could not open the PO.', true);
+    if(!['issued','closed'].includes(po.data.status)) return toast('Invoices can be added only to an issued PO.', true);
+    deskInvModal(po.data, (mn.data || [])[0], reload); });
   dkHydratePhotos(root);
 }
 async function deskQueue(scope){
@@ -2014,8 +2021,8 @@ function deskReviseModal(){
     const { data, error } = await sb.rpc('pur_po_revise', { p_id: o.id, p: { reason: document.getElementById('rvWhy').value, delivery_date: document.getElementById('rvDate').value || null, lines: ls } });
     if(error) return purErr(error); closeModal(); toast(data === 'pending' ? 'Revision sent for approval.' : 'PO revised.'); deskPO(); };
 }
-function deskInvModal(){
-  const D = deskState(), { o, m } = D.cur;
+function deskInvModal(o0, m0, after){
+  const D = deskState(), o = o0 || D.cur.o, m = o0 ? m0 : D.cur.m;
   openModal(`<h3>Add supplier invoice — ${escapeHtml(o.po_no)}</h3><div class="wo-form-grid"><div class="field"><label>Supplier invoice no. *</label><input id="ivNo"></div><div class="field"><label>Invoice date</label><input type="date" id="ivDate" value="${new Date().toISOString().slice(0,10)}"></div>
     <div class="field"><label>Basic ₹ *</label><input type="number" step="0.01" min="0" id="ivBasic"></div><div class="field"><label>GST ₹</label><input type="number" step="0.01" min="0" id="ivGst" value="0"></div></div>
     <div id="ivTot" style="margin:8px 0;font-weight:600"></div><div class="field"><label>Invoice file — PDF or photo (optional, max 10 MB)</label><input type="file" id="ivFile" accept="application/pdf,image/*"></div><div class="field"><label>Remarks</label><input id="ivRem"></div>
@@ -2027,7 +2034,7 @@ function deskInvModal(){
     if(m && Number(m.invoiced) + total > Number(m.received) + 1 && !confirm(`Invoiced total would become ₹${fmtRs(Number(m.invoiced) + total)} but goods received so far are only ₹${fmtRs(m.received)} (incl. GST).\n\nThe supplier may be billing for material not yet received. Save anyway?`)) return;
     let fp = null; try{ fp = await purInvUpload(document.getElementById('ivFile').files[0], o.id); }catch(e){ return toast(e.message, true); }
     const { error } = await sb.rpc('pur_inv_save', { p: { po_id: o.id, invoice_no: document.getElementById('ivNo').value, invoice_date: document.getElementById('ivDate').value, basic: v('ivBasic'), gst: v('ivGst'), remarks: document.getElementById('ivRem').value, file_path: fp } });
-    if(error) return purErr(error); closeModal(); toast('Invoice saved.'); deskPO(); };
+    if(error) return purErr(error); closeModal(); toast('Invoice saved.'); (after || deskPO)(); };
 }
 
 /* CCI indent reader: parser + deterministic matcher */
