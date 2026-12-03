@@ -557,6 +557,34 @@
   .grn-actions .btn.tiny{width:auto;padding:8px 14px;font-size:12.5px;border-radius:8px}
   .grn-actions .grn-ok{background:#2F855A;color:#fff;border-color:#2F855A}
   .grn-actions .grn-quiet{color:#8B8676}
+  /* Head-office dashboard */
+  .dash-wrap{ max-width:1240px; padding-bottom:48px; }
+  .dash-hero{ background:linear-gradient(135deg,#1B2A4A 0%,#2B4170 100%); color:#fff; border-radius:16px; padding:30px 36px; margin-bottom:26px; box-shadow:0 8px 28px rgba(27,42,74,.18); }
+  .dash-greet{ font:700 32px 'Barlow Condensed',sans-serif; letter-spacing:.01em; }
+  .dash-date{ font-size:13px; opacity:.7; margin-top:3px; }
+  .dash-acts{ display:flex; gap:8px; flex-wrap:wrap; }
+  .dash-act{ background:rgba(255,255,255,.12); color:#fff; border:1px solid rgba(255,255,255,.22); border-radius:999px; padding:8px 16px; font:600 13px 'Barlow',sans-serif; cursor:pointer; }
+  .dash-act:hover{ background:rgba(255,255,255,.22); }
+  .dash-quote{ margin-top:22px; font-size:17px; line-height:1.6; font-style:italic; max-width:860px; }
+  .dash-ref{ font-size:12.5px; opacity:.72; margin-top:8px; }
+  .dash-sec{ font:700 12px 'Barlow',sans-serif; text-transform:uppercase; letter-spacing:.12em; color:#8B8676; margin:4px 0 12px; }
+  .dash-tiles{ display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:18px; margin-bottom:26px; }
+  .dash-tile{ background:#fff; border:1px solid #E3DDD0; border-radius:14px; padding:20px 24px; }
+  .dash-tile .l{ font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:#8B8676; font-weight:600; }
+  .dash-tile .v{ font:700 31px 'Barlow Condensed',sans-serif; margin-top:6px; }
+  .dash-tile .v.bad{ color:#C53030; } .dash-tile .v.good{ color:#2F855A; }
+  .dash-tile .s{ font-size:12px; color:#8B8676; margin-top:4px; }
+  .dash-cols{ display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:20px; align-items:start; }
+  @media(max-width:900px){ .dash-cols{ grid-template-columns:1fr; } .dash-hero{ padding:22px 20px; } }
+  .dash-card{ background:#fff; border:1px solid #E3DDD0; border-radius:14px; padding:22px 26px; }
+  .dash-card h3{ margin:0 0 16px; font:700 12px 'Barlow',sans-serif; text-transform:uppercase; letter-spacing:.1em; color:#8B8676; }
+  .dash-bar{ margin-bottom:16px; } .dash-bar .t{ display:flex; justify-content:space-between; gap:12px; font-size:13.5px; margin-bottom:6px; }
+  .dash-bar .trk{ position:relative; height:10px; background:#F0EBDF; border-radius:6px; }
+  .dash-bar .fil{ position:absolute; left:0; top:0; bottom:0; border-radius:6px; }
+  .dash-alert{ padding:12px 14px; border-radius:10px; font-size:13.5px; line-height:1.5; margin-bottom:8px; }
+  .dash-alert.red{ background:#FDECEC; color:#8B1D1D; } .dash-alert.amber{ background:#FFF6E0; color:#7A5300; } .dash-alert.ok{ background:#E9F6EE; color:#1F6B43; font-weight:600; }
+  .dash-site{ display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid #F0EBDF; font-size:13.5px; cursor:pointer; }
+  .dash-site:last-child{ border-bottom:0; } .dash-site .dot{ width:10px; height:10px; border-radius:50%; background:#D9D2BD; } .dash-site .dot.on{ background:#2F855A; }
   /* Sales invoice page */
   .sv-wrap{ max-width:1180px; padding-bottom:40px; }
   .sv-actions{ display:flex; gap:28px; flex-wrap:wrap; align-items:center; margin-bottom:24px; }
@@ -646,7 +674,8 @@
       <button class="signout" id="signOutBtn">Sign out</button>
     </div>
     <div class="app-nav">
-      <button class="app-nav-btn active" id="navProjects"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg> Projects</button>
+      <button class="app-nav-btn" id="navDashboard" style="display:none"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><path d="M3 12 12 3l9 9"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg> Dashboard</button>
+      <button class="app-nav-btn" id="navProjects"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg> Projects</button>
       <button class="app-nav-btn" id="navSubcontractors"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg> Subcontractors</button>
       <button class="app-nav-btn" id="navSuppliers"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg> Suppliers</button>
       <button class="app-nav-btn" id="navBrs" style="display:none"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16M8 14h13"/></svg> BRS</button>
@@ -1101,6 +1130,11 @@ async function showApp(){
   document.getElementById('whoName').textContent = myName || '—';
   document.getElementById('whoRole').textContent = myRole;
   setupRoleTest();
+  const headOffice = myRole === 'owner' || myRole === 'qs' || myRole === 'accounts';
+  const navDashEl = document.getElementById('navDashboard');
+  navDashEl.style.display = headOffice ? '' : 'none';
+  navDashEl.onclick = () => { state.selectedProjectId = null; renderProjectList(); switchAppView('dashboard'); };
+  if(headOffice) state.appView = 'dashboard';
   document.getElementById('navProjects').onclick = () => {
     state.selectedProjectId = null;
     renderProjectList();
@@ -1121,7 +1155,7 @@ async function showApp(){
   navUsersEl.style.display = isOwner() ? '' : 'none';
   navUsersEl.onclick = () => switchAppView('users');
   await loadProjects();
-  switchAppView('projects');
+  switchAppView(headOffice ? 'dashboard' : 'projects');
 }
 
 /* ============================================================================
@@ -1517,6 +1551,7 @@ function renderSupplierForm(){
 
 function switchAppView(view){
   state.appView = view;
+  document.getElementById('navDashboard').classList.toggle('active', view === 'dashboard');
   document.getElementById('navProjects').classList.toggle('active', view === 'projects');
   document.getElementById('navSubcontractors').classList.toggle('active', view === 'subcontractors');
   document.getElementById('navSuppliers').classList.toggle('active', view === 'suppliers');
@@ -1541,6 +1576,8 @@ function switchAppView(view){
     renderDeskView();
   } else if(view === 'sales'){
     renderSalesView();
+  } else if(view === 'dashboard'){
+    renderDashboardView();
   } else {
     renderMain();
   }
@@ -2661,6 +2698,7 @@ async function loadProjectDetail(projectId){
   // the sidebar in sync regardless of caller.
   state.appView = 'projects';
   document.getElementById('navProjects').classList.add('active');
+  document.getElementById('navDashboard').classList.remove('active');
   document.getElementById('navSubcontractors').classList.remove('active');
   document.getElementById('navSuppliers').classList.remove('active');
   document.getElementById('navUsers').classList.remove('active');
@@ -2924,51 +2962,65 @@ const HOME_MOTIVATION = [   // everyone else — general, not scripture
  ['Consistency beats intensity. Show up and do the basics well.', 'CCI'] ];
 function homeFinFetch(){
   return (async () => { try{
-    const [iv, bal, bk] = await Promise.all([ sb.rpc('sal_invoice_list', {}), brsBalancesMap(), sb.from('pay_bank_accounts').select('id').eq('is_active', true) ]);
+    const [iv, bal, bk] = await Promise.all([ sb.rpc('sal_invoice_list', {}), brsBalancesMap(), sb.from('pay_bank_accounts').select('id,company').eq('is_active', true) ]);
     const today = new Date(new Date().toDateString()), issued = (iv.data || []).filter(i => i.status === 'issued');
     const bal_ = i => Number(i.stmt ? i.stmt.receivable : i.total) - Number(i.received);
     const od = issued.filter(i => bal_(i) > 0.5 && i.due_date && new Date(i.due_date) < today);
-    const ids = new Set((bk.data || []).map(b => b.id)); let cash = 0, asOn = '', missing = 0;
-    ids.forEach(id => { const l = bal.latest[id]; if(l){ cash += Number(l.closing); if(l.period_to > asOn) asOn = l.period_to; } else missing++; });
-    return { cash, asOn, missing, out: issued.reduce((a, i) => a + Math.max(0, bal_(i)), 0), od, odAmt: od.reduce((a, i) => a + bal_(i), 0), bal_ };
+    let cash = 0, asOn = '', missing = 0; const byCo = {};
+    (bk.data || []).forEach(b => { const l = bal.latest[b.id]; if(l){ const v = Number(l.closing); cash += v; byCo[b.company || 'Other'] = (byCo[b.company || 'Other'] || 0) + v; if(l.period_to > asOn) asOn = l.period_to; } else missing++; });
+    return { cash, asOn, missing, byCo, out: issued.reduce((a, i) => a + Math.max(0, bal_(i)), 0), od, odAmt: od.reduce((a, i) => a + bal_(i), 0), bal_ };
   }catch(e){ console.error(e); return null; } })();
 }
-async function homeInsights(summaries, dlrToday, renderId){
-  const el = document.getElementById('homeInsights'); if(!el) return;
-  const owner = myRole === 'owner' || myRole === 'accounts', projs = state.projects.filter(p => !p.is_overhead);
-  const rows = projs.map(p => { const x = summaries[p.id] || {}; return { p, b: Number(x.total_budget_value || 0), bl: Number(x.total_billed_value || 0) }; });
-  const tB = rows.reduce((a, r) => a + r.b, 0), tBl = rows.reduce((a, r) => a + r.bl, 0);
-  const dlrOk = projs.filter(p => dlrToday.has(p.id)).length;
-  const stat = (l, v, c, sub) => `<div class="sv-stat"><div class="l">${l}</div><div class="v" style="${c ? 'color:' + c : ''}">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
-  const fin = owner ? await (state.homeFinP || homeFinFetch()) : null;
-  if(renderId !== state.homeDashboardRenderId) return;
+async function renderDashboardView(){
+  const main = document.getElementById('main'), rid = ++state.homeDashboardRenderId;
+  const money = myRole === 'owner' || myRole === 'accounts';
   const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
   const dn = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 864e5), pool = myRole === 'owner' ? HOME_VERSES : HOME_MOTIVATION, q = pool[dn % pool.length];
   const first = (myName || '').split(' ')[0];
-  const hero = `<div style="background:linear-gradient(135deg,#1B2A4A,#2B4170);color:#fff;border-radius:14px;padding:26px 32px;margin-bottom:20px"><div style="font:700 26px 'Barlow Condensed',sans-serif;letter-spacing:.01em">${greet}${first ? ', ' + escapeHtml(first) : ''}</div><div style="font-size:12.5px;opacity:.7;margin-top:2px">${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div><div style="margin-top:16px;font-size:16px;line-height:1.55;font-style:italic;max-width:820px">“${escapeHtml(q[0])}”</div><div style="font-size:12.5px;opacity:.75;margin-top:6px">— ${escapeHtml(q[1])}</div></div>`;
-  const pct = tB > 0 ? tBl / tB * 100 : 0;
-  const top = rows.filter(r => r.b > 0 || r.bl > 0).sort((a, b) => b.bl - a.bl).slice(0, 8), mx = Math.max(...top.map(r => Math.max(r.b, r.bl)), 1);
-  const noDlr = projs.filter(p => !dlrToday.has(p.id));
+  const go = id => `document.getElementById('${id}').click()`;
+  const act = (id, label, show) => show ? `<button class="dash-act" onclick="${go(id)}">${label}</button>` : '';
+  main.innerHTML = `<div class="dash-wrap">
+    <div class="dash-hero"><div style="display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:flex-start"><div><div class="dash-greet">${greet}${first ? ', ' + escapeHtml(first) : ''}</div><div class="dash-date">${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div>
+      <div class="dash-acts">${act('navProjects', 'Projects', true)}${act('navBrs', 'Bank &amp; BRS', money)}${act('navSales', 'Sales invoices', money && canSales())}${act('navDesk', 'Purchase desk', canDesk())}${act('navPayments', 'Payments', true)}</div></div>
+      <div class="dash-quote">“${escapeHtml(q[0])}”</div><div class="dash-ref">— ${escapeHtml(q[1])}</div></div>
+    <div id="dashBody"><div class="loading">Loading your dashboard…</div></div></div>`;
+  const finP = money ? homeFinFetch() : Promise.resolve(null);
+  const ps = state.projects.filter(p => !p.is_overhead), todayStr = new Date().toISOString().slice(0, 10);
+  const [sm, dl, fin] = await Promise.all([ takePf('summ') || withRetry(() => sb.from('ra_project_budget_summary').select('*')), takePf('dlr') || withRetry(() => sb.from('ra_dlr_day_status').select('project_id').eq('entry_date', todayStr)), finP ].map(p => Promise.resolve(p).catch(e => { console.error(e); return null; })));
+  if(rid !== state.homeDashboardRenderId || state.appView !== 'dashboard') return;
+  const summ = {}; ((sm && sm.data) || []).forEach(x => summ[x.project_id] = x);
+  const dlrOn = new Set(((dl && dl.data) || []).map(x => x.project_id));
+  const rows = ps.map(p => { const x = summ[p.id] || {}; return { p, b: Number(x.total_budget_value || 0), bl: Number(x.total_billed_value || 0) }; });
+  const tB = rows.reduce((a, r) => a + r.b, 0), tBl = rows.reduce((a, r) => a + r.bl, 0), pct = tB > 0 ? tBl / tB * 100 : 0;
+  const dlrOk = ps.filter(p => dlrOn.has(p.id)).length, noDlr = ps.filter(p => !dlrOn.has(p.id));
   const stale = fin && fin.asOn ? Math.round((new Date(new Date().toDateString()) - new Date(fin.asOn)) / 864e5) : null;
+  const tile = (l, v, sub, cls) => `<div class="dash-tile"><div class="l">${l}</div><div class="v ${cls || ''}">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
   const alerts = [];
   if(fin){
-    if(fin.od.length) alerts.push(`<b>${fin.od.length} overdue invoice${fin.od.length > 1 ? 's' : ''}</b> — ₹${fmtRs(fin.odAmt)} to collect`);
-    if(stale === null) alerts.push('Bank balances not uploaded yet — use BRS ▸ Upload fund position');
-    else if(stale > 1) alerts.push(`Bank balances are ${stale} days old (as on ${fin.asOn}) — upload today's fund position`);
+    if(fin.od.length) alerts.push(['red', `<b>${fin.od.length} overdue invoice${fin.od.length > 1 ? 's' : ''}</b> — ₹${fmtRs(fin.odAmt)} to collect`]);
+    if(stale === null) alerts.push(['amber', 'Bank balances not uploaded yet — open Bank &amp; BRS and use Upload fund position']);
+    else if(stale > 1) alerts.push(['amber', `Bank balances are ${stale} days old (as on ${purDate(fin.asOn)}) — upload today's fund position`]);
   }
-  if(noDlr.length) alerts.push(`<b>${noDlr.length} of ${projs.length} sites</b> have not submitted today's Daily Labour Report: ${noDlr.slice(0, 5).map(p => escapeHtml(p.name)).join(', ')}${noDlr.length > 5 ? '…' : ''}`);
-  el.innerHTML = hero + `<div class="sv-stats" style="margin-bottom:18px">
-      ${owner && fin ? stat('Bank balance', '₹' + fmtRs(fin.cash), '', fin.asOn ? 'as on ' + purDate(fin.asOn) + (fin.missing ? ' · ' + fin.missing + ' bank(s) missing' : '') : 'not uploaded') : ''}
-      ${owner && fin ? stat('Receivable outstanding', '₹' + fmtRs(fin.out), '', 'from sent invoices, after TDS/retention') : ''}
-      ${owner && fin ? stat('Overdue', '₹' + fmtRs(fin.odAmt), fin.odAmt > 0.5 ? '#C53030' : '#2F855A', fin.od.length + ' invoice' + (fin.od.length === 1 ? '' : 's')) : ''}
-      ${stat('Billing progress', pct.toFixed(1) + '%', '', '₹' + fmtRs(tBl) + ' of ₹' + fmtRs(tB))}
-      ${stat('Balance to bill', '₹' + fmtRs(Math.max(0, tB - tBl)), '', projs.length + ' active projects')}
-      ${stat("Today's DLR", dlrOk + ' / ' + projs.length, dlrOk === projs.length && projs.length ? '#2F855A' : '', 'sites reported')}</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px">
-      <div class="sv-card" style="margin:0"><h3>Budget vs billed — by project</h3>${top.length ? top.map(r => `<div style="margin-bottom:14px;cursor:pointer" data-hp="${r.p.id}"><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px"><span style="font-weight:600">${escapeHtml(r.p.name)}</span><span class="meta">₹${fmtRs(r.bl)} / ₹${fmtRs(r.b)}${r.b > 0 ? ' · ' + (r.bl / r.b * 100).toFixed(0) + '%' : ''}</span></div><div style="position:relative;height:9px;background:#EFEADB;border-radius:5px"><div style="position:absolute;inset:0 auto 0 0;width:${r.b / mx * 100}%;background:#D9D2BD;border-radius:5px"></div><div style="position:absolute;inset:0 auto 0 0;width:${r.bl / mx * 100}%;background:${r.b > 0 && r.bl > r.b ? '#C53030' : '#2F855A'};border-radius:5px"></div></div></div>`).join('') : '<div class="meta">No budgets entered yet.</div>'}<div class="meta" style="font-size:11.5px">Grey = budget · Green = billed (red if billed exceeds budget)</div></div>
-      <div class="sv-card" style="margin:0"><h3>Needs attention</h3>${alerts.length ? alerts.map(a => `<div style="padding:11px 0;border-bottom:1px solid #F0EBDF;font-size:13.5px;line-height:1.5">⚠ ${a}</div>`).join('') : '<div style="padding:8px 0;color:#2F855A;font-weight:600">✓ All clear — nothing needs attention right now.</div>'}
-        ${fin && fin.od.length ? `<div style="margin-top:14px"><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px">Largest overdue</div>${fin.od.sort((a, b) => fin.bal_(b) - fin.bal_(a)).slice(0, 4).map(i => `<div style="display:flex;justify-content:space-between;font-size:13px;padding:5px 0"><span>${escapeHtml(i.customer_name)} · ${escapeHtml(i.invoice_no || '')}</span><span style="color:#C53030;font-weight:600">₹${fmtRs(fin.bal_(i))}</span></div>`).join('')}</div>` : ''}</div></div>`;
-  el.querySelectorAll('[data-hp]').forEach(x => x.onclick = () => loadProjectDetail(x.dataset.hp));
+  if(noDlr.length) alerts.push(['amber', `<b>${noDlr.length} of ${ps.length} sites</b> have not sent today's Daily Labour Report`]);
+  const top = rows.filter(r => r.b > 0 || r.bl > 0).sort((a, b) => b.bl - a.bl).slice(0, 8), mx = Math.max(...top.map(r => Math.max(r.b, r.bl)), 1);
+  const coRows = fin ? Object.entries(fin.byCo).sort((a, b) => b[1] - a[1]) : [], cmx = Math.max(...coRows.map(c => c[1]), 1);
+  document.getElementById('dashBody').innerHTML = `
+    ${fin ? `<div class="dash-sec">Cash &amp; receivables</div><div class="dash-tiles">
+      ${tile('Bank balance', '₹' + fmtRs(fin.cash), fin.asOn ? 'as on ' + purDate(fin.asOn) + (fin.missing ? ' · ' + fin.missing + ' bank(s) not uploaded' : '') : 'not uploaded yet')}
+      ${tile('Receivable outstanding', '₹' + fmtRs(fin.out), 'sent invoices, after TDS &amp; retention')}
+      ${tile('Overdue', '₹' + fmtRs(fin.odAmt), fin.od.length + ' invoice' + (fin.od.length === 1 ? '' : 's'), fin.odAmt > 0.5 ? 'bad' : 'good')}</div>
+      ${coRows.length ? `<div class="dash-card" style="margin-bottom:26px"><h3>Bank balance by company</h3>${coRows.map(([n, v]) => `<div class="dash-bar"><div class="t"><span>${escapeHtml(n)}</span><b>₹${fmtRs(v)}</b></div><div class="trk"><div class="fil" style="width:${Math.max(2, v / cmx * 100)}%;background:#2B4170"></div></div></div>`).join('')}</div>` : ''}` : ''}
+    <div class="dash-sec">Projects &amp; billing</div><div class="dash-tiles">
+      ${tile('Billing progress', pct.toFixed(1) + '%', '₹' + fmtRs(tBl) + ' of ₹' + fmtRs(tB) + ' budget')}
+      ${tile('Balance to bill', '₹' + fmtRs(Math.max(0, tB - tBl)), ps.length + ' active projects')}
+      ${tile("Today's Daily Labour Reports", dlrOk + ' / ' + ps.length, 'sites reported', dlrOk === ps.length && ps.length ? 'good' : '')}</div>
+    <div class="dash-cols">
+      <div class="dash-card"><h3>Budget vs billed</h3>${top.length ? top.map(r => `<div class="dash-bar" style="cursor:pointer" data-hp="${r.p.id}"><div class="t"><span>${escapeHtml(r.p.name)}</span><span class="meta">₹${fmtRs(r.bl)} / ₹${fmtRs(r.b)}${r.b > 0 ? ' · ' + (r.bl / r.b * 100).toFixed(0) + '%' : ''}</span></div><div class="trk"><div class="fil" style="width:${r.b / mx * 100}%;background:#D9D2BD"></div><div class="fil" style="width:${r.bl / mx * 100}%;background:${r.b > 0 && r.bl > r.b ? '#C53030' : '#2F855A'}"></div></div></div>`).join('') : '<div class="meta">No budgets entered yet.</div>'}<div class="meta" style="font-size:11.5px;margin-top:4px">Grey = budget · Green = billed · Red = billed beyond budget</div></div>
+      <div style="display:flex;flex-direction:column;gap:20px">
+        <div class="dash-card"><h3>Needs attention</h3>${alerts.length ? alerts.map(a => `<div class="dash-alert ${a[0]}">${a[1]}</div>`).join('') : '<div class="dash-alert ok">✓ All clear — nothing needs attention right now.</div>'}
+          ${fin && fin.od.length ? `<div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;margin:14px 0 4px">Largest overdue</div>${fin.od.sort((a, b) => fin.bal_(b) - fin.bal_(a)).slice(0, 4).map(i => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:5px 0"><span>${escapeHtml(i.customer_name)} · ${escapeHtml(i.invoice_no || '')}</span><b style="color:#C53030">₹${fmtRs(fin.bal_(i))}</b></div>`).join('')}` : ''}</div>
+        <div class="dash-card"><h3>Sites today</h3>${ps.length ? ps.map(p => `<div class="dash-site" data-hp="${p.id}"><span class="dot ${dlrOn.has(p.id) ? 'on' : ''}"></span><span style="flex:1">${escapeHtml(p.name)}</span><span class="meta" style="font-size:12px">${dlrOn.has(p.id) ? 'DLR sent' : 'awaiting DLR'}</span></div>`).join('') : '<div class="meta">No projects yet.</div>'}</div></div></div>`;
+  document.querySelectorAll('#dashBody [data-hp]').forEach(x => x.onclick = () => loadProjectDetail(x.dataset.hp));
 }
 function renderHomeDashboard(){
   const main = document.getElementById('main');
@@ -2978,7 +3030,6 @@ function renderHomeDashboard(){
     return;
   }
 
-  state.homeFinP = (myRole === 'owner' || myRole === 'accounts') ? homeFinFetch() : null; // finance fetch runs in parallel with the project figures
   const renderId = ++state.homeDashboardRenderId; // guards against a stale async fetch overwriting a newer render
 
   main.innerHTML = `
@@ -2992,7 +3043,6 @@ function renderHomeDashboard(){
       <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Total Billed — All Projects</span><span style="font-size:clamp(20px,2vw,26px);font-weight:700;color:var(--green);" id="homeTotalBilled">…</span></div>
     </div>
 
-    ${(myRole === 'owner' || myRole === 'qs' || myRole === 'accounts') ? '<div id="homeInsights" style="margin-top:18px"></div>' : ''}
     <div id="homeProjectGrid" class="home-grid"></div>
     ${canEditBudget() ? `<button class="btn tiny home-new-proj-corner" id="homeNewProjBtn">+ New Project</button>` : ''}
   `;
@@ -3065,7 +3115,6 @@ function renderHomeDashboard(){
     if(tb) tb.textContent = '₹'+fmtRs(totalBudgetAll);
     if(tl) tl.textContent = '₹'+fmtRs(totalBilledAll);
 
-    if(document.getElementById('homeInsights')) homeInsights(summaries, dlrToday, renderId);
     state.projects.forEach(p => {
       const s = summaries[p.id];
       const budget = s ? Number(s.total_budget_value||0) : 0;
