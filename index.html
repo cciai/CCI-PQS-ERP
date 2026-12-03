@@ -2098,7 +2098,14 @@ function indRevRender(){
     q('.rb').onchange = e => { r.budget_item_id = e.target.value || null; r._bsug = false; r.ok = false; indRevRender(); };
     q('.rk').onchange = e => { r.ok = e.target.checked; if(r.ok && r.matched_by !== 'alias') r.matched_by = 'qs'; indRevRender(); };
   });
-  document.getElementById('inAll').onclick = () => { rows.forEach(r => { if(indRowDone(r)){ r.ok = true; if(r.matched_by !== 'alias') r.matched_by = 'qs'; } }); indRevRender(); };
+  document.getElementById('inAll').onclick = () => {
+    let n = 0; const miss = { item: 0, vendor: 0, rate: 0, qty: 0, budget: 0 };
+    rows.forEach(r => { if(indRowDone(r)){ if(!r.ok) n++; r.ok = true; if(r.matched_by !== 'alias') r.matched_by = 'qs'; return; }
+      const m = r.material_id && c.eng.byId[r.material_id]; const auto = !r.budget_item_id && m && m.cat > 0;
+      if(!r.material_id) miss.item++; else if(!r.supplier_id) miss.vendor++; else if(r.rate == null || r.rate === '') miss.rate++; else if(!(Number(r.qty) > 0)) miss.qty++; else if(!r.budget_item_id && !auto) miss.budget++; });
+    const left = Object.entries(miss).filter(([k,v]) => v).map(([k,v]) => `${v} need ${({item:'an item',vendor:'a vendor',rate:'a rate',qty:'a quantity',budget:'a budget line'})[k]}`).join(', ');
+    toast(n ? `${n} line(s) confirmed.` + (left ? ' Still open: ' + left + '.' : '') : (left ? 'Nothing to confirm yet — ' + left + '.' : 'All lines already confirmed.'), !n && !!left);
+    indRevRender(); };
   const payload = () => ({ lines: rows.map(r => ({ raw_line:r.raw_line, alias_text:r.alias_text, qty:r.qty, unit:r.unit, material_id:r.material_id, matched_by:r.matched_by, budget_item_id:r.budget_item_id, supplier_id:r.supplier_id, rate:r.rate, rate_new:!!r.rate_new, gst_pct:r.gst_pct, note:r.note })) });
   document.getElementById('inSave').onclick = async () => { const { error } = await sb.rpc('pur_indent_save', { p_id: ind.id, p: payload() }); if(error) return purErr(error); toast('Draft saved.'); };
   document.getElementById('inCancel').onclick = async () => { if(!confirm('Cancel this indent?')) return; const { error } = await sb.rpc('pur_indent_cancel', { p_id: ind.id }); if(error) return purErr(error); toast('Indent cancelled.'); D.indOpen = null; renderDeskView(); };
@@ -3222,13 +3229,13 @@ async function purRenderList(project, body){
 /* ---------- PO form ---------- */
 function purNewForm(project){
   state.pur.form = { id: null, supplier_id: '', po_date: new Date().toISOString().slice(0,10), delivery_date: '', delivery_address: project.site_address || `${project.name}${project.location ? ', ' + project.location : ''}`,
-    payment_terms: '', terms: PUR_TERMS, remarks: '', lines: [ purBlankLine() ] };
+    payment_terms: '', terms: PUR_TERMS, remarks: '', freight_amount: '', freight_gst_pct: 18, lines: [ purBlankLine() ] };
   renderPurchaseTab(project);
 }
 function purBlankLine(){ return { budget_item_id: '', description: '', unit: '', qty: '', rate: '', gst_pct: 18, remarks: '', hint: null }; }
 async function purEditForm(project, id){
   const [{ data: o }, { data: ls }] = await Promise.all([ sb.from('pur_po').select('*').eq('id', id).single(), sb.from('pur_po_lines').select('*').eq('po_id', id).order('seq') ]);
-  state.pur.form = { id, supplier_id: o.supplier_id, po_date: o.po_date, delivery_date: o.delivery_date || '', delivery_address: o.delivery_address || '', payment_terms: o.payment_terms || '', terms: o.terms || '', remarks: o.remarks || '',
+  state.pur.form = { id, supplier_id: o.supplier_id, po_date: o.po_date, delivery_date: o.delivery_date || '', delivery_address: o.delivery_address || '', payment_terms: o.payment_terms || '', freight_amount: Number(o.freight_amount) || '', freight_gst_pct: o.freight_gst_pct ?? 18, terms: o.terms || '', remarks: o.remarks || '',
     lines: (ls||[]).map(l => ({ budget_item_id: l.budget_item_id, description: l.description, unit: l.unit, qty: l.qty, rate: l.rate, gst_pct: l.gst_pct, remarks: l.remarks || '', hint: null })) };
   state.pur.openId = null; renderPurchaseTab(project);
 }
@@ -3260,6 +3267,9 @@ function purRenderForm(project, body){
         <td class="num pl-amt" style="white-space:nowrap"></td>
         <td><button class="btn tiny" data-del="${i}" title="Remove line">✕</button></td></tr>`).join('')}</tbody></table></div>
     <button class="btn tiny" id="pfAdd">+ Add line</button>
+    <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin:8px 0;font-size:13px;flex-wrap:wrap">
+      <b>Transportation / Freight charges</b> ₹ <input id="pfFr" type="number" step="any" min="0" value="${F.freight_amount}" placeholder="0" style="width:110px;text-align:right">
+      GST % <input id="pfFrG" type="number" step="any" min="0" value="${F.freight_gst_pct}" style="width:60px;text-align:right"></div>
     <div id="pfTot" style="text-align:right;margin:10px 0;font-size:13px"></div>
     <div class="field"><label>Terms &amp; conditions</label><textarea id="pfTerms" rows="12">${escapeHtml(F.terms)}</textarea></div>
     <div class="field"><label>Internal remarks (not printed)</label><input id="pfRem" value="${escapeHtml(F.remarks)}"></div>
@@ -3272,7 +3282,8 @@ function purRenderForm(project, body){
   const recalc = () => {
     let basic = 0, gst = 0;
     trs.forEach((tr,i) => { const l = F.lines[i]; const a = (+l.qty||0)*(+l.rate||0); basic += a; gst += a*(+l.gst_pct||0)/100; tr.querySelector('.pl-amt').textContent = a ? fmtNum(a) : '—'; });
-    document.getElementById('pfTot').innerHTML = `Basic ₹${fmtNum(basic)} &nbsp;+&nbsp; GST ₹${fmtNum(gst)} &nbsp;=&nbsp; <b style="font-size:15px">₹${fmtNum(basic+gst)}</b>`;
+    const fr = Math.max(+F.freight_amount || 0, 0), frg = fr * (F.freight_gst_pct === '' ? 18 : +F.freight_gst_pct || 0) / 100;
+    document.getElementById('pfTot').innerHTML = `Basic ₹${fmtNum(basic)}${fr ? ' &nbsp;+&nbsp; Freight ₹' + fmtNum(fr) : ''} &nbsp;+&nbsp; GST ₹${fmtNum(gst + frg)} &nbsp;=&nbsp; <b style="font-size:15px">₹${fmtNum(basic + fr + gst + frg)}</b>`;
     // budget hints
     trs.forEach((tr,i) => { const l = F.lines[i], el = tr.querySelector('.pl-hint'); if(!l.hint){ el.textContent = ''; return; }
       const same = F.lines.reduce((a,x) => a + (x.budget_item_id === l.budget_item_id ? (+x.qty||0)*(+x.rate||0) : 0), 0);
@@ -3295,6 +3306,9 @@ function purRenderForm(project, body){
     tr.querySelector('[data-del]').onclick = () => { if(F.lines.length > 1){ F.lines.splice(i,1); purRenderForm(project, body); } };
     if(l.budget_item_id && !l.hint) sb.rpc('pur_budget_check', { p_item: l.budget_item_id }).then(({data}) => { l.hint = data || null; recalc(); });
   });
+  document.getElementById('pfFr').oninput = e => { F.freight_amount = e.target.value; recalc(); };
+  document.getElementById('pfFrG').oninput = e => { F.freight_gst_pct = e.target.value; recalc(); };
+  recalc();
   const supEl = document.getElementById('pfSup');
   const supSync = () => { const s = sups.find(x => x.name === supEl.value); F.supplier_id = s ? s.id : ''; document.getElementById('pfSupInfo').textContent = s ? [s.gst_no ? 'GSTIN ' + s.gst_no : 'No GSTIN on file', s.phone].filter(Boolean).join(' · ') : ''; };
   supEl.onchange = supSync; supSync();
@@ -3308,7 +3322,7 @@ function purRenderForm(project, body){
     const bad = F.lines.findIndex(l => !l.budget_item_id || !(+l.qty > 0) || !(l.rate !== '' && +l.rate >= 0) || !l.description.trim() || !l.unit.trim());
     if(bad >= 0) return toast(`Line ${bad+1}: budget item, description, unit, quantity and rate are all required.`, true);
     const btns = [...body.querySelectorAll('.modal-actions .btn')]; btns.forEach(b => b.disabled = true);
-    const payload = { id: F.id, project_id: project.id, supplier_id: F.supplier_id, po_date: F.po_date, delivery_date: F.delivery_date, delivery_address: F.delivery_address, payment_terms: F.payment_terms, terms: F.terms, remarks: F.remarks,
+    const payload = { id: F.id, project_id: project.id, supplier_id: F.supplier_id, po_date: F.po_date, delivery_date: F.delivery_date, delivery_address: F.delivery_address, payment_terms: F.payment_terms, terms: F.terms, remarks: F.remarks, freight_amount: +F.freight_amount || 0, freight_gst_pct: F.freight_gst_pct === '' ? 18 : +F.freight_gst_pct || 0,
       lines: F.lines.map(l => ({ budget_item_id: l.budget_item_id, description: l.description.trim(), unit: l.unit.trim(), qty: +l.qty, rate: +l.rate, gst_pct: +l.gst_pct || 0, remarks: l.remarks })) };
     const { data: id, error } = await sb.rpc('pur_po_save', { p: payload });
     if(error){ btns.forEach(b => b.disabled = false); return purErr(error); }
@@ -3451,12 +3465,14 @@ function purPrintPO(project, o, lines){
   let tb = 0, tg = 0;
   const rows = lines.map(l => { const basic = l.qty * l.rate, g = basic * (l.gst_pct||0) / 100; tb += basic; tg += g;
     return `<tr><td>${l.seq}</td><td>${e(l.description)}${l.remarks ? '<br><small>' + e(l.remarks) + '</small>' : ''}</td><td>${e(l.unit)}</td><td class="num">${f2(l.rate)}</td><td class="num">${purQ(l.qty)}</td>
-      <td class="num">${(l.gst_pct||0)/2}%</td><td class="num">${f2(g/2)}</td><td class="num">${(l.gst_pct||0)/2}%</td><td class="num">${f2(g/2)}</td><td class="num">${f2(basic+g)}</td></tr>`; }).join('');
-  const total = o.total_amount != null && live ? Number(o.total_amount) : tb + tg;
+      <td class="num">${(l.gst_pct||0)/2}%</td><td class="num">${f2(g/2)}</td><td class="num">${(l.gst_pct||0)/2}%</td><td class="num">${f2(g/2)}</td><td class="num">${f2(basic+g)}</td></tr>`; }).join('') + (Number(o.freight_amount) ? (() => { const fa = Number(o.freight_amount), fg = fa * (o.freight_gst_pct ?? 18) / 100; return `<tr><td>${lines.length+1}</td><td>Transportation / Freight charges</td><td>LS</td><td class="num">${f2(fa)}</td><td class="num">1</td><td class="num">${(o.freight_gst_pct ?? 18)/2}%</td><td class="num">${f2(fg/2)}</td><td class="num">${(o.freight_gst_pct ?? 18)/2}%</td><td class="num">${f2(fg/2)}</td><td class="num">${f2(fa+fg)}</td></tr>`; })() : '');
+  const fr = Number(o.freight_amount) || 0, frg = fr * (o.freight_gst_pct ?? 18) / 100;
+  tb += fr; tg += frg;
+  const total = tb + tg;
   const draftMark = live ? '' : `<div class="wo-doc-draftmark">DRAFT<small>NOT APPROVED</small></div><div class="wo-doc-draftnote">DRAFT PURCHASE ORDER — NOT APPROVED. For review only; not valid for supply.</div>`;
   const terms = String(o.terms || PUR_TERMS).split('\n').filter(x => x.trim()).map(x => x.replace(/^\s*\d+[\.\)]\s*/, ''));
   document.getElementById('printArea').innerHTML = `<div class="wo-doc">${draftMark}${buildPrintHeader(true)}
-    <table style="width:100%;margin-bottom:10px"><tr><td style="vertical-align:top;font-size:11.5px;line-height:1.5"><b>To / Supplier:</b><br><b>${e(s.name||'')}</b><br>${e(s.address||'')}${s.phone ? '<br>Phone: ' + e(s.phone) : ''}${s.email ? '<br>Email: ' + e(s.email) : ''}${s.gst_no ? '<br>GST No: ' + e(s.gst_no) : ''}</td>
+    <table style="width:100%;margin-bottom:10px"><tr><td style="vertical-align:top;font-size:11.5px;line-height:1.5"><b>To / Supplier:</b><br><b>${e(s.name||'')}</b><br>${e(s.address||'')}${s.phone ? '<br>Phone: ' + e(s.phone) : ''}${s.email ? '<br>Email: ' + e(s.email) : ''}<br><b>GSTIN:</b> ${s.gst_no ? e(s.gst_no) : '<i>not on file</i>'}</td>
       <td style="text-align:right;vertical-align:top"><div style="font-size:20px;font-weight:700;color:#1B3A6B;letter-spacing:.04em">PURCHASE ORDER</div><div style="font-size:20px;font-weight:700;color:#1B3A6B">#${e(poNo)}</div></td></tr></table>
     <div class="wo-doc-meta" style="grid-template-columns:repeat(4,1fr)">
       <div><div class="l">Ordered to location</div>${e(project.name)}${project.location ? ' - ' + e(project.location) : ''}</div><div><div class="l">Order date</div>${d(o.po_date)}</div>
@@ -3464,13 +3480,12 @@ function purPrintPO(project, o, lines){
       <div><div class="l">Payment terms</div>${e(o.payment_terms || 'As mutually agreed')}</div><div><div class="l">Site contact (Project Manager)</div>${e(contact) || '—'}</div>
       <div><div class="l">Revision</div>R${o.rev || 0}</div><div><div class="l">Status</div>${live ? e(o.status) : 'Draft'}</div></div>
     <div class="wo-doc-parties"><div><h4>Billing address</h4>Cameo Constructions &amp; Infrastructure<br>187, Habibulah Road, T.Nagar,<br>Chennai - 600 017<br>GSTIN 33AANFC6288P1ZN</div>
-      <div><h4>Delivery address</h4>${e(o.delivery_address||'').replace(/\n/g,'<br>')}${contact ? '<br><b>Site contact:</b> ' + e(contact) : ''}</div></div>
+      <div><h4>Delivery address</h4>${e(o.delivery_address || project.site_address || ((project.name || '') + (project.location ? ', ' + project.location : ''))).replace(/\n/g,'<br>')}${contact ? '<br><b>Site contact:</b> ' + e(contact) : ''}</div></div>
     <table class="wo-doc-table"><thead><tr><th rowspan="2">SNo</th><th rowspan="2" style="text-align:left">Material Name</th><th rowspan="2">Unit</th><th rowspan="2" class="num">Unit Price</th><th rowspan="2" class="num">Ordered Qty</th><th colspan="2">CGST</th><th colspan="2">SGST</th><th rowspan="2" class="num">Total Amount</th></tr>
       <tr><th>%</th><th>Amt</th><th>%</th><th>Amt</th></tr></thead><tbody>${rows}</tbody></table>
     <table class="wo-doc-table" style="margin-top:8px"><tr><th>Total taxable amount</th><th>Total tax amount</th><th>Total order amount</th></tr><tr><td class="num">₹${f2(tb)}</td><td class="num">₹${f2(tg)}</td><td class="num"><b>₹${f2(total)}</b></td></tr></table>
     <div style="border:1px solid #000;text-align:center;font-weight:700;font-size:11px;padding:7px;margin:8px 0">${purWords(total)}</div>
-    <table class="wo-doc-table" style="margin-top:8px"><tr><th>Prepared by</th><th>Authorised by</th><th>Approved by</th></tr>
-      <tr><td style="height:46px">Created ${d(o.created_at)}</td><td>${o.approved_at ? 'Approved ' + d(o.approved_at) : 'Pending'}</td><td>${o.approved_at ? 'Approved ' + d(o.approved_at) : 'Pending'}</td></tr></table>
+    <div style="font-size:9.5px;color:#555;margin-top:8px">Prepared: ${d(o.created_at) || '—'} &nbsp;|&nbsp; Approved: ${o.approved_at ? d(o.approved_at) : 'Pending'}</div>
     <div style="font-size:11px;margin-top:14px;page-break-inside:avoid"><b>Terms &amp; Conditions</b><ol style="margin:4px 0 0 18px;padding:0;line-height:1.5">${terms.map(t => `<li>${e(t)}</li>`).join('')}</ol></div>
     <div style="display:flex;justify-content:space-between;margin-top:46px;font-size:12px;page-break-inside:avoid"><div>Supplier acceptance<br><br>Signature &amp; seal</div><div style="text-align:right">For Cameo Constructions &amp; Infrastructure<br><br>Authorised signatory (signature &amp; seal)</div></div>
     ${buildPrintFooter()}</div>`;
