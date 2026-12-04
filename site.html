@@ -110,7 +110,32 @@ async function boot(){
   if(!S.ctx.projects.length){ return app(`<div class="center"><h2>No project assigned</h2><p class="note">Please ask the office to assign your project.</p><button class="btn alt" onclick="logout()">Sign out</button></div>`); }
   let pid = null; try{ pid = localStorage.getItem('site_project'); }catch(e){}
   S.project = S.ctx.projects.find(p => p.id === pid) || S.ctx.projects[0];
+  if(DEEP_GRN){ const g = DEEP_GRN; DEEP_GRN = ''; return openGrnLink(g); }
   await loadProject();
+}
+// Link from EAGLES chat: site.html?grn=<PO number> opens "Receive goods" for that PO
+let DEEP_GRN = (() => { try{ return (new URLSearchParams(location.search).get('grn') || '').trim(); }catch(e){ return ''; } })();
+async function openGrnLink(poNo){
+  try{ history.replaceState(null, '', location.pathname); }catch(e){}
+  app(`<div class="center"><div class="spin"></div><p class="note">Opening ${esc(poNo)}…</p></div>`);
+  let hit = null, list = null;
+  for(const p of S.ctx.projects){
+    const r = await sb.rpc('site_po_open', { p_project: p.id });
+    const f = (r.data || []).find(o => String(o.po_no).toUpperCase() === poNo.toUpperCase());
+    if(f){ hit = p; list = r.data; M.po = f; break; }
+  }
+  if(!hit){
+    await loadProject();
+    S.tab = 'mat'; M.sec = 'recv'; render();
+    S.msg = { ok:false, t:`${poNo} is not open for receiving on your projects. It may already be fully received, or belong to another site.` }; render();
+    return;
+  }
+  S.project = hit; try{ localStorage.setItem('site_project', hit.id); }catch(e){}
+  await loadProject();
+  S.tab = 'mat'; M.sec = 'recv'; M.pos = null; M.ph = { mat:[], inv:[] }; M.keep = null; M.fix = null;
+  await matLoad(true);
+  M.po = (M.pos || []).find(o => String(o.po_no).toUpperCase() === poNo.toUpperCase()) || null;
+  render();
 }
 function app(h){ $('app').innerHTML = h; }
 function loginView(err){
