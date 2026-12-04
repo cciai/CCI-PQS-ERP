@@ -139,6 +139,12 @@ details>summary{cursor:pointer;font-weight:600}
 <div id="modal-root"></div>
 
 <script>
+function dmy(d){   // display dates as DD-MM-YYYY
+  if(!d) return ''; const str = String(d), m = str.match(/^(\d{4})-(\d{2})-(\d{2})$/); if(m) return m[3] + '-' + m[2] + '-' + m[1];
+  const t = new Date(str); return isNaN(t) ? str : String(t.getDate()).padStart(2, '0') + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + t.getFullYear();
+}
+function dmyt(d){ if(!d) return ''; const t = new Date(d); return isNaN(t) ? String(d) : dmy(t) + ' ' + t.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }); }
+
 'use strict';
 /* =====================================================================
    CCI Payments — Approvals module (runs on the CAMELS Supabase project)
@@ -155,8 +161,8 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const num = v => Number(v || 0);
 const inr = v => '₹' + num(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const inr0 = v => '₹' + Math.round(num(v)).toLocaleString('en-IN');
-const fdate = d => { if (!d) return '—'; const x = new Date(String(d).length === 10 ? d + 'T00:00:00' : d); return x.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); };
-const fdt = d => d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '—';
+const fdate = d => d ? dmy(d) : '—';
+const fdt = d => d ? dmyt(d) : '—';
 const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 const daysSince = d => (Date.now() - new Date(d).getTime()) / 86400000;
 const cleanErr = e => String((e && e.message) || e || 'Something went wrong').replace(/^.*ERROR:\s*/, '').replace(/\s*CONTEXT:.*$/s, '');

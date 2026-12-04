@@ -62,6 +62,12 @@ h2{font-family:'Barlow Condensed',sans-serif;margin:0 0 10px;font-size:24px;lett
 <body>
 <div id="app"></div>
 <script>
+function dmy(d){   // display dates as DD-MM-YYYY
+  if(!d) return ''; const str = String(d), m = str.match(/^(\d{4})-(\d{2})-(\d{2})$/); if(m) return m[3] + '-' + m[2] + '-' + m[1];
+  const t = new Date(str); return isNaN(t) ? str : String(t.getDate()).padStart(2, '0') + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + t.getFullYear();
+}
+function dmyt(d){ if(!d) return ''; const t = new Date(d); return isNaN(t) ? String(d) : dmy(t) + ' ' + t.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }); }
+
 const SB_URL='https://jtbmrohjrsnoxcgcmmls.supabase.co', SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp0Ym1yb2hqcnNub3hjZ2NtbWxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcxNDM4OTEsImV4cCI6MjEwMjcxOTg5MX0.Fy1gRJkj3MLnJBmbonNpMKnfNyJx9Fzq49xbaC8pDK4';
 const sb = supabase.createClient(SB_URL, SB_KEY);
 const $ = id => document.getElementById(id);
@@ -223,7 +229,7 @@ async function matIndent(seg){
     <textarea id="indTx" rows="9" style="width:100%;margin-top:8px" placeholder="Cow bar - 2 nos&#10;Binding wire - 250 kg&#10;75mm cover block - 500 nos">${esc(M.ind.text)}</textarea>
     <div id="indMsg"></div><button class="btn" id="indGo" style="margin-top:8px">Send indent to office</button></div>
     <p class="note" style="margin-top:14px"><b>My indents</b></p>` +
-    (M.ind.list.length ? M.ind.list.map(i => { const s = st[i.status] || [i.status,'#888']; return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(i.indent_no)}</b><span style="font-size:12px;font-weight:700;color:${s[1]}">${i.status==='released'&&(i.po_nos||[]).length?'PO raised':s[0]}</span></div><div class="note">${new Date(i.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short'})} · ${i.lines||0} lines</div><div class="note">${esc(i.preview||'')}…</div>${(i.po_nos||[]).length?`<div>PO: ${i.po_nos.map(esc).join(', ')} — receive goods against it in the first tab once issued.</div>`:''}</div>`; }).join('') : `<p class="note">No indents raised yet.</p>`);
+    (M.ind.list.length ? M.ind.list.map(i => { const s = st[i.status] || [i.status,'#888']; return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(i.indent_no)}</b><span style="font-size:12px;font-weight:700;color:${s[1]}">${i.status==='released'&&(i.po_nos||[]).length?'PO raised':s[0]}</span></div><div class="note">${dmy(i.created_at)} · ${i.lines||0} lines</div><div class="note">${esc(i.preview||'')}…</div>${(i.po_nos||[]).length?`<div>PO: ${i.po_nos.map(esc).join(', ')} — receive goods against it in the first tab once issued.</div>`:''}</div>`; }).join('') : `<p class="note">No indents raised yet.</p>`);
   $('indTx').oninput = e => M.ind.text = e.target.value;
   $('indGo').onclick = async () => {
     const t = $('indTx').value; if(!t.trim()){ $('indMsg').innerHTML = `<div class="err">Type the items first.</div>`; return; }
@@ -243,13 +249,13 @@ async function matView(){
   let h = seg;
   const today = new Date(new Date().toDateString());
   if(M.pend.queries.length) h += M.pend.queries.map(q => `<div class="card" style="border-color:#C0392B;background:#FDF1EF"><b>Correction needed — ${esc(q.grn_no)}</b> <span class="note">${esc(q.po_no)} · ${esc(q.supplier)}</span><div style="margin:6px 0">${esc(q.verify_note||'Office has a question on this receipt.')}</div><button class="btn" data-fix="${q.id}">Reply / add photos</button></div>`).join('');
-  if(M.pend.bills.length) h += `<div class="card" style="border-color:#B7791F;background:#FFF8E6"><b>Original bills to submit (${M.pend.bills.length})</b><div class="note">Send the original supplier bill to the office. Goods are already in your stock.</div>` + M.pend.bills.map(b => { const late = b.bill_due && new Date(b.bill_due) < today; return `<div class="line"><div>${esc(b.grn_no)} · ${esc(b.supplier)}<div class="note">${esc(b.po_no)}${b.challan_no?' · '+esc(b.challan_no):''}</div></div><div style="text-align:right;${late?'color:#C0392B;font-weight:700':''}">${late?'OVERDUE':'due'} ${new Date(b.bill_due).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</div></div>`; }).join('') + `</div>`;
+  if(M.pend.bills.length) h += `<div class="card" style="border-color:#B7791F;background:#FFF8E6"><b>Original bills to submit (${M.pend.bills.length})</b><div class="note">Send the original supplier bill to the office. Goods are already in your stock.</div>` + M.pend.bills.map(b => { const late = b.bill_due && new Date(b.bill_due) < today; return `<div class="line"><div>${esc(b.grn_no)} · ${esc(b.supplier)}<div class="note">${esc(b.po_no)}${b.challan_no?' · '+esc(b.challan_no):''}</div></div><div style="text-align:right;${late?'color:#C0392B;font-weight:700':''}">${late?'OVERDUE':'due'} ${dmy(b.bill_due)}</div></div>`; }).join('') + `</div>`;
   h += M.pos.length ? `<p class="note">Tap the purchase order that the delivery is against.</p>` + M.pos.map(o => {
     const pend = o.lines.filter(l => l.ordered - l.received > 0.0001).length;
-    return `<div class="card" data-po="${o.id}" style="cursor:pointer"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.po_no)}</b><span class="note" style="margin:0">${new Date(o.po_date).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</span></div>
+    return `<div class="card" data-po="${o.id}" style="cursor:pointer"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(o.po_no)}</b><span class="note" style="margin:0">${dmy(o.po_date)}</span></div>
       <div>${esc(o.supplier)}</div><div class="note">${o.lines.map(l => esc(l.description)).slice(0,3).join(', ')}${o.lines.length>3?'…':''} · ${pend} item${pend===1?'':'s'} pending</div></div>`; }).join('')
     : `<div class="card note">No open purchase orders for this project. The office will issue the PO before material arrives.</div>`;
-  if(M.recent.grns.length) h += `<h2 style="font-size:19px;margin-top:18px">Recently received</h2>` + M.recent.grns.slice(0,6).map(g => `<div class="card"><b>${esc(g.grn_no)}</b> <span class="note">${new Date(g.grn_date).toLocaleDateString('en-IN',{day:'numeric',month:'short'})} · ${esc(g.po_no)}</span><div class="note">${esc(g.items||'')}</div></div>`).join('');
+  if(M.recent.grns.length) h += `<h2 style="font-size:19px;margin-top:18px">Recently received</h2>` + M.recent.grns.slice(0,6).map(g => `<div class="card"><b>${esc(g.grn_no)}</b> <span class="note">${dmy(g.grn_date)} · ${esc(g.po_no)}</span><div class="note">${esc(g.items||'')}</div></div>`).join('');
   $('body').innerHTML = h;
   document.querySelectorAll('[data-po]').forEach(c => c.onclick = () => { M.po = M.pos.find(o => o.id === c.dataset.po); M.ph = { mat:[], inv:[] }; matView(); });
   document.querySelectorAll('[data-fix]').forEach(c => c.onclick = () => { M.fix = M.pend.queries.find(q => q.id === c.dataset.fix); M.ph = { mat:[], inv:[] }; matView(); });
@@ -341,7 +347,7 @@ async function matStock(seg){
     h += M.stock.length ? M.stock.map((r,i) => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><b>${esc(r.material)}</b><div class="note">Received ${fnum(r.received)} · used ${fnum(r.issued)} ${esc(r.unit)}</div></div>
       <div style="text-align:right"><div style="font:700 21px 'Barlow',sans-serif;${r.balance<=0?'color:var(--red)':''}">${fnum(r.balance)}</div><div class="note" style="margin:0">${esc(r.unit)}</div></div></div>
       ${r.balance>0?`<button class="btn alt" style="padding:10px;margin-top:8px" data-iss="${i}">Issue / use</button>`:''}</div>`).join('') : `<div class="card note">No stock yet. It appears here once goods are received.</div>`;
-    if(M.recent.issues.length) h += `<h2 style="font-size:19px;margin-top:18px">Recently used</h2>` + M.recent.issues.slice(0,8).map(x => `<div class="line"><div>${esc(x.material)}<div class="note">${new Date(x.issue_date).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}${x.issued_to?' · to '+esc(x.issued_to):''}${x.remarks?' · '+esc(x.remarks):''}</div></div><b>${fnum(x.qty)} ${esc(x.unit)}</b></div>`).join('');
+    if(M.recent.issues.length) h += `<h2 style="font-size:19px;margin-top:18px">Recently used</h2>` + M.recent.issues.slice(0,8).map(x => `<div class="line"><div>${esc(x.material)}<div class="note">${dmy(x.issue_date)}${x.issued_to?' · to '+esc(x.issued_to):''}${x.remarks?' · '+esc(x.remarks):''}</div></div><b>${fnum(x.qty)} ${esc(x.unit)}</b></div>`).join('');
   }
   $('body').innerHTML = h;
   document.querySelectorAll('[data-iss]').forEach(b => b.onclick = () => { M.issue = M.stock[+b.dataset.iss]; matView(); });
@@ -358,7 +364,7 @@ async function myView(){
   $('body').innerHTML = `<p class="note">Loading…</p>`;
   if(!S.my){ const r = await sb.rpc('site_my_claims'); S.my = r.error ? [] : (r.data || []); }
   $('body').innerHTML = S.my.length ? S.my.map(c => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(c.sub)}</b><span class="badge b-${c.status}">${STATUS[c.status]||c.status}</span></div>
-    <div class="note">${esc(c.project)} · ${esc(c.wo)} · ${new Date(c.at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</div>
+    <div class="note">${esc(c.project)} · ${esc(c.wo)} · ${dmy(c.at)}</div>
     ${(c.lines||[]).map(l => `<div class="line"><div>${esc(l.item)} – ${esc(l.floor)}<div class="note">${l.flats === 'Whole floor' ? 'Whole floor' : 'Flats ' + esc(l.flats||'')} · ${esc(l.qty)} ${esc(l.unit||'')}</div></div></div>`).join('')}
     ${c.status==='rejected' && c.note ? `<div class="err">${esc(c.note)}</div>` : ''}</div>`).join('') : `<div class="card note">No bills submitted yet.</div>`;
 }

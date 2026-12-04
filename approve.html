@@ -48,13 +48,19 @@ h2{font-family:'Barlow Condensed',sans-serif;font-size:16px;letter-spacing:.06em
 </style></head><body>
 <div id="app"></div>
 <script>
+function dmy(d){   // display dates as DD-MM-YYYY
+  if(!d) return ''; const str = String(d), m = str.match(/^(\d{4})-(\d{2})-(\d{2})$/); if(m) return m[3] + '-' + m[2] + '-' + m[1];
+  const t = new Date(str); return isNaN(t) ? str : String(t.getDate()).padStart(2, '0') + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + t.getFullYear();
+}
+function dmyt(d){ if(!d) return ''; const t = new Date(d); return isNaN(t) ? String(d) : dmy(t) + ' ' + t.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }); }
+
 'use strict';
 const sb = supabase.createClient('https://jtbmrohjrsnoxcgcmmls.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp0Ym1yb2hqcnNub3hjZ2NtbWxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcxNDM4OTEsImV4cCI6MjEwMjcxOTg5MX0.Fy1gRJkj3MLnJBmbonNpMKnfNyJx9Fzq49xbaC8pDK4');
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const inr = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const qf = n => Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 });
-const dt = v => v ? new Date(v).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—';
+const dt = v => v ? dmy(v) : '—';
 let state = { pos: [], revs: [], lim: 0, role: '', open: {} };
 function toast(m, bad){ const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 

@@ -1426,7 +1426,7 @@ function tracesFieldHtml(rec, id){
   const on = rec && rec.traces_verified === true;
   return `<div class="field"><label>PAN–Aadhaar link (TRACES)</label>
     <label class="sc-manpower-check" style="display:flex;gap:8px;align-items:center;font-weight:500;"><input type="checkbox" id="${id}" ${on?'checked':''}> Checked on TRACES — PAN is linked with Aadhaar (operative)</label>
-    ${on && rec.traces_checked_on ? `<div style="font-size:11px;color:#8B8676;margin-top:3px">Verified on ${new Date(rec.traces_checked_on).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</div>` : `<div style="font-size:11px;color:#8B8676;margin-top:3px">Tick only after checking the PAN status on TRACES. Unlinked PAN means higher TDS.</div>`}</div>`;
+    ${on && rec.traces_checked_on ? `<div style="font-size:11px;color:#8B8676;margin-top:3px">Verified on ${dmy(rec.traces_checked_on)}</div>` : `<div style="font-size:11px;color:#8B8676;margin-top:3px">Tick only after checking the PAN status on TRACES. Unlinked PAN means higher TDS.</div>`}</div>`;
 }
 function tracesPayload(checkboxId, existing){
   const on = document.getElementById(checkboxId).checked;
@@ -2531,7 +2531,7 @@ async function adminUsersCall(body){
 }
 function fmtLastSignIn(iso){
   if(!iso) return '<span style="color:#B3852A">Never signed in</span>';
-  try{ return new Date(iso).toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}); }catch(_){ return iso; }
+  try{ return dmyt(iso); }catch(_){ return iso; }
 }
 async function renderUsersView(){
   const main = document.getElementById('main');
@@ -2897,7 +2897,7 @@ function renderProjectBinView(){
     row.innerHTML = `
       <div class="wo-card-main">
         <div class="wo-sc-name">${escapeHtml(p.name)}</div>
-        <div class="wo-meta">${escapeHtml(p.location||'')} · Deleted ${new Date(p.deleted_at).toLocaleDateString('en-IN')}</div>
+        <div class="wo-meta">${escapeHtml(p.location||'')} · Deleted ${dmy(p.deleted_at)}</div>
       </div>
       <div class="wo-card-rates">
         <button class="btn tiny" id="restore-proj-${p.id}">↺ Restore</button>
@@ -3206,7 +3206,7 @@ function renderProjectSubNav(){
 
 /* ================= Site-engineer billing: Flats & certification + Site Bills queue ================= */
 const SB_TRACK_DAYS = 14;
-const sbDate = d => d ? new Date(d).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' }) : '—';
+const sbDate = d => d ? dmy(d) : '—';
 const sbDays = d => d ? Math.floor((Date.now() - new Date(d).getTime()) / 86400000) : null;
 const sbLeafFloors = () => (state.stages || []).filter(s => s.parent_stage_id && itemsForStage(s.id).length);
 function sbExpandFlats(txt){
@@ -3629,7 +3629,7 @@ async function renderBvbTab(project){
     const pr = items.filter(r => show(r)).map(r => ({ 'WBS Path': r.path, 'Item': r.desc, 'Unit': r.unit, 'Budget Qty': qf(r.bq), 'Budget ₹': r.bamt ? fmtNum(r.bamt) : '—', 'Billed Qty': r.lq ? qf(r.lq) : '—', 'Billed ₹': r.lamt ? fmtNum(r.lamt) : '—',
       'Balance ₹': (r.lamt > r.bamt ? '−' : '') + fmtNum(Math.abs(r.bamt - r.lamt)), 'Used %': r.bamt > 0 ? (r.lamt / r.bamt * 100).toFixed(1) + '%' : (r.lamt > 0 ? 'no budget' : '0%') }));
     pr.push({ 'WBS Path': 'PROJECT TOTAL', 'Item': '', 'Unit': '', 'Budget Qty': '', 'Budget ₹': fmtNum(totB), 'Billed Qty': '', 'Billed ₹': fmtNum(totL), 'Balance ₹': (totL > totB ? '−' : '') + fmtNum(Math.abs(totB - totL)), 'Used %': pcTxt(totL, totB) });
-    printTable(`${project.name} — Budget vs Billed`, `As on ${new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})} · ${f.basis === 'all' ? 'submitted, approved and paid bills' : 'approved and paid bills'}`, ph, pr, `CCI Budget vs Billed ${project.name} (${printFileDate()})`);
+    printTable(`${project.name} — Budget vs Billed`, `As on ${dmy(new Date())} · ${f.basis === 'all' ? 'submitted, approved and paid bills' : 'approved and paid bills'}`, ph, pr, `CCI Budget vs Billed ${project.name} (${printFileDate()})`);
   };
 }
 
@@ -3649,6 +3649,7 @@ function dmy(d){   // display dates as DD-MM-YYYY
   if(!d) return ''; const str = String(d), m = str.match(/^(\d{4})-(\d{2})-(\d{2})$/); if(m) return m[3] + '-' + m[2] + '-' + m[1];
   const t = new Date(str); return isNaN(t) ? str : String(t.getDate()).padStart(2, '0') + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + t.getFullYear();
 }
+function dmyt(d){ if(!d) return ''; const t = new Date(d); return isNaN(t) ? String(d) : dmy(t) + ' ' + t.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }); }
 function purDate(d){ return d ? dmy(d) : '—'; }
 function canInv(){ return myRole === 'owner' || myRole === 'pm' || myRole === 'qs' || myRole === 'accounts'; }
 const purPayable = m => Math.max(Number(m.received), Number(m.invoiced)) - Number(m.advance_paid) - Number(m.bill_paid);
@@ -5284,7 +5285,7 @@ function renderBillEntry(project){
     <button class="btn tiny" id="backToWO" style="margin-bottom:14px;">${state.billEntryReturnTo === 'bills' ? '← Back to Bills' : '← Back to Work Order'}</button>
     <div class="wo-form">
       <h3 class="wo-form-title">
-        ${escapeHtml(bill.bill_ref||('Bill #'+(bill.bill_no||'—')))} <span style="font-weight:400;font-size:14px;">· Project bill ${bill.project_bill_no||'—'}</span> <span class="badge ${bill.status==='draft'?'internal':'billable'}">${bill.status}</span>${isFinalized ? ` <span class="finalized-chip" title="Finalized ${new Date(bill.finalized_at).toLocaleDateString('en-IN')}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Finalized</span>` : ''}
+        ${escapeHtml(bill.bill_ref||('Bill #'+(bill.bill_no||'—')))} <span style="font-weight:400;font-size:14px;">· Project bill ${bill.project_bill_no||'—'}</span> <span class="badge ${bill.status==='draft'?'internal':'billable'}">${bill.status}</span>${isFinalized ? ` <span class="finalized-chip" title="Finalized ${dmy(bill.finalized_at)}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Finalized</span>` : ''}
         <button class="btn tiny" id="printBillBtn" style="font-weight:600;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Print / Download PDF</button>
         ${canDelete ? `<button class="icon-btn" id="deleteBillBtn" title="Delete bill" style="font-size:14px;">✕</button>` : ''}
       </h3>
@@ -5293,7 +5294,7 @@ function renderBillEntry(project){
       ${multiWO ? `<div class="wo-rate-note" style="margin:-10px 0 12px;">This RA bill covers ${[...new Set(lines.map(l => l._woRef))].map(escapeHtml).join(' + ')} — same subcontractor, same deduction terms. Each item shows its Work Order.</div>` : ''}
       ${isEditable && (state.billSibSkipped || []).length ? `<div class="wo-rate-note" style="margin:-10px 0 12px;color:var(--red);">Not included on this bill: ${(state.billSibSkipped || []).map(escapeHtml).join('; ')}.</div>` : ''}
       ${woLocked && !isFinalized ? `<div class="locked-note">🔒 This Work Order is locked${wo.lock_reason?' — '+escapeHtml(wo.lock_reason):''}. This bill cannot be edited or submitted until the Owner unlocks the Work Order.</div>` : ''}
-      ${isFinalized ? `<div class="locked-note"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Finalized by Accounts on ${new Date(bill.finalized_at).toLocaleDateString('en-IN')} — this bill is now permanently locked. No edits or deletion, by anyone, including Owner.</div>` : ''}
+      ${isFinalized ? `<div class="locked-note"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Finalized by Accounts on ${dmy(bill.finalized_at)} — this bill is now permanently locked. No edits or deletion, by anyone, including Owner.</div>` : ''}
       ${bill.rejection_reason ? `<div class="locked-note" style="color:var(--red);border-color:rgba(193,69,58,0.35);background:rgba(193,69,58,0.08);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><path d="M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg> Rejected: ${escapeHtml(bill.rejection_reason)}</div>` : ''}
 
       ${LS ? `<div id="lsTrack"></div>${isEditable ? lsAddBarHtml() : ''}<div class="wo-rate-note" style="margin-bottom:8px;">Lump-sum billing — enter the <b>amount in ₹</b> for each floor. Quantity and rate are not used.</div>` : ''}
@@ -5995,7 +5996,7 @@ function renderBillsTab(project){
           <td class="num">₹${fmtRs(b._net)}</td>
           <td><span class="badge ${b.status==='draft'?'internal':'billable'}">${b.status}</span></td>
           <td class="dt-actions">
-            ${b.finalized_at ? `<span class="finalized-chip" title="Finalized ${new Date(b.finalized_at).toLocaleDateString('en-IN')}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Finalized</span>`
+            ${b.finalized_at ? `<span class="finalized-chip" title="Finalized ${dmy(b.finalized_at)}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Finalized</span>`
               : (canShowFinalize && canFinalizeBill() ? `<button class="btn tiny finalize-row-btn" data-bill="${b.id}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Finalize</button>` : '')}
           </td>
         </tr>`;
@@ -6067,7 +6068,7 @@ function renderBinView(project){
     row.innerHTML = `
       <div class="wo-card-main">
         <div class="wo-sc-name">${escapeHtml(b.bill_ref||('Bill #'+(b.bill_no||'—')))} (Project bill ${b.project_bill_no||'—'}) — ${escapeHtml(sc.name||'')}</div>
-        <div class="wo-meta">${escapeHtml((b.ra_work_orders||{}).wo_ref||'')} · Deleted ${new Date(b.deleted_at).toLocaleDateString('en-IN')} · was ${b.status}</div>
+        <div class="wo-meta">${escapeHtml((b.ra_work_orders||{}).wo_ref||'')} · Deleted ${dmy(b.deleted_at)} · was ${b.status}</div>
       </div>
       <div class="wo-card-rates">
         <button class="btn tiny" id="restore-${b.id}">↺ Restore</button>
@@ -6106,7 +6107,7 @@ function renderWOBinView(project){
     row.innerHTML = `
       <div class="wo-card-main">
         <div class="wo-sc-name">#${wo.order_no} — ${escapeHtml(sc.name||'')}</div>
-        <div class="wo-meta">${escapeHtml(wo.wo_ref||'')} · Deleted ${new Date(wo.deleted_at).toLocaleDateString('en-IN')}</div>
+        <div class="wo-meta">${escapeHtml(wo.wo_ref||'')} · Deleted ${dmy(wo.deleted_at)}</div>
       </div>
       <div class="wo-card-rates">
         <button class="btn tiny" id="restore-wo-${wo.id}">↺ Restore</button>
@@ -6382,7 +6383,7 @@ function renderDLRGrid(project){
     const tr = document.createElement('tr');
     tr.dataset.entryId = entry.id || '';
     tr.dataset.subcontractorId = entry.subcontractor_id;
-    if(entry.updated_at) tr.title = `Last saved ${new Date(entry.updated_at).toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit'})} on ${new Date(entry.updated_at).toLocaleDateString('en-IN')}`;
+    if(entry.updated_at) tr.title = `Last saved ${new Date(entry.updated_at).toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit'})} on ${dmy(entry.updated_at)}`;
     const sc = entry.ra_subcontractors || {};
     const savedTime = entry.updated_at ? new Date(entry.updated_at).toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit'}) : '';
     const cells = [`<td>${escapeHtml(sc.name||'')} <span class="u">${escapeHtml(sc.acct_code||'')}</span>${savedTime ? `<div class="wo-line-path"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-1px"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> ${savedTime}</div>` : ''}</td>`];
@@ -8259,7 +8260,7 @@ function salDownloadCsv(name, lines){
 }
 const salCsvEsc = v => { const t = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
 const salN = v => v === null || v === undefined || v === '' ? '' : Number(v).toFixed(2);
-const salD = v => v ? new Date(v).toLocaleDateString('en-GB') : '';
+const salD = v => v ? dmy(v) : '';
 function salExport(kind, rows){
   if(!rows.length) return toast('Nothing to export for this selection.', true);
   const key = kind === 'company' ? 'company_name' : 'customer_name';
@@ -8540,7 +8541,7 @@ async function salAuditLoad(id){
   const el = document.getElementById('salAuditBody'); if(!el) return;
   const { data, error } = await sb.rpc('sal_audit_list', { p_invoice: id });
   if(error){ el.textContent = error.message; return; }
-  const m = v => '₹' + salF2(v), d = x => x ? new Date(x).toLocaleDateString('en-GB') : '';
+  const m = v => '₹' + salF2(v), d = x => x ? dmy(x) : '';
   const say = a => { const x = a.detail || {};
     switch(a.action){
       case 'created': return 'Draft created';
@@ -8553,7 +8554,7 @@ async function salAuditLoad(id){
       case 'cancelled': return `Invoice cancelled — ${escapeHtml(x.reason || '')}`;
       case 'draft_deleted': return 'Draft deleted';
       default: return escapeHtml(a.action); } };
-  el.innerHTML = (data || []).length ? `<table class="sv-tbl" style="font-size:12.5px"><thead><tr><th style="width:170px">When</th><th style="width:150px">Who</th><th>What</th></tr></thead><tbody>${data.map(a => `<tr><td style="white-space:nowrap">${escapeHtml(new Date(a.at).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</td><td>${escapeHtml(a.who)}</td><td>${say(a)}</td></tr>`).join('')}</tbody></table>` : 'No activity recorded.';
+  el.innerHTML = (data || []).length ? `<table class="sv-tbl" style="font-size:12.5px"><thead><tr><th style="width:170px">When</th><th style="width:150px">Who</th><th>What</th></tr></thead><tbody>${data.map(a => `<tr><td style="white-space:nowrap">${escapeHtml(dmyt(a.at))}</td><td>${escapeHtml(a.who)}</td><td>${say(a)}</td></tr>`).join('')}</tbody></table>` : 'No activity recorded.';
 }
 function salStmtCard(inv, st, recv){
   const row = (l, v, o) => `<div class="r ${o && o.b ? 'b' : ''}"><span>${l}</span><span style="${o && o.neg ? 'color:#C53030' : ''}">${o && o.neg ? '(−) ' : ''}${salF2(v)}</span></div>`;
@@ -8588,8 +8589,8 @@ function salStmtModal(id, inv, st){
     g('stDeb').querySelectorAll('[data-k]').forEach(el => el.oninput = () => { E.debits[+el.dataset.i][el.dataset.k] = el.value; prev(); });
     g('stDeb').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { E.debits.splice(+b.dataset.rm, 1); draw(); prev(); if(typeof drawAvail === 'function') drawAvail(); }); };
   const drawAvail = () => { const used = new Set(E.debits.map(d => d.direct_payment_id)); const L = E.avail.filter(x => !used.has(x.id));
-    g('stDirect').innerHTML = L.length ? `<div class="meta" style="margin-bottom:4px"><b>Paid by this customer directly</b> — not yet deducted on any statement:</div>` + L.map(x => `<div style="display:flex;gap:8px;align-items:center;margin:3px 0;font-size:13px"><button class="btn tiny" style="width:auto" data-adddir="${x.id}">＋ Deduct</button><span>${escapeHtml(new Date(x.date_paid).toLocaleDateString('en-GB'))} · ${escapeHtml(x.payee_name || '')} <span class="meta">(${escapeHtml(x.project_name || '')}${x.customer_ref ? ' · ' + escapeHtml(x.customer_ref) : ''})</span></span><b style="margin-left:auto">₹${salF2(x.amount_paid)}</b></div>`).join('') : '';
-    g('stDirect').querySelectorAll('[data-adddir]').forEach(b => b.onclick = () => { const x = E.avail.find(y => y.id === b.dataset.adddir); E.debits.push({ description: 'Paid directly to ' + (x.payee_name || '') + ' (' + (x.project_name || '') + ') on ' + new Date(x.date_paid).toLocaleDateString('en-GB') + (x.customer_ref ? ' - ref ' + x.customer_ref : ''), amount: x.amount_paid, direct_payment_id: x.id }); draw(); prev(); drawAvail(); }); };
+    g('stDirect').innerHTML = L.length ? `<div class="meta" style="margin-bottom:4px"><b>Paid by this customer directly</b> — not yet deducted on any statement:</div>` + L.map(x => `<div style="display:flex;gap:8px;align-items:center;margin:3px 0;font-size:13px"><button class="btn tiny" style="width:auto" data-adddir="${x.id}">＋ Deduct</button><span>${escapeHtml(dmy(x.date_paid))} · ${escapeHtml(x.payee_name || '')} <span class="meta">(${escapeHtml(x.project_name || '')}${x.customer_ref ? ' · ' + escapeHtml(x.customer_ref) : ''})</span></span><b style="margin-left:auto">₹${salF2(x.amount_paid)}</b></div>`).join('') : '';
+    g('stDirect').querySelectorAll('[data-adddir]').forEach(b => b.onclick = () => { const x = E.avail.find(y => y.id === b.dataset.adddir); E.debits.push({ description: 'Paid directly to ' + (x.payee_name || '') + ' (' + (x.project_name || '') + ') on ' + dmy(x.date_paid) + (x.customer_ref ? ' - ref ' + x.customer_ref : ''), amount: x.amount_paid, direct_payment_id: x.id }); draw(); prev(); drawAvail(); }); };
   sb.rpc('cust_direct_list', { p_customer: inv.customer_id, p_unlinked: true }).then(r => { E.avail = r.data || []; drawAvail(); });
   draw(); prev(); g('stAdd').onclick = () => { E.debits.push({ description: '', amount: '', direct_payment_id: null }); draw(); prev(); };
   g('stTds').oninput = g('stRet').oninput = g('stMob').oninput = prev;
@@ -8615,7 +8616,7 @@ function salPrintInvoice(d, mode){
   const inv = d.invoice, co = d.company, lines = d.lines, e = escapeHtml, f2 = salF2;
   const logoSrc = SAL_LOGO;
   const issued = inv.status === 'issued' && !pf, recv = Number(d.received), bal = Number(inv.total) - recv;
-  const dt = x => x ? new Date(x).toLocaleDateString('en-GB') : '';
+  const dt = x => x ? dmy(x) : '';
   const bt = (inv.bill_to || '').split('\n'), billName = bt.shift() || '';
   const lineSac = lines.some(l => l.sac), tax = inv.gst_mode !== 'none' && co.gstin;
   const rows = lines.map(l => { const parts = String(l.description).split('\n'); return `<tr><td class="c">${l.seq}</td><td>${e(parts[0])}${parts.slice(1).map(x => '<br>' + e(x)).join('')}${l.sac ? '<br><span class="inv-mut">SAC: ' + e(l.sac) + '</span>' : ''}</td><td>${e(l.uom || '')}</td><td class="r">${f2(l.qty)}</td><td class="r">${f2(l.rate)}</td><td class="r">${f2(l.amount)}</td></tr>`; }).join('');
