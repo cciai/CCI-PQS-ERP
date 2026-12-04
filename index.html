@@ -1397,7 +1397,7 @@ function renderSupplierLedger(){
       ${cell('Payments', pays.length)}
       ${cell('Paid to Supplier', '₹'+fmtRs(paid), 'var(--green)')}
       ${cell('TDS Deducted', '₹'+fmtRs(tds), 'var(--steel)')}
-      ${cell('Last Payment', pays[0] ? pays[0].date_paid+' · ₹'+fmtNum(pays[0].amount_paid) : '—')}
+      ${cell('Last Payment', pays[0] ? dmy(pays[0].date_paid)+' · ₹'+fmtNum(pays[0].amount_paid) : '—')}
     </div>
     ${Object.keys(byCo).length ? `<div class="wo-rate-note" style="margin:12px 0;"><b>Paid by company:</b> ${Object.entries(byCo).map(([k,v]) => escapeHtml(k)+' ₹'+fmtNum(v)).join(' · ')}</div>` : ''}
     <h4 class="wo-lines-title">Bills (${invs.length})</h4>
@@ -1407,7 +1407,7 @@ function renderSupplierLedger(){
     ${pays.length ? `
       <div class="bitem-head" style="grid-template-columns:1fr 1fr 1.2fr 1fr 1fr 1.4fr;"><span>Date</span><span>Project</span><span>Paying Company</span><span>Paid</span><span>TDS</span><span>Reference</span></div>
       ${pays.map(p => `<div class="bitem" style="grid-template-columns:1fr 1fr 1.2fr 1fr 1fr 1.4fr;">
-        <span class="desc">${p.date_paid}</span>
+        <span class="desc">${dmy(p.date_paid)}</span>
         <span class="unit">${escapeHtml((p.ra_projects||{}).name||'')}</span>
         <span class="unit"><b ${p.paid_by_customer_id ? 'style="color:#B7791F"' : ''}>${escapeHtml(payerOf(p)||'—')}</b></span>
         <span class="qty">₹${fmtRs(p.amount_paid)}</span>
@@ -1889,7 +1889,7 @@ async function brsBalance(){
     el.innerHTML = rows.length ? `<div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:800px"><thead><tr><th style="text-align:left">Bank</th><th>Period</th><th class="num">Opening</th><th class="num">Credits</th><th class="num">Payments</th><th class="num">Other debits</th><th class="num">Closing</th><th class="num">Difference</th></tr></thead><tbody>
       ${rows.map(r => { const p = ents.filter(x => x.bank_id === r.bank_id && x.entry_date >= r.period_from && x.entry_date <= r.period_to).reduce((s, x) => s + Number(x.net), 0);
         const d = Number(r.closing) - (Number(r.opening) + Number(r.credits) - p - Number(r.other_debits)); const bk = (B.refs.banks.find(x => x.id === r.bank_id) || {}).label || '';
-        return `<tr><td>${escapeHtml(bk)}</td><td>${r.period_from} → ${r.period_to}</td><td class="num">${fmtNum(r.opening)}</td><td class="num">${fmtNum(r.credits)}</td><td class="num">${fmtNum(p)}</td><td class="num">${fmtNum(r.other_debits)}</td><td class="num">${fmtNum(r.closing)}</td><td class="num" style="font-weight:700;color:${Math.abs(d) < 0.5 ? '#2F855A' : 'var(--red)'}">${Math.abs(d) < 0.5 ? '✓' : (d < 0 ? '− ' : '+ ') + fmtNum(Math.abs(d))}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="wo-rate-note">No statement checks saved yet.</div>`;
+        return `<tr><td>${escapeHtml(bk)}</td><td>${dmy(r.period_from)} → ${dmy(r.period_to)}</td><td class="num">${fmtNum(r.opening)}</td><td class="num">${fmtNum(r.credits)}</td><td class="num">${fmtNum(p)}</td><td class="num">${fmtNum(r.other_debits)}</td><td class="num">${fmtNum(r.closing)}</td><td class="num" style="font-weight:700;color:${Math.abs(d) < 0.5 ? '#2F855A' : 'var(--red)'}">${Math.abs(d) < 0.5 ? '✓' : (d < 0 ? '− ' : '+ ') + fmtNum(Math.abs(d))}</td></tr>`; }).join('')}</tbody></table></div>` : `<div class="wo-rate-note">No statement checks saved yet.</div>`;
   };
   calc(); listSaved();
 }
@@ -3645,7 +3645,11 @@ const PUR_TERMS = '1. Relevant DC/Invoice copy of material receipt at site to be
 function purStatusChip(s){ const [t,c] = PUR_STATUS[s] || [s,'#888']; return `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;color:#fff;background:${c};white-space:nowrap">${t}</span>`; }
 function purQ(n){ return Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:3}); }
 function purItemLabel(b){ return `${getStagePath(b.stage_id)} › ${b.description}${b.unit ? ' ('+b.unit+')' : ''}`; }
-function purDate(d){ return d ? new Date(d).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}) : '—'; }
+function dmy(d){   // display dates as DD-MM-YYYY
+  if(!d) return ''; const str = String(d), m = str.match(/^(\d{4})-(\d{2})-(\d{2})$/); if(m) return m[3] + '-' + m[2] + '-' + m[1];
+  const t = new Date(str); return isNaN(t) ? str : String(t.getDate()).padStart(2, '0') + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + t.getFullYear();
+}
+function purDate(d){ return d ? dmy(d) : '—'; }
 function canInv(){ return myRole === 'owner' || myRole === 'pm' || myRole === 'qs' || myRole === 'accounts'; }
 const purPayable = m => Math.max(Number(m.received), Number(m.invoiced)) - Number(m.advance_paid) - Number(m.bill_paid);
 function purErr(e){ toast((e && e.message) ? e.message.replace(/^.*?:\s*/,'') : 'Something went wrong — please try again.', true); }
@@ -4392,15 +4396,15 @@ async function loadSubcontractorLedger(subcontractorId){
 
 function downloadLedgerCsv(sc, bills, payments, t){
   const rows = [];
-  bills.forEach(b => rows.push({ 'Section':'Bill', 'Date': b.period_to||'', 'Project': b._projectName||'', 'Reference': `${b._woRef||''} · ${b.bill_ref||('Bill '+(b.bill_no||''))} (Project bill ${b.project_bill_no||''})`, 'Type / Status': b.status, 'Paying Company':'', 'Billed (Net)': Number(b._net).toFixed(2), 'Paid':'', 'TDS':'', 'Mode / Notes':'' }));
-  [...payments].reverse().forEach(p => rows.push({ 'Section':'Payment', 'Date': p.date_paid, 'Project': (p.ra_projects||{}).name||'', 'Reference':'', 'Type / Status': PAYMENT_TYPE_LABELS[p.payment_type]||'', 'Paying Company': payerOf(p), 'Billed (Net)':'', 'Paid': Number(p.amount_paid).toFixed(2), 'TDS': Number(p.tds_amount||0).toFixed(2), 'Mode / Notes': [p.mode, p.notes].filter(Boolean).join(' · ') }));
+  bills.forEach(b => rows.push({ 'Section':'Bill', 'Date': dmy(b.period_to), 'Project': b._projectName||'', 'Reference': `${b._woRef||''} · ${b.bill_ref||('Bill '+(b.bill_no||''))} (Project bill ${b.project_bill_no||''})`, 'Type / Status': b.status, 'Paying Company':'', 'Billed (Net)': Number(b._net).toFixed(2), 'Paid':'', 'TDS':'', 'Mode / Notes':'' }));
+  [...payments].reverse().forEach(p => rows.push({ 'Section':'Payment', 'Date': dmy(p.date_paid), 'Project': (p.ra_projects||{}).name||'', 'Reference':'', 'Type / Status': PAYMENT_TYPE_LABELS[p.payment_type]||'', 'Paying Company': payerOf(p), 'Billed (Net)':'', 'Paid': Number(p.amount_paid).toFixed(2), 'TDS': Number(p.tds_amount||0).toFixed(2), 'Mode / Notes': [p.mode, p.notes].filter(Boolean).join(' · ') }));
   rows.push({ 'Section':'TOTAL', 'Billed (Net)': t.totalBilled.toFixed(2), 'Paid': t.totalPaidToVendor.toFixed(2), 'TDS': t.totalTds.toFixed(2), 'Mode / Notes': 'Outstanding ' + t.outstanding.toFixed(2) });
   downloadCSV(`${(sc.acct_code||'')}_${sc.name.replace(/\s+/g,'_')}_Ledger_${new Date().toISOString().slice(0,10)}.csv`,
     ['Section','Date','Project','Reference','Type / Status','Paying Company','Billed (Net)','Paid','TDS','Mode / Notes'], rows);
 }
 function printSubcontractorLedger(sc, bills, payments, t){
-  const bRows = bills.map(b => `<tr><td>${escapeHtml(b._projectName||'')}</td><td>${escapeHtml(b._woRef||'')} · ${escapeHtml(b.bill_ref||('Bill '+(b.bill_no||'')))}</td><td>${b.period_to||''}</td><td>${escapeHtml(b.status)}</td><td class="num">${fmtNum(b._net)}</td></tr>`).join('') || '<tr><td colspan="5">No bills</td></tr>';
-  const pRows = [...payments].reverse().map(p => `<tr><td>${p.date_paid}</td><td>${escapeHtml((p.ra_projects||{}).name||'')}</td><td>${escapeHtml(PAYMENT_TYPE_LABELS[p.payment_type]||'—')}</td><td>${escapeHtml(payerOf(p)||'—')}</td><td class="num">${fmtNum(p.amount_paid)}</td><td class="num">${fmtNum(p.tds_amount||0)}</td><td>${escapeHtml([p.mode,p.notes].filter(Boolean).join(' · '))}</td></tr>`).join('') || '<tr><td colspan="7">No payments</td></tr>';
+  const bRows = bills.map(b => `<tr><td>${escapeHtml(b._projectName||'')}</td><td>${escapeHtml(b._woRef||'')} · ${escapeHtml(b.bill_ref||('Bill '+(b.bill_no||'')))}</td><td>${dmy(b.period_to)}</td><td>${escapeHtml(b.status)}</td><td class="num">${fmtNum(b._net)}</td></tr>`).join('') || '<tr><td colspan="5">No bills</td></tr>';
+  const pRows = [...payments].reverse().map(p => `<tr><td>${dmy(p.date_paid)}</td><td>${escapeHtml((p.ra_projects||{}).name||'')}</td><td>${escapeHtml(PAYMENT_TYPE_LABELS[p.payment_type]||'—')}</td><td>${escapeHtml(payerOf(p)||'—')}</td><td class="num">${fmtNum(p.amount_paid)}</td><td class="num">${fmtNum(p.tds_amount||0)}</td><td>${escapeHtml([p.mode,p.notes].filter(Boolean).join(' · '))}</td></tr>`).join('') || '<tr><td colspan="7">No payments</td></tr>';
   document.getElementById('printArea').innerHTML = `
     <div class="wo-doc">
       ${buildPrintHeader(false)}
@@ -4446,7 +4450,7 @@ function renderSubcontractorLedger(){
       <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Paid to Vendor</span><span style="font-size:16px;font-weight:700;color:var(--green);">₹${fmtRs(totalPaidToVendor)}</span></div>
       <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">TDS Deducted</span><span style="font-size:16px;font-weight:700;color:var(--steel);">₹${fmtRs(totalTds)}</span></div>
       <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Outstanding</span><span style="font-size:16px;font-weight:700;color:${outstanding>0?'var(--red)':'var(--green)'};">₹${fmtRs(outstanding)}</span></div>
-      <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Last Payment</span><span style="font-size:14px;font-weight:600;">${lastPayment ? lastPayment.date_paid+' · ₹'+fmtNum(lastPayment.amount_paid) : '—'}</span></div>
+      <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Last Payment</span><span style="font-size:14px;font-weight:600;">${lastPayment ? dmy(lastPayment.date_paid)+' · ₹'+fmtNum(lastPayment.amount_paid) : '—'}</span></div>
     </div>
 
     ${canRecordPayment() ? `
@@ -4483,7 +4487,7 @@ function renderSubcontractorLedger(){
       ${bills.map(b => `<div class="bitem" style="grid-template-columns:1fr 1fr 90px 90px 100px;">
         <span class="desc">${escapeHtml(b._projectName)}</span>
         <span class="unit">${escapeHtml(b._woRef)} · ${escapeHtml(b.bill_ref||('Bill #'+(b.bill_no||'—')))} · Project bill ${b.project_bill_no||'—'}</span>
-        <span class="qty">${b.period_to||''}</span>
+        <span class="qty">${dmy(b.period_to)}</span>
         <span class="rate">${b.status}</span>
         <span class="amount">₹${fmtRs(b._net)}</span>
       </div>`).join('')}
@@ -4493,7 +4497,7 @@ function renderSubcontractorLedger(){
     ${payments.length ? `
       <div class="bitem-head" style="grid-template-columns:1fr 1fr 1fr 1.2fr 1fr 1fr 1fr;"><span>Date</span><span>Project</span><span>Type</span><span>Paying Company</span><span>Paid</span><span>TDS</span><span>Mode / Notes</span></div>
       ${payments.map(p => `<div class="bitem" style="grid-template-columns:1fr 1fr 1fr 1.2fr 1fr 1fr 1fr;">
-        <span class="desc">${p.date_paid}</span>
+        <span class="desc">${dmy(p.date_paid)}</span>
         <span class="unit">${escapeHtml((p.ra_projects||{}).name || '')}</span>
         <span class="unit">${escapeHtml(PAYMENT_TYPE_LABELS[p.payment_type] || '—')}</span>
         <span class="unit"><b ${p.paid_by_customer_id ? 'style="color:#B7791F"' : ''}>${escapeHtml(payerOf(p) || '—')}</b></span>
@@ -4922,7 +4926,7 @@ function renderWODetail(project){
     <button class="btn tiny" id="backToWOList" style="margin-bottom:14px;">← Back to Work Orders</button>
     <div class="wo-form">
       <h3 class="wo-form-title">#${wo.order_no} — ${escapeHtml(sc.name||'')} <span class="u" style="font-size:11px;color:#8B8676;">${escapeHtml(sc.acct_code||'')}</span></h3>
-      <div class="wo-rate-note">Ref ${escapeHtml(wo.wo_ref)} · ${wo.wo_date} · Retention ${wo.retention_pct}% · TDS ${wo.tds_pct}% · Safety ${wo.safety_pct?wo.safety_pct+'%':'₹'+fmtRs(wo.safety_amount||0)} · GST ${wo.gst_pct||0}%</div>
+      <div class="wo-rate-note">Ref ${escapeHtml(wo.wo_ref)} · ${dmy(wo.wo_date)} · Retention ${wo.retention_pct}% · TDS ${wo.tds_pct}% · Safety ${wo.safety_pct?wo.safety_pct+'%':'₹'+fmtRs(wo.safety_amount||0)} · GST ${wo.gst_pct||0}%</div>
 
       <h4 class="wo-lines-title">Scope of Work</h4>
       <div class="bitem-head" style="grid-template-columns:1fr 100px 100px;"><span>Item</span><span class="qty">WO Qty</span><span class="rate">Rate ₹</span></div>
@@ -4974,7 +4978,7 @@ function renderWODetail(project){
     row.innerHTML = `
       <div class="wo-card-main">
         <div class="wo-sc-name">${escapeHtml(b.bill_ref||('Bill #'+(b.bill_no||'—')))} <span style="font-weight:400;font-size:12px;">· Project bill ${b.project_bill_no||'—'}</span></div>
-        <div class="wo-meta">${b.period_from||'—'} to ${b.period_to||'—'}</div>
+        <div class="wo-meta">${dmy(b.period_from)||'—'} to ${dmy(b.period_to)||'—'}</div>
       </div>
       <div class="wo-card-rates">
         <span class="badge ${b.status==='draft'?'internal':'billable'}">${b.status}</span>
@@ -5284,7 +5288,7 @@ function renderBillEntry(project){
         <button class="btn tiny" id="printBillBtn" style="font-weight:600;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Print / Download PDF</button>
         ${canDelete ? `<button class="icon-btn" id="deleteBillBtn" title="Delete bill" style="font-size:14px;">✕</button>` : ''}
       </h3>
-      <div class="wo-rate-note">${wo.ra_subcontractors ? escapeHtml(wo.ra_subcontractors.name) : ''} · Period ${isEditable ? `<input type="date" id="billPeriodFrom" value="${bill.period_from||''}" style="font-size:12px;padding:2px 4px;"> to <input type="date" id="billPeriodTo" value="${bill.period_to||''}" style="font-size:12px;padding:2px 4px;">` : `${bill.period_from} to ${bill.period_to}`}${isFinalized ? '' : (woLocked ? ' · Work Order locked — view only' : !isEditable && bill.status!=='draft' ? ' · Locked — approved bills can no longer be edited' : '')}</div>
+      <div class="wo-rate-note">${wo.ra_subcontractors ? escapeHtml(wo.ra_subcontractors.name) : ''} · Period ${isEditable ? `<input type="date" id="billPeriodFrom" value="${bill.period_from||''}" style="font-size:12px;padding:2px 4px;"> to <input type="date" id="billPeriodTo" value="${bill.period_to||''}" style="font-size:12px;padding:2px 4px;">` : `${dmy(bill.period_from)} to ${dmy(bill.period_to)}`}${isFinalized ? '' : (woLocked ? ' · Work Order locked — view only' : !isEditable && bill.status!=='draft' ? ' · Locked — approved bills can no longer be edited' : '')}</div>
 
       ${multiWO ? `<div class="wo-rate-note" style="margin:-10px 0 12px;">This RA bill covers ${[...new Set(lines.map(l => l._woRef))].map(escapeHtml).join(' + ')} — same subcontractor, same deduction terms. Each item shows its Work Order.</div>` : ''}
       ${isEditable && (state.billSibSkipped || []).length ? `<div class="wo-rate-note" style="margin:-10px 0 12px;color:var(--red);">Not included on this bill: ${(state.billSibSkipped || []).map(escapeHtml).join('; ')}.</div>` : ''}
@@ -5590,7 +5594,7 @@ function printBill(bill, wo, lines, subTotal, retentionAmt, tdsAmt, safetyAmt, d
       <div class="wo-doc-meta">
         <div><div class="l">Bill No</div>${escapeHtml(bill.bill_ref||String(bill.project_bill_no||''))}</div>
         <div><div class="l">Project Bill No</div>${bill.project_bill_no||''}</div>
-        <div><div class="l">Bill Period</div>${bill.period_from} to ${bill.period_to}</div>
+        <div><div class="l">Bill Period</div>${dmy(bill.period_from)} to ${dmy(bill.period_to)}</div>
         <div><div class="l">Status</div>${bill.status.toUpperCase()}</div>
       </div>
       <div class="wo-doc-parties">
@@ -5953,7 +5957,7 @@ function renderBillsTab(project){
     const rows = bills.map(b => ({
       'Bill No': b.bill_ref || b.bill_no || '', 'Project Bill No': b.project_bill_no, 'WO Ref': (b.ra_work_orders||{}).wo_ref || '',
       'Subcontractor': ((b.ra_work_orders||{}).ra_subcontractors||{}).name || '',
-      'Period From': b.period_from, 'Period To': b.period_to, 'Status': b.status,
+      'Period From': dmy(b.period_from), 'Period To': dmy(b.period_to), 'Status': b.status,
       'Net Payable': b._net.toFixed(2)
     }));
     downloadCSV(`${project.name.replace(/\s+/g,'_')}_Bills_${new Date().toISOString().slice(0,10)}.csv`,
@@ -5987,7 +5991,7 @@ function renderBillsTab(project){
           <td>${escapeHtml(b.bill_ref||('#'+(b.project_bill_no||'—')))} <span class="u">Project bill ${b.project_bill_no||'—'}</span></td>
           <td>${escapeHtml(sc.name||'')} <span class="u">${escapeHtml(sc.acct_code||'')}</span></td>
           <td>${escapeHtml(wo.wo_ref||'')}</td>
-          <td>${b.period_from||'—'} to ${b.period_to||'—'}</td>
+          <td>${dmy(b.period_from)||'—'} to ${dmy(b.period_to)||'—'}</td>
           <td class="num">₹${fmtRs(b._net)}</td>
           <td><span class="badge ${b.status==='draft'?'internal':'billable'}">${b.status}</span></td>
           <td class="dt-actions">
@@ -6601,7 +6605,7 @@ function renderWorkOrdersTab(project){
     const rows = state.workOrders.map(wo => ({
       'Order No': wo.order_no, 'Subcontractor': wo.ra_subcontractors ? wo.ra_subcontractors.name : '',
       'Acct Code': wo.ra_subcontractors ? wo.ra_subcontractors.acct_code : '', 'WO Ref': wo.wo_ref,
-      'Date': wo.wo_date, 'Nature of Work': wo.nature_of_work || '', 'Retention %': wo.retention_pct,
+      'Date': dmy(wo.wo_date), 'Nature of Work': wo.nature_of_work || '', 'Retention %': wo.retention_pct,
       'TDS %': wo.tds_pct, 'Safety': wo.safety_pct ? wo.safety_pct+'%' : (wo.safety_amount || 0),
       'Line Items': (wo.ra_wo_line_items||[]).length, 'Status': wo.status
     }));
@@ -6611,7 +6615,7 @@ function renderWorkOrdersTab(project){
   document.getElementById('woExportPdfBtn').onclick = () => {
     const rows = state.workOrders.map(wo => ({
       'Order No': '#'+wo.order_no, 'Subcontractor': wo.ra_subcontractors ? wo.ra_subcontractors.name : '',
-      'WO Ref': wo.wo_ref, 'Date': wo.wo_date, 'Retention': wo.retention_pct+'%', 'TDS': wo.tds_pct+'%',
+      'WO Ref': wo.wo_ref, 'Date': dmy(wo.wo_date), 'Retention': wo.retention_pct+'%', 'TDS': wo.tds_pct+'%',
       'Items': (wo.ra_wo_line_items||[]).length, 'Status': wo.status
     }));
     printTable(`${project.name} — Work Orders`, `${rows.length} Work Order${rows.length!==1?'s':''}`,
@@ -6656,7 +6660,7 @@ function renderWorkOrdersTab(project){
           <td>#${wo.order_no}${wo.billing_locked ? ' <span class="lock-badge lock-badge-own" title="'+(wo.lock_reason?escapeHtml(wo.lock_reason):'Billing locked')+'"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>' : ''}</td>
           <td>${escapeHtml(sc ? sc.name : 'Unknown')} <span class="u">${escapeHtml(sc?sc.acct_code:'')}</span></td>
           <td>${escapeHtml(wo.wo_ref)}</td>
-          <td>${wo.wo_date}</td>
+          <td>${dmy(wo.wo_date)}</td>
           <td class="num">${wo.retention_pct}%</td>
           <td class="num">${wo.tds_pct}%</td>
           <td class="num">${wo.safety_pct?wo.safety_pct+'%':'₹'+fmtRs(wo.safety_amount||0)}</td>
@@ -7233,7 +7237,7 @@ async function printWorkOrder(woId, project){
         <div class="wo-doc-title">SUBCONTRACT WORK ORDER</div>
         <div class="wo-doc-meta">
           <div><div class="l">Order ID</div>#${wo.order_no}</div>
-          <div><div class="l">Date</div>${wo.wo_date}</div>
+          <div><div class="l">Date</div>${dmy(wo.wo_date)}</div>
           <div><div class="l">Reference No</div>${escapeHtml(wo.wo_ref)}</div>
         </div>
         <div class="wo-doc-parties">
