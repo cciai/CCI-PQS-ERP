@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>CCI Site Bills</title>
 <meta name="theme-color" content="#1B2A4A">
+<link rel="manifest" href="manifest-site.json">
+<link rel="apple-touch-icon" href="site-icon-192.png">
+<meta name="apple-mobile-web-app-title" content="CCI Site">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" onload="this.onload=null;this.rel=\'stylesheet\'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap"></noscript>
@@ -61,6 +64,22 @@ h2{font-family:'Barlow Condensed',sans-serif;margin:0 0 10px;font-size:24px;lett
 </head>
 <body>
 <div id="app"></div>
+<div id="instBar" style="display:none;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:9999;background:#1B2A4A;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 6px 20px rgba(0,0,0,.3);font:600 14px Barlow,sans-serif;align-items:center;gap:10px"><span id="instTxt" style="flex:1"></span><button id="instGo" style="display:none;border:0;border-radius:10px;padding:9px 14px;background:#C97C4A;color:#fff;font:700 14px Barlow,sans-serif">Install</button><button id="instX" style="border:0;background:none;color:#fff;font-size:20px;line-height:1">&times;</button></div>
+<script>
+(function(){
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw-site.js').catch(function(){});
+  var bar=document.getElementById('instBar'),txt=document.getElementById('instTxt'),go=document.getElementById('instGo'),dp=null;
+  var standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  var dismissed=false; try{ dismissed=localStorage.getItem('ccisite_inst_x')==='1'; }catch(e){}
+  document.getElementById('instX').onclick=function(){ bar.style.display='none'; try{localStorage.setItem('ccisite_inst_x','1');}catch(e){} };
+  if(standalone||dismissed) return;
+  window.addEventListener('beforeinstallprompt',function(e){ e.preventDefault(); dp=e; txt.textContent='Install CCI Site on your phone for quick access.'; go.style.display='inline-block'; bar.style.display='flex'; });
+  go.onclick=function(){ if(!dp) return; dp.prompt(); dp.userChoice.finally(function(){ dp=null; bar.style.display='none'; }); };
+  window.addEventListener('appinstalled',function(){ bar.style.display='none'; });
+  var ua=navigator.userAgent, ios=/iPad|iPhone|iPod/.test(ua)&&!window.MSStream;
+  if(ios){ txt.innerHTML='To install: tap the <b>Share</b> button, then <b>Add to Home Screen</b>.'; bar.style.display='flex'; }
+})();
+</script>
 <script>
 function dmy(d){   // display dates as DD-MM-YYYY
   if(!d) return ''; const str = String(d), m = str.match(/^(\d{4})-(\d{2})-(\d{2})$/); if(m) return m[3] + '-' + m[2] + '-' + m[1];
