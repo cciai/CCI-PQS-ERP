@@ -281,12 +281,12 @@ async function upPhotos(files, folder){
 }
 function phBox(key, label, req){
   const n = M.ph[key].length;
-  return `<label>${label}${req?' <span style="color:#C0392B">*</span>':''}</label><input type="file" accept="image/*" multiple id="ph_${key}" style="padding:8px">
+  return `<label>${label}${req?' <span style="color:#C0392B">*</span>':''}</label><div style="display:flex;gap:8px;margin-top:4px"><label class="btn" style="flex:1;margin:0;text-align:center;cursor:pointer;display:block;padding:12px 8px">📷 Take photo<input type="file" accept="image/*" capture="environment" id="phc_${key}" style="display:none"></label><label class="btn alt" style="flex:1;margin:0;text-align:center;cursor:pointer;display:block;padding:12px 8px">🖼 From gallery<input type="file" accept="image/*" multiple id="ph_${key}" style="display:none"></label></div>
     <div class="note" style="margin:4px 0 0">${n ? `✔ ${n} photo${n>1?'s':''} ready` : (req ? 'Required — take a clear photo' : 'Optional')}</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${M.ph[key].map(f => `<img src="${URL.createObjectURL(f)}" style="width:58px;height:58px;object-fit:cover;border-radius:6px;border:1px solid #ccc">`).join('')}</div>`;
 }
 function wirePh(){
-  ['mat','inv'].forEach(k => { const el = $('ph_'+k); if(el) el.onchange = () => { M.ph[k] = M.ph[k].concat([...el.files]); keepForm(); matView(); }; });
+  ['mat','inv'].forEach(k => ['ph_','phc_'].forEach(pf => { const el = $(pf+k); if(el) el.onchange = () => { M.ph[k] = M.ph[k].concat([...el.files]); keepForm(); matView(); }; }));
 }
 function keepForm(){ M.keep = { ch:($('mch')||{}).value, veh:($('mveh')||{}).value, rem:($('mrem')||{}).value, q:[...document.querySelectorAll('.mq')].map(i=>i.value), r:[...document.querySelectorAll('.mrj')].map(i=>i.value), note:($('fnote')||{}).value }; }
 function matReceive(seg){
