@@ -2376,6 +2376,9 @@ function indFill(c, r, keepRate){
   if(!r.budget_item_id) r.budget_item_id = s.budget_item_id; r._bsug = s.bsug && !c.matBud[r.material_id];
   if(m) r.unit = m.unit;   // the catalogue unit always wins; the unit written on the indent is ignored
 }
+function indNum(v){ const t = String(v == null ? '' : v).replace(/[,₹\s]/g, ''); if(t === '') return null; const n = Number(t); return isFinite(n) && n >= 0 ? n : undefined; }
+function indMissing(r){ const c = (deskState().rev || {}).c; const m = c && r.material_id ? c.eng.byId[r.material_id] : null; const auto = !r.budget_item_id && m && m.cat > 0;
+  if(!r.material_id) return 'Choose our item first'; if(!r.supplier_id) return 'Choose a vendor first'; if(r.rate == null || r.rate === '') return 'Enter the rate first'; if(!(Number(r.qty) > 0)) return 'Enter the quantity first'; if(!r.budget_item_id && !auto) return 'Choose a budget item first'; return ''; }
 function indRowDone(r){ const c = (deskState().rev || {}).c; const m = c && r.material_id ? c.eng.byId[r.material_id] : null; const auto = !r.budget_item_id && m && m.cat > 0; return !!(r.material_id && r.supplier_id && r.rate != null && r.rate !== '' && Number(r.qty) > 0 && (r.budget_item_id || auto)); }
 function indRevRender(){
   const D = deskState(), { ind, rows, c, open } = D.rev, main = document.getElementById('main');
@@ -2393,12 +2396,12 @@ function indRevRender(){
    ${rows.map((r,i) => { const dn = indRowDone(r); const dis = open && !r.po_id ? '' : 'disabled'; return `<tr data-r="${i}" style="${r.ok?'background:#F2F9F4':(r.material_id?'':'background:#FFF8EC')}"><td>${i+1}</td>
      <td>${escapeHtml(r.alias_text||r.raw_line||'')}${r.matched_by==='alias'?'<div class="meta" style="color:#2F855A">remembered</div>':''}</td>
      <td><select class="rm" ${dis} style="width:100%">${matOpts(r)}</select>${r.po_id?'<div class="meta">PO raised</div>':''}</td>
-     <td style="white-space:nowrap"><input class="rq" ${dis} type="number" step="any" value="${r.qty??''}" style="width:62px"> <span class="meta">${escapeHtml(r.unit||'')}</span></td>
+     <td style="white-space:nowrap"><input class="rq" ${dis} type="text" inputmode="decimal" autocomplete="off" value="${r.qty??''}" style="width:62px"> <span class="meta">${escapeHtml(r.unit||'')}</span></td>
      <td><select class="rs" ${dis} style="width:100%">${supOpts(r.supplier_id)}</select></td>
-     <td><input class="rr" ${dis} type="number" step="any" value="${r.rate??''}" placeholder="enter" style="width:80px;${r.rate==null&&r.material_id?'border-color:#C53030':''}">${r.rate_new?'<div class="meta" style="color:#B7791F">new rate</div>':''}</td>
+     <td><input class="rr" ${dis} type="text" inputmode="decimal" autocomplete="off" value="${r.rate??''}" placeholder="enter" style="width:80px;${r.rate==null&&r.material_id?'border-color:#C53030':''}">${r.rate_new?'<div class="meta" style="color:#B7791F">new rate</div>':''}</td>
      <td><select class="rb" ${dis} style="width:100%">${budOpts(r.budget_item_id, r)}</select>${r._bsug&&r.budget_item_id?'<div class="meta" style="color:#B7791F">suggested</div>':''}</td>
      <td style="text-align:right;white-space:nowrap">${dn?'₹'+fmtRs(Number(r.qty)*Number(r.rate)):''}</td>
-     <td style="text-align:center"><input type="checkbox" class="rk" ${dis} ${r.ok?'checked':''} ${dn?'':'disabled'}></td></tr>`; }).join('')}
+     <td style="text-align:center"><input type="checkbox" class="rk" ${dis} ${r.ok?'checked':''} ${dn?'':'disabled'} ${dn?'':'title="'+indMissing(r)+'"'}></td></tr>`; }).join('')}
    </tbody></table></div>
    <div style="display:flex;justify-content:space-between;margin-top:10px;flex-wrap:wrap;gap:8px"><details><summary class="meta" style="cursor:pointer">Original text from site</summary><pre style="white-space:pre-wrap;font-size:12px">${escapeHtml(ind.raw_text)}</pre></details><div><b>Indicative total: ₹${fmtRs(total)}</b> <span class="meta">(excl. GST) · POs are created per vendor and go for approval</span></div></div>`;
   document.getElementById('inBack').onclick = () => { D.indOpen = null; D.rev = null; renderDeskView(); };
@@ -2409,9 +2412,9 @@ function indRevRender(){
       if(v === '__search') return indSearchModal(r);
       if(v === '__new') return indNewModal(r);
       r.material_id = v || null; r.matched_by = 'qs'; r.ok = false; r.supplier_id = null; r.budget_item_id = null; if(v) indFill(c, r, false); indRevRender(); };
-    q('.rq').onchange = e => { r.qty = e.target.value === '' ? null : Number(e.target.value); r.ok = false; indRevRender(); };
+    q('.rq').onchange = e => { const n = indNum(e.target.value); if(n === undefined) toast('Quantity must be a number.', true); r.qty = n === undefined ? null : n; r.ok = false; indRevRender(); };
     q('.rs').onchange = e => { r.supplier_id = e.target.value || null; const rs = (c.rates[r.material_id] || {})[r.supplier_id]; r.rate = rs ? rs.rate : null; r.rate_new = false; r.ok = false; indRevRender(); };
-    q('.rr').onchange = e => { r.rate = e.target.value === '' ? null : Number(e.target.value); const rs = (c.rates[r.material_id] || {})[r.supplier_id]; r.rate_new = !rs || rs.rate !== r.rate; r.ok = false; indRevRender(); };
+    q('.rr').onchange = e => { const n = indNum(e.target.value); if(n === undefined) toast('Rate must be a number, e.g. 3300.', true); r.rate = n === undefined ? null : n; const rs = (c.rates[r.material_id] || {})[r.supplier_id]; r.rate_new = !rs || rs.rate !== r.rate; r.ok = false; indRevRender(); };
     q('.rb').onchange = e => { r.budget_item_id = e.target.value || null; r._bsug = false; r.ok = false; indRevRender(); };
     q('.rk').onchange = e => { r.ok = e.target.checked; if(r.ok && r.matched_by !== 'alias') r.matched_by = 'qs'; indRevRender(); };
   });
