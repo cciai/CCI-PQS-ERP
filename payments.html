@@ -361,15 +361,16 @@ function queueWithGate(lines) {
    VIEWS
 ===================================================================== */
 function vDash() {
+  const isCeo = role() === 'ceo';   // CEO sees approvals + inflow position only: no batching / JH / payments-made figures
   const R = S.reqs, c = st => R.filter(r => st.includes(r.status));
   const kp = (l, arr, tab, f) => `<div class="kpi" ${tabsFor().some(t => t[0] === tab) ? `data-act="tab" data-t="${tab}"` : 'style="cursor:default"'}><div class="l">${l}</div><div class="v">${arr.length}</div><div class="s">${inr0(sum(arr, f || (r => r.net_amount)))}</div></div>`;
-  const cards = [
+  const cards = (isCeo ? [kp('With CEO', c(['submitted']), 'appr')] : [
     kp('Drafts', c(['draft']), 'reqs'), kp('With CEO', c(['submitted']), role() === 'partner' ? 'dash' : 'appr'),
     kp('Approved, not batched', c(['approved']), 'batches', r => r.approved_amount),
     kp('In batch / with JH', c(['batched']), role() === 'partner' ? 'verify' : 'batches', r => r.approved_amount),
     kp('Verified, to release', c(['verified']), 'batches', r => r.approved_amount),
     kp('At bank, awaiting UTR', c(['released']), 'batches', r => r.approved_amount)
-  ].join('');
+  ]).join('');
   const devLive = R.filter(r => r.is_deviation && r.deviation_approved && ['approved', 'batched', 'verified', 'released'].includes(r.status));
   const devPaid = R.filter(r => r.is_deviation && r.deviation_approved && r.status === 'paid');
   const devByBank = S.banks.map(b => {
@@ -379,7 +380,7 @@ function vDash() {
   const unasg = devLive.filter(r => !r.dev_funding_account_id); if (unasg.length) devByBank.push({ b: { label: 'Not yet assigned (chosen on the payment sheet)' }, live: sum(unasg, r => r.shortfall_at_approval), paid: 0, n: unasg.length });
   const posRows = S.pos.filter(p => num(p.headroom) < 1e11).map(p => `<tr><td><b>${esc(p.project_name)}</b><div class="mut" style="font-size:12px">${esc(p.client_name || '')}</div></td>
     <td class="r amt">${inr0(p.opening_net)}</td><td class="r amt">${inr0(p.adjustments)}</td><td class="r amt good">${inr0(p.receipts)}</td>
-    <td class="r amt">${inr0(p.paid)}</td><td class="r amt">${inr0(p.committed)}</td>
+    ${isCeo ? '' : `<td class="r amt">${inr0(p.paid)}</td>`}<td class="r amt">${inr0(p.committed)}</td>
     <td class="r amt ${headClass(p.headroom)}" style="font-size:15px"><b>${inr0(p.headroom)}</b></td>
     <td>${num(p.headroom) < 0 ? '<span class="badge b-dev">Deviation zone</span>' : (num(p.headroom) === 0 ? '<span class="badge b-warn">Nil headroom</span>' : '<span class="badge b-green">Within inflow</span>')}</td></tr>`).join('');
   const ym = todayISO().slice(0, 7);
@@ -390,19 +391,19 @@ function vDash() {
   const expT = paidT + inSheets;
   const flow = `<div class="kpis flow">
     <div class="kpi flat"><div class="l">Received from clients</div><div class="v good">${inr0(recT)}</div><div class="s">${recM != null ? 'this month ' + inr0(recM) + ' · ' : ''}since opening dates</div></div>
-    <div class="kpi flat"><div class="l">Expenses (payment sheets)</div><div class="v">${inr0(expT)}</div><div class="s">paid ${inr0(paidT)}${inSheets ? ' · in sheets, not yet paid ' + inr0(inSheets) : ''}</div></div>
+    ${isCeo ? '' : `<div class="kpi flat"><div class="l">Expenses (payment sheets)</div><div class="v">${inr0(expT)}</div><div class="s">paid ${inr0(paidT)}${inSheets ? ' · in sheets, not yet paid ' + inr0(inSheets) : ''}</div></div>
     <div class="kpi flat"><div class="l">Paid this month</div><div class="v">${inr0(paidM)}</div><div class="s">UTR recorded</div></div>
-    <div class="kpi flat"><div class="l">Received − expenses</div><div class="v ${recT - expT < 0 ? 'bad' : 'good'}">${inr0(recT - expT)}</div><div class="s">excl. opening positions</div></div></div>`;
+    <div class="kpi flat"><div class="l">Received − expenses</div><div class="v ${recT - expT < 0 ? 'bad' : 'good'}">${inr0(recT - expT)}</div><div class="s">excl. opening positions</div></div>`}</div>`;
   return `<div class="row" style="margin-bottom:12px"><h2>Where payments stand</h2><span class="sp"></span><span class="mut" style="font-size:12px">All figures ex-GST bank amounts; net of TDS</span></div>
   ${flow}
-  ${approvalTracker('CEO approvals — paid vs pending')}
+  ${isCeo ? '' : approvalTracker('CEO approvals — paid vs pending')}
   <div class="kpis">${cards}</div>
   <div class="card"><h3 style="margin-bottom:6px">Project-wise client inflow position</h3>
     <p class="mut" style="margin:0 0 8px;font-size:12.5px">Headroom = opening position + client receipts + adjustments − paid − approved (committed). A payment above headroom is a <b>deviation</b> and needs the CEO's explicit approval.</p>
-    <div class="tw"><table><thead><tr><th>Project</th><th class="r">Opening</th><th class="r">Adjust.</th><th class="r">Inflow</th><th class="r">Paid</th><th class="r">Committed</th><th class="r">Headroom</th><th></th></tr></thead>
+    <div class="tw"><table><thead><tr><th>Project</th><th class="r">Opening</th><th class="r">Adjust.</th><th class="r">Inflow</th>${isCeo ? '' : '<th class="r">Paid</th>'}<th class="r">Committed</th><th class="r">Headroom</th><th></th></tr></thead>
     <tbody>${posRows || '<tr><td colspan="8" class="empty">No projects</td></tr>'}</tbody></table></div></div>
   <div class="card"><h3 style="margin-bottom:6px">OD / deviation funding</h3>
-    ${devByBank.length ? `<div class="tw"><table><thead><tr><th>Funding account</th><th class="r">Deviations</th><th class="r">Approved, not yet paid</th><th class="r">Paid</th></tr></thead><tbody>${devByBank.map(x => `<tr><td>${esc(x.b.label)}</td><td class="r">${x.n}</td><td class="r amt">${inr0(x.live)}</td><td class="r amt">${inr0(x.paid)}</td></tr>`).join('')}</tbody></table></div>
+    ${devByBank.length ? `<div class="tw"><table><thead><tr><th>Funding account</th><th class="r">Deviations</th><th class="r">Approved, not yet paid</th>${isCeo ? '' : '<th class="r">Paid</th>'}</tr></thead><tbody>${devByBank.map(x => `<tr><td>${esc(x.b.label)}</td><td class="r">${x.n}</td><td class="r amt">${inr0(x.live)}</td>${isCeo ? '' : `<td class="r amt">${inr0(x.paid)}</td>`}</tr>`).join('')}</tbody></table></div>
     <p class="mut" style="font-size:12px;margin:8px 0 0">Amounts are the portion above client inflow at the time of approval. Repay these as client receipts arrive.</p>` : '<div class="mut">No deviation payments yet.</div>'}</div>`;
 }
 
