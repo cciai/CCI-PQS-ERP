@@ -337,15 +337,16 @@ function keepForm(){ if(M.fix && $('fch')) return keepFix(); M.keep = { d:($('md
 const rcvToday = () => new Date().toLocaleDateString('en-CA');
 const rcvBack = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('en-CA'); };
 const rcvPend = l => Math.max(l.ordered - l.received, 0);
+const rcvLines = () => M.fix && M.fixData ? M.fixData.lines.map(x => ({ id:x.po_line_id, description:x.description, unit:x.unit, ordered:x.ordered, received:x.received_others })) : M.po.lines;
 function rcvSet(id, mode){
-  const l = M.po.lines.find(x => x.id === id), st = M.rs[id] || {};
+  const l = rcvLines().find(x => x.id === id), st = M.rs[id] || {};
   if(st.mode === mode){ delete M.rs[id]; }
   else if(mode === 'acc'){ M.rs[id] = { mode:'acc', q:rcvPend(l), r:0 }; }
   else { M.rs[id] = { mode:'rej', q:rcvPend(l), r:'' }; M.focus = id; }
   keepForm(); matView();
 }
 function rcvQ(id, v){ const st = M.rs[id]; if(st) st.q = v; }
-function rcvR(id, v){ const st = M.rs[id]; if(!st) return; st.r = v; const l = M.po.lines.find(x => x.id === id), rj = parseFloat(v) || 0;
+function rcvR(id, v){ const st = M.rs[id]; if(!st) return; st.r = v; const l = rcvLines().find(x => x.id === id), rj = parseFloat(v) || 0;
   if(!st.qEdited){ st.q = Math.max(rcvPend(l) - rj, 0); const el = document.querySelector(`.rq[data-l="${id}"]`); if(el) el.value = st.q; } }
 function rcvQe(id, v){ const st = M.rs[id]; if(st){ st.q = v; st.qEdited = true; } }
 function rcvRow(l){
@@ -395,36 +396,39 @@ async function matFix(seg){
     if(r.error){ S.msg = { ok:false, t:showErr(r.error) }; M.fix = null; return render(); }
     M.fixData = r.data;
   }
-  const d = M.fixData;
+  const d = M.fixData, fl = rcvLines();
+  if(M.rsPo !== 'fix:' + q.id){ M.rs = {}; M.rsPo = 'fix:' + q.id; d.lines.forEach(x => { const qn = Number(x.qty) || 0, rn = Number(x.rejected_qty) || 0; if(rn > 0) M.rs[x.po_line_id] = { mode:'rej', q:qn, r:rn, qEdited:true }; else if(qn > 0) M.rs[x.po_line_id] = { mode:'acc', q:qn, r:0 }; }); }
   $('body').innerHTML = seg + `<div class="card"><b>${esc(d.grn_no)}</b> · ${esc(d.po_no)} · ${esc(d.supplier)}<div style="margin:8px 0;padding:8px;background:#FDF1EF;border-radius:6px"><b>Office says:</b> ${esc(d.verify_note||'')}</div>
     <div class="note">Correct what is wrong below and send it back to the office.</div>
     <label>Received on</label><input type="date" id="fdate" value="${esc(K.date||String(d.grn_date||'').slice(0,10))}">
     <label>Challan / invoice no.</label><input id="fch" value="${esc(K.ch!=null?K.ch:(d.challan_no||''))}">
     <label>Vehicle no.</label><input id="fveh" autocapitalize="characters" value="${esc(K.veh!=null?K.veh:(d.vehicle_no||''))}">
-    ${d.lines.map((l,i) => `<label>${esc(l.description)} <span style="font-weight:500">(${esc(l.unit)})</span></label><div class="note" style="margin:0 0 4px">Ordered ${fnum(l.ordered)} · received earlier ${fnum(l.received_others)}</div><div style="display:flex;gap:8px"><input class="fq" data-l="${l.po_line_id}" type="number" inputmode="decimal" step="any" placeholder="Accepted" value="${esc((K.q||[])[i]!=null?(K.q||[])[i]:(l.qty||''))}"><input class="frj" data-l="${l.po_line_id}" type="number" inputmode="decimal" step="any" placeholder="Rejected" value="${esc((K.r||[])[i]!=null?(K.r||[])[i]:(l.rejected_qty||''))}"></div>`).join('')}
+    ${fl.map(rcvRow).join('')}
     <div class="note" style="margin-top:10px">Photos already on file: ${d.n_mat} material · ${d.n_inv} invoice / challan. New photos are added to them.</div>
     ${phBox('mat','Add material photo',false)}<label style="font-weight:500;display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="frm" style="width:auto" ${K.rm?'checked':''}> Replace the old material photos with the new ones</label>
     ${phBox('inv','Add invoice / challan photo',false)}<label style="font-weight:500;display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="fri" style="width:auto" ${K.ri?'checked':''}> Replace the old invoice photos with the new ones</label>
     <label>Your reply to the office</label><textarea id="fnote">${esc(K.note||'')}</textarea>
     <button class="btn" id="fsave" ${S.ctx.preview?'disabled':''}>Send corrected GRN to office</button><button class="btn alt" id="fback">Back</button></div>`;
   M.keep = null; wirePh();
-  $('fback').onclick = () => { M.fix = null; M.fixData = null; M.keep = null; matView(); };
+  $('fback').onclick = () => { M.fix = null; M.fixData = null; M.keep = null; M.rs = {}; M.rsPo = null; matView(); };
   $('fsave').onclick = async () => {
     const rm = $('frm').checked, ri = $('fri').checked;
     if(rm && !M.ph.mat.length){ S.msg = { ok:false, t:'To replace the material photos, add at least one new material photo.' }; keepFix(); return render(); }
     if(ri && !M.ph.inv.length){ S.msg = { ok:false, t:'To replace the invoice photos, add at least one new invoice / challan photo.' }; keepFix(); return render(); }
-    const qs = [...document.querySelectorAll('.fq')], rs = [...document.querySelectorAll('.frj')];
-    const lines = qs.map((i,ix) => ({ po_line_id:i.dataset.l, qty:parseFloat(i.value)||0, rejected_qty:parseFloat(rs[ix].value)||0 }));
+    const lines = fl.map(l => { const st = M.rs[l.id]; return { po_line_id:l.id, qty:st ? (parseFloat(st.q)||0) : 0, rejected_qty:st && st.mode === 'rej' ? (parseFloat(st.r)||0) : 0 }; });
+    const noRej = fl.find(l => M.rs[l.id] && M.rs[l.id].mode === 'rej' && !(parseFloat(M.rs[l.id].r) > 0));
+    if(noRej){ S.msg = { ok:false, t:'Type the rejected quantity for the items marked REJECTED.' }; keepFix(); return render(); }
+    if(!lines.some(x => x.qty > 0 || x.rejected_qty > 0)){ S.msg = { ok:false, t:'Tap ACCEPTED or REJECTED on at least one item.' }; keepFix(); return render(); }
     $('fsave').disabled = true; $('fsave').textContent = 'Uploading…';
     let mp = [], ip = [];
     try{ mp = await upPhotos(M.ph.mat, `${S.project.id}/fix`); ip = await upPhotos(M.ph.inv, `${S.project.id}/fix`); }
     catch(e){ S.msg = { ok:false, t:'Photo upload failed — check your internet and try again.' }; keepFix(); return render(); }
     const { error } = await sb.rpc('site_grn_resubmit', { p_id:q.id, p:{ grn_date:$('fdate').value, challan_no:$('fch').value, vehicle_no:$('fveh').value, lines, material_photos:mp, invoice_photos:ip, replace_material:rm, replace_invoice:ri, note:$('fnote').value } });
     if(error){ S.msg = { ok:false, t:showErr(error) }; keepFix(); return render(); }
-    S.msg = { ok:true, t:'Corrected GRN sent to the office for re-check.' }; M.fix = null; M.fixData = null; M.pos = null; M.ph = { mat:[], inv:[] }; render(); window.scrollTo(0,0);
+    S.msg = { ok:true, t:'Corrected GRN sent to the office for re-check.' }; M.fix = null; M.fixData = null; M.rs = {}; M.rsPo = null; M.pos = null; M.ph = { mat:[], inv:[] }; render(); window.scrollTo(0,0);
   };
 }
-function keepFix(){ M.keep = { date:($('fdate')||{}).value, ch:($('fch')||{}).value, veh:($('fveh')||{}).value, q:[...document.querySelectorAll('.fq')].map(i=>i.value), r:[...document.querySelectorAll('.frj')].map(i=>i.value), rm:($('frm')||{}).checked, ri:($('fri')||{}).checked, note:($('fnote')||{}).value }; }
+function keepFix(){ M.keep = { date:($('fdate')||{}).value, ch:($('fch')||{}).value, veh:($('fveh')||{}).value, rm:($('frm')||{}).checked, ri:($('fri')||{}).checked, note:($('fnote')||{}).value }; }
 async function matStock(seg){
   if(!M.items){ const r = await sb.rpc('site_budget_items',{p_project:S.project.id}); M.items = r.error ? [] : (r.data || []); }
   if(!M.isubs){ const r = await sb.rpc('site_issue_subs',{p_project:S.project.id}); M.isubs = r.error ? [] : (r.data || []); }
