@@ -3897,6 +3897,10 @@ async function purRenderPO(project, body){
     ${moneyHtml}${invHtml}
     ${grns.length ? `<h4 style="margin:14px 0 6px">Goods received against this PO</h4><div style="font-size:12.5px">${grns.map(g => `<div>• <b>${escapeHtml(g.grn_no)}</b> · ${purDate(g.grn_date)} · challan ${escapeHtml(g.challan_no||'—')} · vehicle ${escapeHtml(g.vehicle_no||'—')} · ${g.source==='site'?'entered at site':'entered by office'}</div>`).join('')}</div>` : ''}`;
   document.getElementById('poBack').onclick = () => { P.openId = null; renderPurchaseTab(project); };
+  if(['owner','accounts','qs','pm'].includes(myRole)){
+    body.insertAdjacentHTML('beforeend', `<div id="poAudit" style="margin-top:18px"><h4 style="margin:0 0 6px">Audit trail — indent to payment</h4><div class="meta">Loading…</div></div>`);
+    purLoadAudit(o.id);
+  }
   const ia = document.getElementById('invAdd'); if(ia) ia.onclick = () => purInvModal(project, o, m);
   purInvWire(body, () => renderPurchaseTab(project));
   body.querySelectorAll('[data-invdel]').forEach(b => b.onclick = async () => { if(!confirm('Delete this invoice entry?')) return; const { error } = await sb.rpc('pur_inv_void', { p_id: b.dataset.invdel }); if(error) return purErr(error); toast('Invoice deleted.'); renderPurchaseTab(project); });
@@ -3915,6 +3919,23 @@ async function purRenderPO(project, body){
   });
 }
 
+async function purLoadAudit(poId){
+  const el = document.getElementById('poAudit'); if(!el) return;
+  const { data, error } = await sb.rpc('pur_po_timeline', { p_po: poId });
+  if(!document.getElementById('poAudit')) return;
+  if(error){ el.innerHTML = `<h4 style="margin:0 0 6px">Audit trail — indent to payment</h4><div class="meta">Could not load the audit trail.</div>`; return; }
+  const ev = data || [];
+  const col = { Indent:'#6B46C1', PO:'#1B2A4A', GRN:'#2F855A', Invoice:'#B7791F', Payment:'#C05621' };
+  const dt = d => new Date(d).toLocaleString('en-IN', { timeZone:'Asia/Kolkata', day:'2-digit', month:'short', year:'numeric', hour:'numeric', minute:'2-digit', hour12:true });
+  const gap = (a, b) => { const m = Math.round((new Date(b) - new Date(a)) / 60000); if(m < 1) return ''; if(m < 90) return '+' + m + ' min'; if(m < 2880) return '+' + Math.round(m/60) + ' h'; return '+' + Math.round(m/1440) + ' d'; };
+  const first = ev.length ? ev[0].at : null, last = ev.length ? ev[ev.length-1].at : null;
+  const span = (first && last) ? gap(first, last).replace('+','') : '';
+  el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:6px"><h4 style="margin:0">Audit trail — indent to payment</h4>${span ? `<span class="meta">${ev.length} events over ${span}</span>` : ''}</div>
+    <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:720px"><thead><tr><th style="text-align:left">When (IST)</th><th>Gap</th><th style="text-align:left">Stage</th><th style="text-align:left">Event</th><th style="text-align:left">Details</th><th style="text-align:left">By</th></tr></thead><tbody>
+    ${ev.map((e, i) => `<tr><td style="white-space:nowrap">${escapeHtml(dt(e.at))}</td><td style="white-space:nowrap;color:#8B8676">${i ? gap(ev[i-1].at, e.at) : ''}</td><td><span style="display:inline-block;padding:1px 8px;border-radius:10px;background:${col[e.stage]||'#555'};color:#fff;font-size:11px;font-weight:700">${escapeHtml(e.stage)}</span></td><td style="font-weight:600">${escapeHtml(e.title||'')}</td><td>${escapeHtml(e.detail||'')}</td><td>${escapeHtml(e.by||'—')}</td></tr>`).join('') || '<tr><td colspan="6" class="meta">No events recorded.</td></tr>'}
+    </tbody></table></div>
+    <div class="meta" style="margin-top:6px">Read-only. Events from before the audit log started show dates but not edit details.</div>`;
+}
 function purInvModal(project, o, m){
   openModal(`<h3>Add supplier invoice — ${escapeHtml(o.po_no)}</h3>
     <div class="wo-form-grid"><div class="field"><label>Supplier invoice no. *</label><input id="ivNo"></div><div class="field"><label>Invoice date</label><input type="date" id="ivDate" value="${new Date().toISOString().slice(0,10)}"></div></div>
