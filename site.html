@@ -254,7 +254,7 @@ async function submit(){
   render(); window.scrollTo(0,0);
 }
 /* ---------- MATERIALS: receive goods against PO (GRN) + site stock + issue ---------- */
-const M = { sec:'recv', pos:null, stock:null, recent:null, po:null, items:null, issue:null, pend:{ bills:[], queries:[] }, fix:null, ph:{ mat:[], inv:[] } };
+const M = { rs:{}, rsPo:null, focus:null, sec:'recv', pos:null, stock:null, recent:null, po:null, items:null, issue:null, pend:{ bills:[], queries:[] }, fix:null, ph:{ mat:[], inv:[] } };
 async function matLoad(force){
   const pid = S.project.id;
   if(force || !M.pos){ M.pos = null; M.stock = null; M.recent = null; M.po = null; }
@@ -333,28 +333,58 @@ function phBox(key, label, req){
 function wirePh(){
   ['mat','inv'].forEach(k => ['ph_','phc_'].forEach(pf => { const el = $(pf+k); if(el) el.onchange = () => { M.ph[k] = M.ph[k].concat([...el.files]); keepForm(); matView(); }; }));
 }
-function keepForm(){ if(M.fix && $('fch')) return keepFix(); M.keep = { ch:($('mch')||{}).value, veh:($('mveh')||{}).value, rem:($('mrem')||{}).value, q:[...document.querySelectorAll('.mq')].map(i=>i.value), r:[...document.querySelectorAll('.mrj')].map(i=>i.value), note:($('fnote')||{}).value }; }
+function keepForm(){ if(M.fix && $('fch')) return keepFix(); M.keep = { d:($('mdate')||{}).value, ch:($('mch')||{}).value, veh:($('mveh')||{}).value, rem:($('mrem')||{}).value, note:($('fnote')||{}).value }; }
+const rcvToday = () => new Date().toLocaleDateString('en-CA');
+const rcvBack = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('en-CA'); };
+const rcvPend = l => Math.max(l.ordered - l.received, 0);
+function rcvSet(id, mode){
+  const l = M.po.lines.find(x => x.id === id), st = M.rs[id] || {};
+  if(st.mode === mode){ delete M.rs[id]; }
+  else if(mode === 'acc'){ M.rs[id] = { mode:'acc', q:rcvPend(l), r:0 }; }
+  else { M.rs[id] = { mode:'rej', q:rcvPend(l), r:'' }; M.focus = id; }
+  keepForm(); matView();
+}
+function rcvQ(id, v){ const st = M.rs[id]; if(st) st.q = v; }
+function rcvR(id, v){ const st = M.rs[id]; if(!st) return; st.r = v; const l = M.po.lines.find(x => x.id === id), rj = parseFloat(v) || 0;
+  if(!st.qEdited){ st.q = Math.max(rcvPend(l) - rj, 0); const el = document.querySelector(`.rq[data-l="${id}"]`); if(el) el.value = st.q; } }
+function rcvQe(id, v){ const st = M.rs[id]; if(st){ st.q = v; st.qEdited = true; } }
+function rcvRow(l){
+  const pend = rcvPend(l), st = M.rs[l.id] || {}, a = st.mode === 'acc', r = st.mode === 'rej';
+  const bs = (on, c) => `flex:1;border-radius:12px;padding:13px 6px;font:700 15px Barlow,sans-serif;border:2px solid ${c};cursor:pointer;background:${on ? c : '#fff'};color:${on ? '#fff' : c}`;
+  return `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)"><b>${esc(l.description)}</b> <span style="font-weight:500">(${esc(l.unit)})</span>
+    <div class="note" style="margin:2px 0 8px">Ordered ${fnum(l.ordered)} · received ${fnum(l.received)} · pending ${fnum(pend)}</div>
+    <div style="display:flex;gap:10px"><button type="button" style="${bs(a,'#2F855A')}" onclick="rcvSet('${l.id}','acc')">${a ? '✔ ' : ''}ACCEPTED</button><button type="button" style="${bs(r,'#C0392B')}" onclick="rcvSet('${l.id}','rej')">${r ? '✖ ' : ''}REJECTED</button></div>
+    ${a ? `<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><span class="note" style="margin:0;flex:1">Full pending quantity received. Less came? Change it:</span><input class="rq" data-l="${l.id}" type="number" inputmode="decimal" step="any" style="width:110px" value="${esc(String(st.q))}" oninput="rcvQ('${l.id}', this.value)"></div>` : ''}
+    ${r ? `<div style="display:flex;gap:8px;margin-top:8px"><div style="flex:1"><div class="note" style="margin:0 0 3px">Accepted qty</div><input class="rq" data-l="${l.id}" type="number" inputmode="decimal" step="any" value="${esc(String(st.q))}" oninput="rcvQe('${l.id}', this.value)"></div><div style="flex:1"><div class="note" style="margin:0 0 3px;color:#C0392B">Rejected qty *</div><input class="rr" data-l="${l.id}" type="number" inputmode="decimal" step="any" style="border-color:#C0392B" placeholder="Type rejected qty" value="${esc(String(st.r))}" oninput="rcvR('${l.id}', this.value)"></div></div>` : ''}
+  </div>`;
+}
 function matReceive(seg){
   const o = M.po, K = M.keep || {};
-  $('body').innerHTML = seg + `<div class="card"><b>${esc(o.po_no)}</b> · ${esc(o.supplier)}<div class="note">Enter only what has actually arrived today. Photos are compulsory.</div>
+  if(M.rsPo !== o.id){ M.rs = {}; M.rsPo = o.id; }
+  $('body').innerHTML = seg + `<div class="card"><b>${esc(o.po_no)}</b> · ${esc(o.supplier)}<div class="note">Tap ACCEPTED if the full pending quantity came, REJECTED if some was refused. Photos are compulsory.</div>
+    <label>Date goods received</label><input type="date" id="mdate" value="${esc(K.d||rcvToday())}" max="${rcvToday()}" min="${rcvBack(30)}">
     <label>Challan / invoice no.</label><input id="mch" value="${esc(K.ch||'')}"><label>Vehicle no.</label><input id="mveh" autocapitalize="characters" value="${esc(K.veh||'')}">
-    ${o.lines.map((l,i) => { const pend = Math.max(l.ordered - l.received, 0); return `<label>${esc(l.description)} <span style="font-weight:500">(${esc(l.unit)})</span></label><div class="note" style="margin:0 0 4px">Ordered ${fnum(l.ordered)} · received ${fnum(l.received)} · pending ${fnum(pend)}</div><div style="display:flex;gap:8px"><input class="mq" data-l="${l.id}" type="number" inputmode="decimal" step="any" placeholder="Accepted now" value="${esc((K.q||[])[i]||'')}"><input class="mrj" data-l="${l.id}" type="number" inputmode="decimal" step="any" placeholder="Rejected" value="${esc((K.r||[])[i]||'')}"></div>`; }).join('')}
-    ${phBox('mat','Photo of the material',true)}${phBox('inv','Photo of the invoice / challan',true)}
+    ${o.lines.map(rcvRow).join('')}
+    <div style="margin-top:14px"></div>${phBox('mat','Photo of the material',true)}${phBox('inv','Photo of the invoice / challan',true)}
     <label>Remarks (optional)</label><textarea id="mrem">${esc(K.rem||'')}</textarea>
     <button class="btn" id="msave" ${S.ctx.preview?'disabled':''}>${S.ctx.preview?'Disabled in preview':'Save goods received'}</button><button class="btn alt" id="mback">Back</button></div>`;
   M.keep = null; wirePh();
-  $('mback').onclick = () => { M.po = null; M.keep = null; matView(); };
+  if(M.focus){ const el = document.querySelector(`.rr[data-l="${M.focus}"]`); if(el) el.focus(); M.focus = null; }
+  $('mback').onclick = () => { M.po = null; M.keep = null; M.rs = {}; M.rsPo = null; matView(); };
   $('msave').onclick = async () => {
-    const ls = [...document.querySelectorAll('.mq')].map((i,ix) => ({ po_line_id:i.dataset.l, qty:parseFloat(i.value)||0, rejected_qty:parseFloat(document.querySelectorAll('.mrj')[ix].value)||0 })).filter(x => x.qty > 0 || x.rejected_qty > 0);
-    if(!ls.length){ S.msg = { ok:false, t:'Enter the received quantity for at least one item.' }; keepForm(); return render(); }
+    const ls = o.lines.filter(l => M.rs[l.id]).map(l => { const st = M.rs[l.id]; return { po_line_id:l.id, qty:parseFloat(st.q)||0, rejected_qty:st.mode === 'rej' ? (parseFloat(st.r)||0) : 0, mode:st.mode }; });
+    if(!ls.length){ S.msg = { ok:false, t:'Tap ACCEPTED or REJECTED on at least one item.' }; keepForm(); return render(); }
+    const noRej = ls.find(x => x.mode === 'rej' && !(x.rejected_qty > 0));
+    if(noRej){ S.msg = { ok:false, t:'Type the rejected quantity for the items marked REJECTED.' }; keepForm(); return render(); }
+    if(!ls.some(x => x.qty > 0 || x.rejected_qty > 0)){ S.msg = { ok:false, t:'Enter a quantity for at least one item.' }; keepForm(); return render(); }
     if(!M.ph.mat.length || !M.ph.inv.length){ S.msg = { ok:false, t:'Please attach a photo of the material and a photo of the invoice / challan.' }; keepForm(); return render(); }
     $('msave').disabled = true; $('msave').textContent = 'Uploading photos…';
     let mp, ip;
     try{ mp = await upPhotos(M.ph.mat, `${S.project.id}/${o.id}`); ip = await upPhotos(M.ph.inv, `${S.project.id}/${o.id}`); }
     catch(e){ S.msg = { ok:false, t:'Photo upload failed — check your internet and try again.' }; keepForm(); return render(); }
-    const { error } = await sb.rpc('site_grn_submit', { p_po:o.id, p:{ challan_no:$('mch').value, vehicle_no:$('mveh').value, remarks:$('mrem').value, lines:ls, material_photos:mp, invoice_photos:ip } });
-    if(error){ S.msg = { ok:false, t:showErr(error) }; M.po = null; M.pos = null; return render(); }
-    S.msg = { ok:true, t:'Goods received and added to site stock. The original bill is due at the office in 3 days.' }; M.pos = null; M.po = null; M.ph = { mat:[], inv:[] }; render(); window.scrollTo(0,0);
+    const { error } = await sb.rpc('site_grn_submit', { p_po:o.id, p:{ grn_date:$('mdate').value, challan_no:$('mch').value, vehicle_no:$('mveh').value, remarks:$('mrem').value, lines:ls.map(x => ({ po_line_id:x.po_line_id, qty:x.qty, rejected_qty:x.rejected_qty })), material_photos:mp, invoice_photos:ip } });
+    if(error){ S.msg = { ok:false, t:showErr(error) }; M.po = null; M.pos = null; M.rs = {}; M.rsPo = null; return render(); }
+    S.msg = { ok:true, t:'Goods received and added to site stock. The original bill is due at the office in 3 days.' }; M.pos = null; M.po = null; M.rs = {}; M.rsPo = null; M.ph = { mat:[], inv:[] }; render(); window.scrollTo(0,0);
   };
 }
 async function matFix(seg){
