@@ -174,7 +174,7 @@ function render(){
     ${S.msg?`<div class="${S.msg.ok?'ok':'err'}">${esc(S.msg.t)}</div>`:''}<div id="body"></div></main>`);
   S.tab === 'new' ? newView() : S.tab === 'mat' ? matView() : myView();
 }
-function setTab(t){ S.tab = t; S.msg = null; if(t==='mat'){ M.pos = null; M.po = null; M.issue = null; M.fix = null; M.keep = null; M.ph = { mat:[], inv:[] }; } render(); }
+function setTab(t){ S.tab = t; S.msg = null; if(t==='mat'){ M.pos = null; M.po = null; M.issue = null; M.fix = null; M.fixData = null; M.keep = null; M.ph = { mat:[], inv:[] }; } render(); }
 
 function curSub(){ return S.subs.find(s => s.id === S.subId); }
 // One subcontractor = one bill. The anchor WO is his first open WO; items from his other open WOs with the same deduction terms are pooled in.
@@ -293,7 +293,7 @@ async function matView(){
   if(M.po) return matReceive(seg);
   let h = seg;
   const today = new Date(new Date().toDateString());
-  if(M.pend.queries.length) h += M.pend.queries.map(q => `<div class="card" style="border-color:#C0392B;background:#FDF1EF"><b>Correction needed — ${esc(q.grn_no)}</b> <span class="note">${esc(q.po_no)} · ${esc(q.supplier)}</span><div style="margin:6px 0">${esc(q.verify_note||'Office has a question on this receipt.')}</div><button class="btn" data-fix="${q.id}">Reply / add photos</button></div>`).join('');
+  if(M.pend.queries.length) h += M.pend.queries.map(q => `<div class="card" style="border-color:#C0392B;background:#FDF1EF"><b>Sent back by office — ${esc(q.grn_no)}</b> <span class="note">${esc(q.po_no)} · ${esc(q.supplier)}</span><div style="margin:6px 0">${esc(q.verify_note||'Office has a question on this receipt.')}</div><button class="btn" data-fix="${q.id}">Edit &amp; resend GRN</button></div>`).join('');
   if(M.pend.bills.length) h += `<div class="card" style="border-color:#B7791F;background:#FFF8E6"><b>Original bills to submit (${M.pend.bills.length})</b><div class="note">Send the original supplier bill to the office. Goods are already in your stock.</div>` + M.pend.bills.map(b => { const late = b.bill_due && new Date(b.bill_due) < today; return `<div class="line"><div>${esc(b.grn_no)} · ${esc(b.supplier)}<div class="note">${esc(b.po_no)}${b.challan_no?' · '+esc(b.challan_no):''}</div></div><div style="text-align:right;${late?'color:#C0392B;font-weight:700':''}">${late?'OVERDUE':'due'} ${dmy(b.bill_due)}</div></div>`; }).join('') + `</div>`;
   h += M.pos.length ? `<p class="note">Tap the purchase order that the delivery is against.</p>` + M.pos.map(o => {
     const pend = o.lines.filter(l => l.ordered - l.received > 0.0001).length;
@@ -333,7 +333,7 @@ function phBox(key, label, req){
 function wirePh(){
   ['mat','inv'].forEach(k => ['ph_','phc_'].forEach(pf => { const el = $(pf+k); if(el) el.onchange = () => { M.ph[k] = M.ph[k].concat([...el.files]); keepForm(); matView(); }; }));
 }
-function keepForm(){ M.keep = { ch:($('mch')||{}).value, veh:($('mveh')||{}).value, rem:($('mrem')||{}).value, q:[...document.querySelectorAll('.mq')].map(i=>i.value), r:[...document.querySelectorAll('.mrj')].map(i=>i.value), note:($('fnote')||{}).value }; }
+function keepForm(){ if(M.fix && $('fch')) return keepFix(); M.keep = { ch:($('mch')||{}).value, veh:($('mveh')||{}).value, rem:($('mrem')||{}).value, q:[...document.querySelectorAll('.mq')].map(i=>i.value), r:[...document.querySelectorAll('.mrj')].map(i=>i.value), note:($('fnote')||{}).value }; }
 function matReceive(seg){
   const o = M.po, K = M.keep || {};
   $('body').innerHTML = seg + `<div class="card"><b>${esc(o.po_no)}</b> · ${esc(o.supplier)}<div class="note">Enter only what has actually arrived today. Photos are compulsory.</div>
@@ -357,25 +357,44 @@ function matReceive(seg){
     S.msg = { ok:true, t:'Goods received and added to site stock. The original bill is due at the office in 3 days.' }; M.pos = null; M.po = null; M.ph = { mat:[], inv:[] }; render(); window.scrollTo(0,0);
   };
 }
-function matFix(seg){
+async function matFix(seg){
   const q = M.fix, K = M.keep || {};
-  $('body').innerHTML = seg + `<div class="card"><b>${esc(q.grn_no)}</b> · ${esc(q.po_no)} · ${esc(q.supplier)}<div style="margin:8px 0;padding:8px;background:#FDF1EF;border-radius:6px"><b>Office says:</b> ${esc(q.verify_note||'')}</div>
-    ${phBox('mat','Add material photo',false)}${phBox('inv','Add invoice / challan photo',false)}
-    <label>Your reply</label><textarea id="fnote">${esc(K.note||'')}</textarea>
-    <button class="btn" id="fsave" ${S.ctx.preview?'disabled':''}>Send to office</button><button class="btn alt" id="fback">Back</button></div>`;
+  if(!M.fixData || M.fixData.id !== q.id){
+    $('body').innerHTML = seg + '<div class="card">Loading…</div>';
+    const r = await sb.rpc('site_grn_get', { p_id:q.id });
+    if(r.error){ S.msg = { ok:false, t:showErr(r.error) }; M.fix = null; return render(); }
+    M.fixData = r.data;
+  }
+  const d = M.fixData;
+  $('body').innerHTML = seg + `<div class="card"><b>${esc(d.grn_no)}</b> · ${esc(d.po_no)} · ${esc(d.supplier)}<div style="margin:8px 0;padding:8px;background:#FDF1EF;border-radius:6px"><b>Office says:</b> ${esc(d.verify_note||'')}</div>
+    <div class="note">Correct what is wrong below and send it back to the office.</div>
+    <label>Received on</label><input type="date" id="fdate" value="${esc(K.date||String(d.grn_date||'').slice(0,10))}">
+    <label>Challan / invoice no.</label><input id="fch" value="${esc(K.ch!=null?K.ch:(d.challan_no||''))}">
+    <label>Vehicle no.</label><input id="fveh" autocapitalize="characters" value="${esc(K.veh!=null?K.veh:(d.vehicle_no||''))}">
+    ${d.lines.map((l,i) => `<label>${esc(l.description)} <span style="font-weight:500">(${esc(l.unit)})</span></label><div class="note" style="margin:0 0 4px">Ordered ${fnum(l.ordered)} · received earlier ${fnum(l.received_others)}</div><div style="display:flex;gap:8px"><input class="fq" data-l="${l.po_line_id}" type="number" inputmode="decimal" step="any" placeholder="Accepted" value="${esc((K.q||[])[i]!=null?(K.q||[])[i]:(l.qty||''))}"><input class="frj" data-l="${l.po_line_id}" type="number" inputmode="decimal" step="any" placeholder="Rejected" value="${esc((K.r||[])[i]!=null?(K.r||[])[i]:(l.rejected_qty||''))}"></div>`).join('')}
+    <div class="note" style="margin-top:10px">Photos already on file: ${d.n_mat} material · ${d.n_inv} invoice / challan. New photos are added to them.</div>
+    ${phBox('mat','Add material photo',false)}<label style="font-weight:500;display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="frm" style="width:auto" ${K.rm?'checked':''}> Replace the old material photos with the new ones</label>
+    ${phBox('inv','Add invoice / challan photo',false)}<label style="font-weight:500;display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="fri" style="width:auto" ${K.ri?'checked':''}> Replace the old invoice photos with the new ones</label>
+    <label>Your reply to the office</label><textarea id="fnote">${esc(K.note||'')}</textarea>
+    <button class="btn" id="fsave" ${S.ctx.preview?'disabled':''}>Send corrected GRN to office</button><button class="btn alt" id="fback">Back</button></div>`;
   M.keep = null; wirePh();
-  $('fback').onclick = () => { M.fix = null; M.keep = null; matView(); };
+  $('fback').onclick = () => { M.fix = null; M.fixData = null; M.keep = null; matView(); };
   $('fsave').onclick = async () => {
-    if(!M.ph.mat.length && !M.ph.inv.length && !$('fnote').value.trim()){ S.msg = { ok:false, t:'Add a photo or write a reply.' }; keepForm(); return render(); }
+    const rm = $('frm').checked, ri = $('fri').checked;
+    if(rm && !M.ph.mat.length){ S.msg = { ok:false, t:'To replace the material photos, add at least one new material photo.' }; keepFix(); return render(); }
+    if(ri && !M.ph.inv.length){ S.msg = { ok:false, t:'To replace the invoice photos, add at least one new invoice / challan photo.' }; keepFix(); return render(); }
+    const qs = [...document.querySelectorAll('.fq')], rs = [...document.querySelectorAll('.frj')];
+    const lines = qs.map((i,ix) => ({ po_line_id:i.dataset.l, qty:parseFloat(i.value)||0, rejected_qty:parseFloat(rs[ix].value)||0 }));
     $('fsave').disabled = true; $('fsave').textContent = 'Uploading…';
     let mp = [], ip = [];
     try{ mp = await upPhotos(M.ph.mat, `${S.project.id}/fix`); ip = await upPhotos(M.ph.inv, `${S.project.id}/fix`); }
-    catch(e){ S.msg = { ok:false, t:'Photo upload failed — check your internet and try again.' }; keepForm(); return render(); }
-    const { error } = await sb.rpc('site_grn_fix', { p_id:q.id, p:{ material_photos:mp, invoice_photos:ip, note:$('fnote').value } });
-    if(error){ S.msg = { ok:false, t:showErr(error) }; return render(); }
-    S.msg = { ok:true, t:'Sent to the office for re-check.' }; M.fix = null; M.pos = null; M.ph = { mat:[], inv:[] }; render(); window.scrollTo(0,0);
+    catch(e){ S.msg = { ok:false, t:'Photo upload failed — check your internet and try again.' }; keepFix(); return render(); }
+    const { error } = await sb.rpc('site_grn_resubmit', { p_id:q.id, p:{ grn_date:$('fdate').value, challan_no:$('fch').value, vehicle_no:$('fveh').value, lines, material_photos:mp, invoice_photos:ip, replace_material:rm, replace_invoice:ri, note:$('fnote').value } });
+    if(error){ S.msg = { ok:false, t:showErr(error) }; keepFix(); return render(); }
+    S.msg = { ok:true, t:'Corrected GRN sent to the office for re-check.' }; M.fix = null; M.fixData = null; M.pos = null; M.ph = { mat:[], inv:[] }; render(); window.scrollTo(0,0);
   };
 }
+function keepFix(){ M.keep = { date:($('fdate')||{}).value, ch:($('fch')||{}).value, veh:($('fveh')||{}).value, q:[...document.querySelectorAll('.fq')].map(i=>i.value), r:[...document.querySelectorAll('.frj')].map(i=>i.value), rm:($('frm')||{}).checked, ri:($('fri')||{}).checked, note:($('fnote')||{}).value }; }
 async function matStock(seg){
   if(!M.items){ const r = await sb.rpc('site_budget_items',{p_project:S.project.id}); M.items = r.error ? [] : (r.data || []); }
   if(!M.isubs){ const r = await sb.rpc('site_issue_subs',{p_project:S.project.id}); M.isubs = r.error ? [] : (r.data || []); }
