@@ -5794,12 +5794,12 @@ async function saveBillLines(billId, thenSubmit){
 // A floor-budget breach is a hard stop. Only the owner can authorise it, with a written reason that is stored on the bill.
 async function bwHandleCapError(err, billId){
   const msg = (err && err.message) || '';
-  if(!/FLOOR_BUDGET_EXCEEDED/.test(msg)){ toast(msg, true); return false; }
-  const clean = msg.replace(/^FLOOR_BUDGET_EXCEEDED:\s*/, '');
-  if(!isOwner()){ toast('Not allowed — ' + clean + ' Only the Owner can approve going above the floor budget.', true); return false; }
-  const reason = prompt('FLOOR BUDGET EXCEEDED\n\n' + clean + '\n\nTo go ahead, type the reason (stored on the bill). Cancel to stop:');
+  if(!/(FLOOR|ITEM)_BUDGET_EXCEEDED/.test(msg)){ toast(msg, true); return false; }
+  const clean = msg.replace(/^(FLOOR|ITEM)_BUDGET_EXCEEDED:\s*/, '');
+  if(!isOwner()){ toast('Not allowed — ' + clean + ' Only the Owner can approve going above the budget.', true); return false; }
+  const reason = prompt('BUDGET EXCEEDED\n\n' + clean + '\n\nTo go ahead, type the reason (stored on the bill). Cancel to stop:');
   if(reason === null) return false;
-  if(!reason.trim()){ toast('A reason is required to exceed the floor budget.', true); return false; }
+  if(!reason.trim()){ toast('A reason is required to exceed the budget.', true); return false; }
   const { data: { user } } = await sb.auth.getUser();
   const { error } = await sb.from('ra_bills').update({ override_reason: reason.trim(), override_by: user.id }).eq('id', billId);
   if(error){ toast(error.message, true); return false; }
