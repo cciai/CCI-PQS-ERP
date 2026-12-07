@@ -2825,8 +2825,9 @@ document.getElementById('clientFilter').addEventListener('change', renderProject
 function childStages(parentId){ return state.stages.filter(s => s.parent_stage_id === parentId); }
 const isLab = b => (b.cost_type || 'L') === 'L';
 const BT = { L:['Labour','#2B6CB0'], M:['Materials','#B7791F'], P:['Plant & M/c','#7B5EA7'], Z:['Supervision','#2F855A'] };
-function itemsForStage(stageId){ return state.budgetItems.filter(b => b.stage_id === stageId && isLab(b)); }   // labour only: billing, WO, flats
-function itemsShown(stageId){ const t = state.budType || 'ALL'; return state.budgetItems.filter(b => b.stage_id === stageId && (t === 'ALL' || (b.cost_type || 'L') === t)); }
+const byDesc = (a,b) => String(a.description||'').localeCompare(String(b.description||''), undefined, { numeric:true, sensitivity:'base' }) || String(a.id).localeCompare(String(b.id));   // fixed A–Z order, never changes after edits
+function itemsForStage(stageId){ return state.budgetItems.filter(b => b.stage_id === stageId && isLab(b)).sort(byDesc); }   // labour only: billing, WO, flats
+function itemsShown(stageId){ const t = state.budType || 'ALL'; return state.budgetItems.filter(b => b.stage_id === stageId && (t === 'ALL' || (b.cost_type || 'L') === t)).sort(byDesc); }
 
 function renderMain(){
   const main = document.getElementById('main');
