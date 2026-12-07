@@ -4426,25 +4426,28 @@ function openSubcontractorQuickView(sc){
 ============================================================================ */
 async function loadSubcontractorLedger(subcontractorId){
   try{
-    const { data: bills, error: e1 } = await withRetry(() =>
+    const ledgerBillQ = (statuses) => withRetry(() =>
       sb.from('ra_bills')
         .select('*, ra_work_orders!inner(wo_ref, subcontractor_id, retention_pct, tds_pct, safety_pct, safety_amount, gst_pct, ra_projects(name)), ra_bill_line_entries(this_qty, ra_wo_line_items(agreed_rate))')
         .eq('ra_work_orders.subcontractor_id', subcontractorId)
-        .in('status', ['approved','paid'])
+        .in('status', statuses)
         .is('deleted_at', null)
         .order('period_to', { ascending: false })
     );
+    const mapLedgerBill = (b) => {
+      const wo = b.ra_work_orders || {};
+      const subTotal = (b.ra_bill_line_entries||[]).reduce((s,e) => s + Number(e.this_qty||0) * Number((e.ra_wo_line_items||{}).agreed_rate||0), 0);
+      const deductions = subTotal * ((wo.retention_pct||0)+(wo.tds_pct||0)+(wo.safety_pct||0))/100 + (wo.safety_pct ? 0 : (wo.safety_amount||0)) + Number(b.debit_amount||0);
+      const effGstPct = (b.gst_pct !== null && b.gst_pct !== undefined) ? Number(b.gst_pct) : Number(wo.gst_pct||0);
+      const gstAmt = subTotal * effGstPct/100;
+      return { ...b, _projectName: (wo.ra_projects||{}).name || '', _woRef: wo.wo_ref || '', _net: subTotal - deductions + gstAmt, _billTds: subTotal * Number(wo.tds_pct||0) / 100 };
+    };
+    // Approved / paid bills drive the ledger; draft + submitted bills are listed separately and never counted as outstanding.
+    const [{ data: bills, error: e1 }, { data: unap, error: e0 }] = await Promise.all([ ledgerBillQ(['approved','paid']), ledgerBillQ(['draft','submitted']) ]);
     if(e1){ toast(e1.message, true); state.ledgerBills = []; }
-    else {
-      state.ledgerBills = (bills||[]).map(b => {
-        const wo = b.ra_work_orders || {};
-        const subTotal = (b.ra_bill_line_entries||[]).reduce((s,e) => s + Number(e.this_qty||0) * Number((e.ra_wo_line_items||{}).agreed_rate||0), 0);
-        const deductions = subTotal * ((wo.retention_pct||0)+(wo.tds_pct||0)+(wo.safety_pct||0))/100 + (wo.safety_pct ? 0 : (wo.safety_amount||0)) + Number(b.debit_amount||0);
-        const effGstPct = (b.gst_pct !== null && b.gst_pct !== undefined) ? Number(b.gst_pct) : Number(wo.gst_pct||0);
-        const gstAmt = subTotal * effGstPct/100;
-        return { ...b, _projectName: (wo.ra_projects||{}).name || '', _woRef: wo.wo_ref || '', _net: subTotal - deductions + gstAmt, _billTds: subTotal * Number(wo.tds_pct||0) / 100 };
-      });
-    }
+    else state.ledgerBills = (bills||[]).map(mapLedgerBill);
+    if(e0){ console.error(e0); state.ledgerUnapproved = []; }
+    else state.ledgerUnapproved = (unap||[]).map(mapLedgerBill).sort((a,b) => String(a.period_to).localeCompare(String(b.period_to)));
 
     const { data: payments, error: e2 } = await withRetry(() =>
       sb.from('ra_payments').select('*, ra_projects(name)').eq('subcontractor_id', subcontractorId).order('date_paid', { ascending: false })
@@ -4458,6 +4461,7 @@ function downloadLedgerCsv(sc, bills, payments, t){
   const rows = [];
   bills.forEach(b => rows.push({ 'Section':'Bill', 'Date': dmy(b.period_to), 'Project': b._projectName||'', 'Reference': `${b._woRef||''} · ${b.bill_ref||('Bill '+(b.bill_no||''))} (Project bill ${b.project_bill_no||''})`, 'Type / Status': b.status, 'Paying Company':'', 'Billed (Net)': Number(b._net).toFixed(2), 'Paid':'', 'TDS':'', 'Mode / Notes':'' }));
   [...payments].reverse().forEach(p => rows.push({ 'Section':'Payment', 'Date': dmy(p.date_paid), 'Project': (p.ra_projects||{}).name||'', 'Reference':'', 'Type / Status': PAYMENT_TYPE_LABELS[p.payment_type]||'', 'Paying Company': payerOf(p), 'Billed (Net)':'', 'Paid': Number(p.amount_paid).toFixed(2), 'TDS': Number(p.tds_amount||0).toFixed(2), 'Mode / Notes': [p.mode, p.notes].filter(Boolean).join(' · ') }));
+  (state.ledgerUnapproved || []).forEach(b => rows.push({ 'Section':'Unapproved bill (not in totals)', 'Date': dmy(b.period_to), 'Project': b._projectName||'', 'Reference': `${b._woRef||''} · ${b.bill_ref||('Bill '+(b.bill_no||''))} (Project bill ${b.project_bill_no||''})`, 'Type / Status': b.status, 'Paying Company':'', 'Billed (Net)': Number(b._net).toFixed(2), 'Paid':'', 'TDS':'', 'Mode / Notes':'' }));
   rows.push({ 'Section':'TOTAL', 'Billed (Net)': t.totalBilled.toFixed(2), 'Paid': t.totalPaidToVendor.toFixed(2), 'TDS': t.totalTds.toFixed(2), 'Mode / Notes': 'Outstanding ' + t.outstanding.toFixed(2) });
   downloadCSV(`${(sc.acct_code||'')}_${sc.name.replace(/\s+/g,'_')}_Ledger_${new Date().toISOString().slice(0,10)}.csv`,
     ['Section','Date','Project','Reference','Type / Status','Paying Company','Billed (Net)','Paid','TDS','Mode / Notes'], rows);
@@ -4476,6 +4480,7 @@ function printSubcontractorLedger(sc, bills, payments, t){
       </tbody></table>
       <h3 class="section">Bills</h3>
       <table class="wo-doc-table"><thead><tr><th>Project</th><th>WO / Bill</th><th>Period to</th><th>Status</th><th>Net ₹</th></tr></thead><tbody>${bRows}</tbody></table>
+      ${(state.ledgerUnapproved||[]).length ? `<h3 class="section">Unapproved bills (not counted in outstanding)</h3><table class="wo-doc-table"><thead><tr><th>Project</th><th>WO / Bill</th><th>Period to</th><th>Status</th><th>Net ₹</th></tr></thead><tbody>${(state.ledgerUnapproved||[]).map(b => `<tr><td>${escapeHtml(b._projectName||'')}</td><td>${escapeHtml(b._woRef||'')} · ${escapeHtml(b.bill_ref||('Bill '+(b.bill_no||'')))}</td><td>${dmy(b.period_to)}</td><td>${escapeHtml(b.status)}</td><td class="num">${fmtNum(b._net)}</td></tr>`).join('')}</tbody></table>` : ''}
       <h3 class="section">Payments</h3>
       <table class="wo-doc-table"><thead><tr><th>Date</th><th>Project</th><th>Type</th><th>Paying Company</th><th>Paid ₹</th><th>TDS ₹</th><th>Mode / Notes</th></tr></thead><tbody>${pRows}</tbody></table>
       ${buildPrintFooter()}
@@ -4497,6 +4502,8 @@ function renderSubcontractorLedger(){
   const totalSettled = totalPaidToVendor + tdsCredited;
   const outstanding = totalBilled - totalSettled;
   const lastPayment = payments[0];
+  const unapproved = state.ledgerUnapproved || [];
+  const unapprovedTotal = unapproved.reduce((s,b) => s + b._net, 0);
 
   main.innerHTML = `
     <button class="btn tiny" id="backToScList" style="margin-bottom:14px;">← Back to Subcontractors</button>
@@ -4505,11 +4512,12 @@ function renderSubcontractorLedger(){
       <div style="display:flex;gap:8px;"><button class="btn" id="ledgerCsvBtn">⬇ CSV</button><button class="btn" id="ledgerPdfBtn">🖨 PDF</button></div>
     </div>
 
-    <div class="bill-summary" style="max-width:none; display:grid; grid-template-columns:repeat(5,1fr); gap:16px;">
+    <div class="bill-summary" style="max-width:none; display:grid; grid-template-columns:repeat(6,1fr); gap:16px;">
       <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Total Billed</span><span style="font-size:16px;font-weight:700;">₹${fmtRs(totalBilled)}</span></div>
       <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Paid to Vendor</span><span style="font-size:16px;font-weight:700;color:var(--green);">₹${fmtRs(totalPaidToVendor)}</span></div>
       <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">TDS Deducted</span><span style="font-size:16px;font-weight:700;color:var(--steel);">₹${fmtRs(totalTds)}</span></div>
       <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Outstanding</span><span style="font-size:16px;font-weight:700;color:${outstanding>0?'var(--red)':'var(--green)'};">₹${fmtRs(outstanding)}</span></div>
+      <div style="display:flex; flex-direction:column; gap:4px;" title="Draft and submitted bills — not counted in Outstanding until approved"><span class="qv-label">Unapproved Bills</span><span style="font-size:16px;font-weight:700;color:#B7791F;">₹${fmtRs(unapprovedTotal)}</span><span style="font-size:11px;color:#8B8676;">${unapproved.length} bill${unapproved.length!==1?'s':''} · not in outstanding</span></div>
       <div style="display:flex; flex-direction:column; gap:4px;"><span class="qv-label">Last Payment</span><span style="font-size:14px;font-weight:600;">${lastPayment ? dmy(lastPayment.date_paid)+' · ₹'+fmtNum(lastPayment.amount_paid) : '—'}</span></div>
     </div>
 
@@ -4552,6 +4560,18 @@ function renderSubcontractorLedger(){
         <span class="amount">₹${fmtRs(b._net)}</span>
       </div>`).join('')}
     ` : `<div class="wo-lines-empty">No submitted bills yet.</div>`}
+
+    <h4 class="wo-lines-title" style="color:#B7791F;">Unapproved bills (${unapproved.length}) — not counted in outstanding</h4>
+    ${unapproved.length ? `
+      <div class="bitem-head" style="grid-template-columns:1fr 1fr 90px 90px 100px;"><span>Project</span><span>WO / Bill</span><span class="qty">Period to</span><span class="rate">Status</span><span class="amount">Net ₹</span></div>
+      ${unapproved.map(b => `<div class="bitem" style="grid-template-columns:1fr 1fr 90px 90px 100px;background:rgba(183,121,31,0.06);">
+        <span class="desc">${escapeHtml(b._projectName)}</span>
+        <span class="unit">${escapeHtml(b._woRef)} · ${escapeHtml(b.bill_ref||('Bill #'+(b.bill_no||'—')))} · Project bill ${b.project_bill_no||'—'}</span>
+        <span class="qty">${dmy(b.period_to)}</span>
+        <span class="rate" style="color:#B7791F;font-weight:600;">${b.status === 'submitted' ? 'awaiting approval' : 'draft'}</span>
+        <span class="amount">₹${fmtRs(b._net)}</span>
+      </div>`).join('')}
+    ` : `<div class="wo-lines-empty">No unapproved bills.</div>`}
 
     <h4 class="wo-lines-title">Payments (${payments.length})</h4>
     ${payments.length ? `
