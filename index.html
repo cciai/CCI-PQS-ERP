@@ -5273,11 +5273,13 @@ function renderBillEntry(project){
     if(noneYet) e = [{ wo_line_item_id: l.id, budget_item_id: defaultBI(l), this_qty: 0 }];
     if(LS) return e;
     // also show every floor already billed earlier on this line (this bill = 0 unless entered)
-    const have = e.map(x => x.budget_item_id || defaultBI(l));
+    // a saved row with no floor, no budget item and no quantity is just an empty placeholder
+    const isBlank = (x) => !x.budget_item_id && !defaultBI(l) && !Number(x.this_qty || 0);
+    const have = e.filter(x => !isBlank(x)).map(x => x.budget_item_id || defaultBI(l));
     const extra = billPriorFloors(l).filter(bi => noneYet || !have.includes(bi)).map(bi => ({ wo_line_item_id: l.id, budget_item_id: bi, this_qty: 0, _v: true }));
-    // nothing entered yet and earlier floors exist: start straight from those floors, no empty first row
-    if(noneYet && extra.length) return extra;
-    return e.concat(extra);
+    // earlier floors exist: show those, never an empty first row above them
+    if(extra.length) return e.filter(x => !isBlank(x)).concat(extra);
+    return e;
   };
   const wbsFloors = LS ? [] : sbLeafFloors();
   const biById = (id) => (state.budgetItems || []).find(b => b.id === id);
