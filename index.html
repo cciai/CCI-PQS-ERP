@@ -2986,7 +2986,7 @@ function homeFinFetch(){
 async function dashSubPending(){
   try{
     const [b, p, sc] = await Promise.all([
-      sb.from('ra_bills').select('id, debit_amount, gst_pct, ra_work_orders!inner(subcontractor_id, project_id, retention_pct, tds_pct, safety_pct, safety_amount, gst_pct), ra_bill_line_entries(this_qty, ra_wo_line_items(agreed_rate))').in('status', ['submitted','approved','paid']).is('deleted_at', null).limit(5000),
+      sb.from('ra_bills').select('id, debit_amount, gst_pct, ra_work_orders!inner(subcontractor_id, project_id, retention_pct, tds_pct, safety_pct, safety_amount, gst_pct), ra_bill_line_entries(this_qty, ra_wo_line_items(agreed_rate))').in('status', ['approved','paid']).is('deleted_at', null).limit(5000),
       sb.from('ra_payments').select('subcontractor_id, project_id, amount_paid, tds_amount').not('subcontractor_id', 'is', null).limit(20000),
       sb.from('ra_subcontractors').select('id, name').limit(2000) ]);
     if(b.error || p.error) return null;
@@ -4406,7 +4406,7 @@ async function loadSubcontractorLedger(subcontractorId){
       sb.from('ra_bills')
         .select('*, ra_work_orders!inner(wo_ref, subcontractor_id, retention_pct, tds_pct, safety_pct, safety_amount, gst_pct, ra_projects(name)), ra_bill_line_entries(this_qty, ra_wo_line_items(agreed_rate))')
         .eq('ra_work_orders.subcontractor_id', subcontractorId)
-        .in('status', ['submitted','approved','paid'])
+        .in('status', ['approved','paid'])
         .is('deleted_at', null)
         .order('period_to', { ascending: false })
     );
@@ -5931,7 +5931,7 @@ function renderBillsTab(project){
     <div class="bill-summary" style="max-width:none;">
       <div class="bill-summary-row" style="flex-direction:column; align-items:flex-start; gap:4px;"><span class="qv-label">Total Net Billed (this project)</span><span style="font-size:16px;font-weight:700;">₹${fmtRs(totalNet)}</span></div>
     </div>
-    <div class="wo-rate-note">Paid amounts and outstanding balances are tracked per subcontractor, not per project — see <strong>Subcontractors → [vendor] → View Ledger</strong> for those figures.</div>
+    <div class="wo-rate-note">Paid amounts and outstanding balances are tracked per subcontractor, not per project — see <strong>Subcontractors → [vendor] → View Ledger</strong> for those figures. A bill counts as outstanding only after it is <strong>approved</strong>.</div>
 
     <div class="toolbar" id="billsToolbar">
       <button class="btn primary" id="newBillFromBillsTabBtn" ${!canCreateWO()?'disabled':''}>+ New Bill</button>
@@ -6031,7 +6031,7 @@ function renderBillsTab(project){
           <td class="num">₹${fmtRs(b._net)}</td>
           <td><span class="badge ${b.status==='draft'?'internal':'billable'}">${b.status}</span></td>
           <td class="dt-actions">
-            ${b.finalized_at ? `<span class="finalized-chip" title="Finalized ${dmy(b.finalized_at)}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Finalized</span>`
+            ${b.status === 'submitted' && canApproveBill() ? `<button class="btn tiny primary approve-row-btn" data-bill="${b.id}" data-ref="${escapeHtml(b.bill_ref||('#'+(b.project_bill_no||'')))}" data-sc="${escapeHtml(sc.name||'')}" data-net="${Math.round(b._net)}">✔ Approve</button> ` : ''}${b.finalized_at ? `<span class="finalized-chip" title="Finalized ${dmy(b.finalized_at)}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Finalized</span>`
               : (canShowFinalize && canFinalizeBill() ? `<button class="btn tiny finalize-row-btn" data-bill="${b.id}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Finalize</button>` : '')}
           </td>
         </tr>`;
@@ -6045,6 +6045,23 @@ function renderBillsTab(project){
   pgDiv.className = 'pg-controls';
   listEl.appendChild(pgDiv);
   renderPaginationControls('billListPagination', page, totalPages, (p) => { state.billListPage = p; renderMain(); });
+
+  table.querySelectorAll('.approve-row-btn').forEach(btn => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      if(!confirm(`Approve bill ${btn.dataset.ref} of ${btn.dataset.sc} for ₹${fmtRs(Number(btn.dataset.net))}?\n\nOnce approved it counts as outstanding to the subcontractor and becomes payable.`)) return;
+      btn.disabled = true; btn.textContent = 'Approving…';
+      try{
+        const { data: { user } } = await withRetry(() => sb.auth.getUser());
+        const { error } = await withRetry(() => sb.from('ra_bills').update({ status: 'approved', approved_by: user.id, approved_at: new Date().toISOString() }).eq('id', btn.dataset.bill).eq('status', 'submitted'));
+        if(error){ toast(error.message, true); btn.disabled = false; btn.textContent = '✔ Approve'; return; }
+        toast('Bill approved.');
+        state.billsCacheProjectId = null;
+        await loadAllBills(project.id);
+        renderMain();
+      } catch(err){ toast('Could not reach the server — please try again.', true); console.error(err); btn.disabled = false; btn.textContent = '✔ Approve'; }
+    };
+  });
 
   table.querySelectorAll('.finalize-row-btn').forEach(btn => {
     btn.onclick = async (e) => {

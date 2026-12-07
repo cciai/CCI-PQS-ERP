@@ -551,7 +551,7 @@ async function loadLedger(subId) {
   const c = LG[subId]; if (c && Date.now() - c.t < 60000) return c.d;
   const [bills, pays] = await Promise.all([
     qry(sb.from('ra_bills').select('id,bill_no,bill_ref,period_from,period_to,status,debit_amount,gst_pct,ra_work_orders!inner(wo_ref,subcontractor_id,retention_pct,tds_pct,safety_pct,safety_amount,gst_pct,ra_projects(name)),ra_bill_line_entries(this_qty,ra_wo_line_items(agreed_rate))')
-      .eq('ra_work_orders.subcontractor_id', subId).in('status', ['submitted', 'approved', 'paid']).is('deleted_at', null).order('period_to', { ascending: true })),
+      .eq('ra_work_orders.subcontractor_id', subId).in('status', ['approved', 'paid']).is('deleted_at', null).order('period_to', { ascending: true })),
     qry(sb.from('ra_payments').select('id,bill_id,amount_paid,tds_amount,date_paid,payment_type,paying_company,paid_by_customer_id').eq('subcontractor_id', subId).order('date_paid', { ascending: true }))
   ]);
   const B = (bills || []).map(b => {
