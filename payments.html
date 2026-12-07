@@ -168,6 +168,8 @@ const daysSince = d => (Date.now() - new Date(d).getTime()) / 86400000;
 const cleanErr = e => String((e && e.message) || e || 'Something went wrong').replace(/^.*ERROR:\s*/, '').replace(/\s*CONTEXT:.*$/s, '');
 async function rpc(name, args) { const { data, error } = await sb.rpc(name, args || {}); if (error) throw new Error(cleanErr(error)); return data; }
 async function qry(p) { const { data, error } = await p; if (error) throw new Error(cleanErr(error)); return data; }
+/* the server returns at most 1000 rows per request, so read big tables page by page */
+async function qryAll(mk) { const out = []; for (let from = 0; ; from += 1000) { const { data, error } = await mk().range(from, from + 999); if (error) throw new Error(cleanErr(error)); out.push(...(data || [])); if (!data || data.length < 1000) break; } return out; }
 function toast(msg, isErr) {
   const t = document.createElement('div'); t.className = 'toast' + (isErr ? ' err' : ''); t.textContent = msg;
   $('#toast').appendChild(t); setTimeout(() => t.remove(), isErr ? 7000 : 3200);
@@ -284,7 +286,7 @@ async function loadAll() {
     qry(sb.from('pay_bank_accounts').select('*').order('code')),
     qry(sb.from('pay_settings').select('*')),
     rpc('pay_project_position'),
-    qry(sb.from('pay_requests').select('*').order('created_at', { ascending: false }).limit(3000)),
+    qryAll(() => sb.from('pay_requests').select('*').order('created_at', { ascending: false }).order('id')),
     qry(sb.from('pay_batches').select('*').order('created_at', { ascending: false }).limit(500)),
     qry(sb.from('pay_ledger_heads').select('*').order('sort').order('name'))
   ]);
@@ -293,7 +295,7 @@ async function loadAll() {
   S.pos = pos; S.reqs = reqs; S.batches = batches;
   if (r === 'owner' || r === 'accounts') {
     const [payees, projects, receipts, adjustments, openings] = await Promise.all([
-      qry(sb.from('pay_payees').select('*').order('name').limit(5000)),
+      qryAll(() => sb.from('pay_payees').select('*').order('name').order('id')),
       qry(sb.from('ra_projects').select('id,name,client_name,is_overhead').is('deleted_at', null).order('name')),
       qry(sb.from('ra_client_receipts').select('*').order('receipt_date', { ascending: false }).limit(60)),
       qry(sb.from('pay_adjustments').select('*').order('created_at', { ascending: false }).limit(60)),
