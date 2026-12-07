@@ -3555,9 +3555,9 @@ function renderBudgetTab(project){
 
 /* ============================================================================
    BUDGET vs BILLED — per WBS item: budget, billed (counted bills), balance, % used.
-   Billed = bill quantity x the Work Order rate, from submitted / approved / paid bills (never drafts or deleted).
+   Billed = bill quantity x the Work Order rate. Two views: Submitted + Draft, or Submitted + Approved + Paid (deleted bills never counted).
 ============================================================================ */
-const BVB_STATUS_SETS = { all: ['submitted','approved','paid'], approved: ['approved','paid'] };
+const BVB_STATUS_SETS = { all: ['submitted','approved','paid'], draft: ['submitted','draft'] };
 async function bvbLoad(project, basis){
   const out = {}; let from = 0;
   for(;;){
@@ -3594,6 +3594,7 @@ function bvbBuild(billed){
 async function renderBvbTab(project){
   const tc = document.getElementById('tabContent');
   state.bvb = state.bvb || { basis: 'all', q: '', only: 'all' };
+  if(!BVB_STATUS_SETS[state.bvb.basis]) state.bvb.basis = 'all';
   const f = state.bvb;
   tc.innerHTML = `<div class="loading">Loading budget and billed figures…</div>`;
   let billed;
@@ -3619,7 +3620,7 @@ async function renderBvbTab(project){
   const pcTxt = (l, b) => { const v = pct(l, b); return v === Infinity ? 'no budget' : v.toFixed(1) + '%'; };
   const cls = (l, b) => l > b + 0.5 ? 'color:var(--red);font-weight:600;' : '';
   tc.innerHTML = `
-    <div class="wo-rate-note" style="margin-bottom:12px;">Budget compared with what has actually been billed to subcontractors on this project. Billed value = bill quantity × the Work Order rate, counting <b>${f.basis === 'all' ? 'submitted, approved and paid' : 'approved and paid'}</b> bills (drafts and deleted bills are never counted).</div>
+    <div class="wo-rate-note" style="margin-bottom:12px;">Budget compared with what has actually been billed to subcontractors on this project. Billed value = bill quantity × the Work Order rate, counting <b>${f.basis === 'all' ? 'submitted, approved and paid' : 'submitted and draft'}</b> bills (drafts and deleted bills are never counted).</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px;">
       <div class="bd-card"><span class="qv-label">Total budget</span><div class="bd-value">₹${fmtRs(totB)}</div></div>
       <div class="bd-card"><span class="qv-label">Billed</span><div class="bd-value bd-billed">₹${fmtRs(totL)}</div></div>
@@ -3630,7 +3631,7 @@ async function renderBvbTab(project){
     <div class="toolbar" style="gap:8px;flex-wrap:wrap;">
       <input id="bvbQ" placeholder="Search item or floor…" value="${escapeHtml(f.q)}" style="min-width:200px;">
       <select id="bvbOnly"><option value="all" ${f.only==='all'?'selected':''}>All items</option><option value="over" ${f.only==='over'?'selected':''}>Over budget only</option><option value="billed" ${f.only==='billed'?'selected':''}>Billed items only</option><option value="unbilled" ${f.only==='unbilled'?'selected':''}>Not yet billed</option></select>
-      <select id="bvbBasis"><option value="all" ${f.basis==='all'?'selected':''}>Submitted + approved + paid</option><option value="approved" ${f.basis==='approved'?'selected':''}>Approved + paid only</option></select>
+      <select id="bvbBasis"><option value="draft" ${f.basis==='draft'?'selected':''}>Submitted + Draft</option><option value="all" ${f.basis==='all'?'selected':''}>Submitted + Approved + Paid</option></select>
       <button class="btn tiny" id="bvbCsv">⬇ CSV</button>
       <button class="btn tiny" id="bvbPdf">🖨 PDF</button>
     </div>
@@ -3663,7 +3664,7 @@ async function renderBvbTab(project){
     const pr = items.filter(r => show(r)).map(r => ({ 'WBS Path': r.path, 'Item': r.desc, 'Unit': r.unit, 'Budget Qty': qf(r.bq), 'Budget ₹': r.bamt ? fmtNum(r.bamt) : '—', 'Billed Qty': r.lq ? qf(r.lq) : '—', 'Billed ₹': r.lamt ? fmtNum(r.lamt) : '—',
       'Balance ₹': (r.lamt > r.bamt ? '−' : '') + fmtNum(Math.abs(r.bamt - r.lamt)), 'Used %': r.bamt > 0 ? (r.lamt / r.bamt * 100).toFixed(1) + '%' : (r.lamt > 0 ? 'no budget' : '0%') }));
     pr.push({ 'WBS Path': 'PROJECT TOTAL', 'Item': '', 'Unit': '', 'Budget Qty': '', 'Budget ₹': fmtNum(totB), 'Billed Qty': '', 'Billed ₹': fmtNum(totL), 'Balance ₹': (totL > totB ? '−' : '') + fmtNum(Math.abs(totB - totL)), 'Used %': pcTxt(totL, totB) });
-    printTable(`${project.name} — Budget vs Billed`, `As on ${dmy(new Date())} · ${f.basis === 'all' ? 'submitted, approved and paid bills' : 'approved and paid bills'}`, ph, pr, `CCI Budget vs Billed ${project.name} (${printFileDate()})`);
+    printTable(`${project.name} — Budget vs Billed`, `As on ${dmy(new Date())} · ${f.basis === 'all' ? 'submitted, approved and paid bills' : 'submitted and draft bills'}`, ph, pr, `CCI Budget vs Billed ${project.name} (${printFileDate()})`);
   };
 }
 
