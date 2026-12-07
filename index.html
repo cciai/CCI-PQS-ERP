@@ -2763,6 +2763,34 @@ async function loadProjectDetail(projectId){
 /* ============================================================================
    RENDER
 ============================================================================ */
+async function openProject(pid){
+  state.selectedProjectId = pid; state.expanded = {};
+  state.activeTab = 'menu'; state.viewingWOId = null; state.currentBillId = null; state.showBin = false;
+  state.woListPage = 1; state.billListPage = 1; state.showWOBin = false;
+  state.creatingWO = false; state.editingWOId = null; state.editingWOOriginalLineIds = null; state.woDetail = null;
+  state.selectedItemIds.clear(); state.itemClipboard = []; state.pasteTargetStageId = null;
+  renderProjectList();
+  renderProjectSubNav();
+  await loadProjectDetail(pid);
+}
+function renderProjectMenu(project){
+  const tc = document.getElementById('tabContent');
+  const items = [
+    ['budget','Budget','WBS floors, items and budgeted amounts'],
+    ['bvb','Budget vs Billed','How much of each budget is billed'],
+    ['purchase','Purchase','Indents, POs, GRN and supplier bills'],
+    ['workorders','Work Orders','Subcontractor work orders'+(state.workOrders.length?' · '+state.workOrders.length:'')],
+    ['bills','Bills','RA bills — raise, submit, approve'],
+    ['flats','Flats','Flat-wise work certification'],
+    ['sitebills','Site Bills','Claims sent from site, for review'],
+    ['dlr','Daily Labour','Daily labour reports']
+  ];
+  tc.innerHTML = `<div class="home-grid" style="margin-top:6px">${items.map(i => `<div class="home-proj-card pm-tile" data-sec="${i[0]}" tabindex="0" role="button"><div class="pname">${i[1]}</div><div class="ploc">${escapeHtml(i[2])}</div></div>`).join('')}</div>`;
+  tc.querySelectorAll('.pm-tile').forEach(t => {
+    const go = () => { const b = document.querySelector('#projectSubNav .proj-subnav-btn[data-sec="'+t.dataset.sec+'"]'); if(b) b.click(); };
+    t.onclick = go; t.addEventListener('keydown', e => { if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } });
+  });
+}
 function renderProjectList(){
   const el = document.getElementById('projList');
   const filterEl = document.getElementById('clientFilter');
@@ -2786,16 +2814,7 @@ function renderProjectList(){
       ${p.client_name ? `<div class="pclient">${escapeHtml(p.client_name)}</div>` : ''}`;
     div.setAttribute('tabindex', '0');
     div.setAttribute('role', 'button');
-    const selectFn = async () => {
-      state.selectedProjectId = p.id; state.expanded = {};
-      state.activeTab = 'budget'; state.viewingWOId = null; state.currentBillId = null; state.showBin = false;
-      state.woListPage = 1; state.billListPage = 1; state.showWOBin = false;
-      state.creatingWO = false; state.editingWOId = null; state.editingWOOriginalLineIds = null;
-      state.selectedItemIds.clear(); state.itemClipboard = []; state.pasteTargetStageId = null;
-      renderProjectList();
-      renderProjectSubNav();
-      await loadProjectDetail(p.id);
-    };
+    const selectFn = () => openProject(p.id);
     div.onclick = selectFn;
     div.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); selectFn(); } });
     el.appendChild(div);
@@ -2828,7 +2847,11 @@ function renderMain(){
     return;
   }
 
-  if(state.activeTab === 'budget'){
+  if(state.activeTab === 'menu'){
+    main.innerHTML = `${renderProjectHeader(project)}<div id="tabContent"></div>`;
+    wireProjectHeaderActions(project);
+    renderProjectMenu(project);
+  } else if(state.activeTab === 'budget'){
     main.innerHTML = `${renderProjectHeader(project)}<div id="tabContent"></div>`;
     wireProjectHeaderActions(project);
     renderBudgetTab(project);
@@ -3060,7 +3083,7 @@ async function renderDashboardView(){
         <div class="dash-card"><h3>Needs attention</h3>${alerts.length ? alerts.map(a => `<div class="dash-alert ${a[0]}">${a[1]}</div>`).join('') : '<div class="dash-alert ok">✓ All clear — nothing needs attention right now.</div>'}
           ${fin && fin.od.length ? `<div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;margin:14px 0 4px">Largest overdue</div>${fin.od.sort((a, b) => fin.bal_(b) - fin.bal_(a)).slice(0, 4).map(i => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:5px 0"><span>${escapeHtml(i.customer_name)} · ${escapeHtml(i.invoice_no || '')}</span><b style="color:#C53030">₹${fmtRs(fin.bal_(i))}</b></div>`).join('')}` : ''}</div>
         <div class="dash-card"><h3>Sites today</h3>${ps.length ? ps.map(p => `<div class="dash-site" data-hp="${p.id}"><span class="dot ${dlrOn.has(p.id) ? 'on' : ''}"></span><span style="flex:1">${escapeHtml(p.name)}</span><span class="meta" style="font-size:12px">${dlrOn.has(p.id) ? 'DLR sent' : 'awaiting DLR'}</span></div>`).join('') : '<div class="meta">No projects yet.</div>'}</div></div></div>`;
-  document.querySelectorAll('#dashBody [data-hp]').forEach(x => x.onclick = () => loadProjectDetail(x.dataset.hp));
+  document.querySelectorAll('#dashBody [data-hp]').forEach(x => x.onclick = () => openProject(x.dataset.hp));
 }
 function renderHomeDashboard(){
   const main = document.getElementById('main');
@@ -3118,7 +3141,7 @@ function renderHomeDashboard(){
       <div class="bd-bar-track" style="margin-top:8px;"><div class="bd-bar-fill home-card-bar" style="width:0%"></div></div>
       <div class="home-card-dlr"></div>
     `;
-    card.onclick = () => loadProjectDetail(p.id);
+    card.onclick = () => openProject(p.id);
     grid.appendChild(card);
   });
 
@@ -3179,6 +3202,7 @@ function renderProjectSubNav(){
   el.innerHTML = `
     <div class="proj-subnav">
       <div class="proj-subnav-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg> ${escapeHtml(project.name)}</div>
+      <button class="proj-subnav-btn ${state.activeTab==='menu'?'active':''}" data-sec="menu">⌂ Project menu</button>
       <button class="proj-subnav-btn ${state.activeTab==='budget'&&!state.viewingWOId?'active':''}" data-sec="budget">Budget</button>
       <button class="proj-subnav-btn ${state.activeTab==='bvb'&&!state.viewingWOId?'active':''}" data-sec="bvb">Budget vs Billed</button>
       <button class="proj-subnav-btn ${state.activeTab==='purchase'&&!state.viewingWOId?'active':''}" data-sec="purchase">Purchase</button>
