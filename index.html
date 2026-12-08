@@ -2110,7 +2110,7 @@ async function deskPO(){
       <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><div class="field" style="margin:0"><label>Transportation / freight ₹</label><input id="dkFr" type="number" step="any" min="0" value="${Number(o.freight_amount) || ''}" placeholder="0" style="width:130px"></div>
         <div class="field" style="margin:0"><label>GST %</label><input id="dkFrG" type="number" step="any" min="0" value="${o.freight_gst_pct ?? 18}" style="width:70px"></div>
         <button class="btn tiny" style="width:auto" id="dkFrSave">Add freight to PO</button>
-        <button class="btn tiny" style="width:auto" id="dkEdit">✎ Edit items &amp; details</button>
+        <button class="btn tiny" style="width:auto" id="dkEdit">✎ Edit items, supplier &amp; details</button>
         <button class="btn primary" style="width:auto;margin-left:auto" id="dkSubmit">Send for approval →</button></div></div>` : ''}
     ${o.revised_after_submit && o.status === 'pending_approval' ? `<div class="locked-note" style="margin:8px 0;color:#B7791F">Lines were added to this PO after it was submitted (merged from an indent). Please re-check the items and total before approving.</div>` : ''}
     <div class="card"><h3 style="margin:0 0 8px">Items</h3><div style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:820px"><thead><tr><th>#</th><th style="text-align:left">Item</th><th>Unit</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Rejected</th><th class="num">Pending</th><th class="num">Rate ₹</th><th class="num">GST %</th><th class="num">Amount ₹</th></tr></thead><tbody>
@@ -2153,6 +2153,7 @@ function deskEditDraft(){
     <td><input class="el-q" type="number" step="any" min="0" value="${l.qty}" style="width:80px;text-align:right"></td><td><input class="el-r" type="number" step="any" min="0" value="${l.rate}" style="width:80px;text-align:right"></td>
     <td>${gstSel('el-g', l.gst_pct, 'width:68px')}</td><td class="num el-a" style="white-space:nowrap"></td><td><button class="btn tiny" data-x="${i}" title="Remove line">✕</button></td></tr>`).join('');
   openWideModal(`<h3>Edit draft ${escapeHtml(o.ra_projects?.name || '')} · ${escapeHtml(o.ra_suppliers?.name || '')}</h3>
+    <div class="field"><label>Supplier <span class="meta">(change if you want to place this order with another supplier — check the rates below)</span></label><select id="edSup"><option value="${o.supplier_id}">${escapeHtml(o.ra_suppliers?.name || 'Current supplier')}</option></select></div>
     <div class="wo-form-grid"><div class="field"><label>Delivery required by</label><input type="date" id="edDel" value="${o.delivery_date || ''}"></div><div class="field"><label>Payment terms</label><input id="edPay" value="${escapeHtml(o.payment_terms || '')}"></div></div>
     <div class="field"><label>Delivery address</label><input id="edAddr" value="${escapeHtml(o.delivery_address || '')}"></div>
     <div style="overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12.5px;min-width:640px"><thead><tr><th>#</th><th style="text-align:left">Material</th><th>Unit</th><th class="num">Qty</th><th class="num">Rate ₹</th><th class="num">GST %</th><th class="num">Amount</th><th></th></tr></thead><tbody id="edRows">${ln()}</tbody></table></div>
@@ -2161,6 +2162,7 @@ function deskEditDraft(){
     <div class="field"><label>Terms &amp; conditions</label><textarea id="edTerms" rows="8">${escapeHtml(o.terms || PUR_TERMS)}</textarea></div>
     <div class="meta" style="margin-bottom:8px">Need another material? Raise it from the indent and choose “Add to” this draft.</div>
     <div class="modal-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" style="width:auto" id="edSave">Save draft</button></div>`);
+  sb.from('ra_suppliers').select('id,name').eq('is_active', true).order('name').then(({ data }) => { const sel = document.getElementById('edSup'); if(!sel || !data) return; const cur = o.supplier_id; const list = data.slice(); if(!list.find(x => x.id === cur)) list.push({ id: cur, name: o.ra_suppliers?.name || 'Current supplier' }); sel.innerHTML = list.map(x => `<option value="${x.id}" ${x.id === cur ? 'selected' : ''}>${escapeHtml(x.name)}</option>`).join(''); });
   const body = document.getElementById('edRows');
   const bind = () => { const trs = [...body.querySelectorAll('tr')]; let b = 0, g = 0;
     trs.forEach((tr,i) => { const l = F[i]; const a = (+l.qty||0)*(+l.rate||0); b += a; g += a*(+l.gst_pct||0)/100; tr.querySelector('.el-a').textContent = a ? fmtNum(a) : '—'; });
@@ -2175,11 +2177,11 @@ function deskEditDraft(){
   document.getElementById('edSave').onclick = async () => {
     const bad = F.findIndex(l => !(+l.qty > 0) || !(l.rate !== '' && +l.rate >= 0) || !String(l.description).trim() || !String(l.unit).trim());
     if(bad >= 0) return toast(`Line ${bad+1}: description, unit, quantity and rate are required.`, true);
-    const payload = { id: o.id, project_id: o.project_id, supplier_id: o.supplier_id, po_date: o.po_date, delivery_date: document.getElementById('edDel').value, delivery_address: document.getElementById('edAddr').value,
+    const payload = { id: o.id, project_id: o.project_id, supplier_id: document.getElementById('edSup').value || o.supplier_id, po_date: o.po_date, delivery_date: document.getElementById('edDel').value, delivery_address: document.getElementById('edAddr').value,
       payment_terms: document.getElementById('edPay').value, terms: document.getElementById('edTerms').value, remarks: document.getElementById('edRem').value, freight_amount: Number(o.freight_amount) || 0, freight_gst_pct: Number(o.freight_gst_pct ?? 18),
       lines: F.map(l => ({ budget_item_id: l.budget_item_id, description: String(l.description).trim(), unit: String(l.unit).trim(), qty: +l.qty, rate: +l.rate, gst_pct: +l.gst_pct || 0, remarks: l.remarks })) };
     const { error } = await sb.rpc('pur_po_save', { p: payload }); if(error) return purErr(error);
-    closeModal(); toast('Draft saved.'); D.openId = o.id; renderDeskView(); };
+    closeModal(); toast(payload.supplier_id !== o.supplier_id ? 'Draft saved — supplier changed.' : 'Draft saved.'); D.openId = o.id; renderDeskView(); };
 }
 function deskReviseModal(){
   const D = deskState(), { o, lines, grns } = D.cur, recv = {}; grns.forEach(g => (g.pur_grn_lines||[]).forEach(l => recv[l.po_line_id] = (recv[l.po_line_id]||0) + Number(l.qty)));
@@ -2395,9 +2397,9 @@ function indRevRender(){
   const total = rows.reduce((a,r) => a + (indRowDone(r) ? Number(r.qty) * Number(r.rate) : 0), 0), totalGst = rows.reduce((a,r) => a + (indRowDone(r) ? Number(r.qty) * Number(r.rate) * (r.gst_pct == null ? 18 : Number(r.gst_pct)) / 100 : 0), 0);
   main.innerHTML = `<button class="btn tiny" style="width:auto" id="inBack">← All indents</button>
    <div class="proj-header" style="margin-top:10px"><div><h1>${escapeHtml(ind.indent_no||'Indent')} ${indStatusChip(ind.status)}</h1><div class="meta">${escapeHtml(ind.project_name)} · ${rows.length} lines · ${raised ? raised + ' PO raised · ' : ''}${pend.length} pending · ${ready.length} ready for PO</div>${ind.source==='eagles' ? `<div class="meta" style="margin-top:4px;color:#6B6554">Raised in EAGLES chat by <b>${escapeHtml(ind.ext_by_name||'site')}</b>${ind.ext_by_phone?` · <a href="tel:${escapeHtml(ind.ext_by_phone)}">${escapeHtml(ind.ext_by_phone)}</a>`:''} · ${purDate(ind.created_at)}${ind.needed_by?` · <b style="color:#B7791F">Needed by ${purDate(ind.needed_by)}</b>`:''}</div>` : ''}${ind.note ? `<div style="margin-top:6px;font-size:12.5px;background:#FFF8EC;border:1px solid #F3D9A4;padding:6px 10px;border-radius:6px">Site note: ${escapeHtml(ind.note)}</div>` : ''}</div>
-    ${open ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn tiny" style="width:auto" id="inAll">✔ Confirm all complete lines</button><button class="btn tiny" style="width:auto" id="inSave">Save draft</button><button class="btn tiny" style="width:auto" id="inCancel">Cancel indent</button><button class="btn primary" style="width:auto" id="inRel" ${allOk?'':'disabled style="width:auto;opacity:.5"'}>Raise PO for ${ready.length} ticked line${ready.length===1?'':'s'}</button></div>` : ''}</div>
+    ${open ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn tiny" style="width:auto" id="inAll">✔ Confirm all complete lines</button><button class="btn tiny" style="width:auto" id="inSave">Save draft</button><button class="btn tiny" style="width:auto" id="inCancel">Cancel indent</button><button class="btn tiny" style="width:auto;color:#C53030" id="inDel">🗑 Delete indent</button><button class="btn primary" style="width:auto" id="inRel" ${allOk?'':'disabled style="width:auto;opacity:.5"'}>Raise PO for ${ready.length} ticked line${ready.length===1?'':'s'}</button></div>` : (raised ? '' : `<div><button class="btn tiny" style="width:auto;color:#C53030" id="inDel">🗑 Delete indent</button></div>`)}</div>
    <div style="font-size:12px;margin:8px 0;color:#6B6554">${open ? 'Each line is one PO line. Tick “OK” on the lines you have checked and raise the PO for just those — the rest stay pending on this indent. Pick another item from the list if the suggestion is wrong; pick another item from the list if the suggestion is wrong — the reader will remember it next time.' : 'This indent has been released.'}</div>
-   <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12px;min-width:1250px"><thead><tr><th style="width:26px">#</th><th style="text-align:left">Site wrote</th><th style="text-align:left;min-width:230px">Our item</th><th style="width:90px">Qty</th><th style="text-align:left;min-width:150px">Vendor</th><th style="width:90px">Rate ₹</th><th style="width:78px">GST</th><th style="text-align:left;min-width:210px">Budget item</th><th style="text-align:right">Amount</th><th>OK</th></tr></thead><tbody>
+   <div style="border:1px solid var(--paper-line);background:#fff;overflow-x:auto"><table class="wo-doc-table" style="width:100%;font-size:12px;min-width:1250px"><thead><tr><th style="width:26px">#</th><th style="text-align:left">Site wrote</th><th style="text-align:left;min-width:230px">Our item</th><th style="width:90px">Qty</th><th style="text-align:left;min-width:150px">Vendor</th><th style="width:90px">Rate ₹</th><th style="width:78px">GST</th><th style="text-align:left;min-width:210px">Budget item</th><th style="text-align:right">Amount</th><th>OK</th><th style="width:64px"></th></tr></thead><tbody>
    ${rows.map((r,i) => { const dn = indRowDone(r); const dis = open && !r.po_id ? '' : 'disabled'; return `<tr data-r="${i}" style="${r.ok?'background:#F2F9F4':(r.material_id?'':'background:#FFF8EC')}"><td>${i+1}</td>
      <td>${escapeHtml(r.alias_text||r.raw_line||'')}${r.matched_by==='alias'?'<div class="meta" style="color:#2F855A">remembered</div>':''}</td>
      <td><select class="rm" ${dis} style="width:100%">${matOpts(r)}</select>${r.po_id?'<div class="meta">PO raised</div>':''}</td>
@@ -2407,11 +2409,19 @@ function indRevRender(){
      <td>${gstSel('rg', r.gst_pct, 'width:68px', dis)}</td>
      <td><select class="rb" ${dis} style="width:100%">${budOpts(r.budget_item_id, r)}</select>${r._bsug&&r.budget_item_id?'<div class="meta" style="color:#B7791F">suggested</div>':''}</td>
      <td style="text-align:right;white-space:nowrap">${dn?'₹'+fmtRs(Number(r.qty)*Number(r.rate)):''}</td>
-     <td style="text-align:center"><input type="checkbox" class="rk" ${dis} ${r.ok?'checked':''} ${dn?'':'disabled'} ${dn?'':'title="'+indMissing(r)+'"'}></td></tr>`; }).join('')}
+     <td style="text-align:center"><input type="checkbox" class="rk" ${dis} ${r.ok?'checked':''} ${dn?'':'disabled'} ${dn?'':'title="'+indMissing(r)+'"'}></td>
+     <td style="text-align:center">${open && !r.po_id ? `<button class="btn tiny rx" style="width:auto;color:#C53030" title="Reject this material — remove it from the indent">✕ Reject</button>` : ''}</td></tr>`; }).join('')}
    </tbody></table></div>
    <div style="display:flex;justify-content:space-between;margin-top:10px;flex-wrap:wrap;gap:8px"><details><summary class="meta" style="cursor:pointer">Original text from site</summary><pre style="white-space:pre-wrap;font-size:12px">${escapeHtml(ind.raw_text)}</pre></details><div><b>Indicative total: ₹${fmtRs(total)}</b> <span class="meta">+ GST ₹${fmtRs(totalGst)} = <b>₹${fmtRs(total + totalGst)}</b> · POs are created per vendor and go for approval</span></div></div>`;
   document.getElementById('inBack').onclick = () => { D.indOpen = null; D.rev = null; renderDeskView(); };
+  const dl = document.getElementById('inDel'); if(dl) dl.onclick = async () => { if(!confirm('Delete this indent permanently? This cannot be undone.')) return; const { error } = await sb.rpc('pur_indent_delete', { p_id: ind.id }); if(error) return purErr(error); toast('Indent deleted.'); D.indOpen = null; D.rev = null; renderDeskView(); };
   if(!open) return;
+  main.querySelectorAll('tr[data-r] .rx').forEach(b => b.onclick = async () => {
+    const i = +b.closest('tr').dataset.r, r = rows[i]; if(!confirm('Reject "' + (r.alias_text || r.raw_line || 'this material') + '" and remove it from this indent?')) return;
+    rows.splice(i, 1);
+    const pl = rows.filter(x => !x.po_id).map(x => ({ ok:!!x.ok, raw_line:x.raw_line, alias_text:x.alias_text, qty:x.qty, unit:x.unit, material_id:x.material_id, matched_by:x.matched_by, budget_item_id:x.budget_item_id, supplier_id:x.supplier_id, rate:x.rate, rate_new:!!x.rate_new, gst_pct:x.gst_pct, note:x.note }));
+    const { error } = await sb.rpc('pur_indent_save', { p_id: ind.id, p: { lines: pl } }); if(error) return purErr(error);
+    toast(rows.length ? 'Material rejected and removed from the indent.' : 'Material rejected. No lines left — use Delete indent or Cancel indent.'); indRevRender(); });
   main.querySelectorAll('tr[data-r]').forEach(tr => {
     const r = rows[+tr.dataset.r], q = s => tr.querySelector(s);
     q('.rm').onchange = e => { const v = e.target.value;
