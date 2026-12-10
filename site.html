@@ -61,6 +61,24 @@ textarea{min-height:76px;resize:vertical}
 .center .spin{width:30px;height:30px;margin:0 auto 12px;border:3px solid var(--line);border-top-color:var(--navy2);border-radius:50%;animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 h2{font-family:'Barlow Condensed',sans-serif;margin:0 0 10px;font-size:24px;letter-spacing:.01em}
+
+/* ===================== LUXURY THEME (shared CCI look): rounded, soft, navy + champagne gold ===================== */
+:root{--lux-gold:linear-gradient(135deg,#E7C77F 0%,#D4A853 45%,#B98A35 100%);--lux-navy:linear-gradient(160deg,#1B2C47 0%,#16243A 55%,#0E1829 100%);--lux-sh:0 1px 2px rgba(16,32,63,.04),0 6px 18px rgba(16,32,63,.07);--lux-line:#E7E3DB;}
+[style*="border-radius:2px"],[style*="border-radius:3px"],[style*="border-radius:4px"],[style*="border-radius:5px"],[style*="border-radius:6px"]{border-radius:12px!important;}
+[style*="border-radius:7px"],[style*="border-radius:8px"],[style*="border-radius:9px"],[style*="border-radius:10px"]{border-radius:14px!important;}
+input[type=text],input[type=number],input[type=date],input[type=month],input[type=tel],input[type=email],input[type=search],input[type=password],input:not([type]),select,textarea{border-radius:12px!important;}
+table input,table select,table textarea{border-radius:8px!important;}
+
+:root{--paper:#F4F2EE;--line:#E7E3DB;--amber:#B98A35;--navy2:#0E1829;}
+.hdr{background:var(--lux-navy)!important;box-shadow:inset 0 -1px 0 rgba(212,168,83,.35),0 8px 22px rgba(16,32,63,.22)!important;border-radius:0 0 24px 24px;}
+.hdr>div:first-child:before{background:var(--lux-gold)!important;color:#14203A!important;border-radius:12px!important;}
+.card{border-radius:22px!important;border-color:var(--lux-line)!important;box-shadow:var(--lux-sh)!important;}
+.btn{border-radius:16px!important;}
+.btn:not(.alt){background:var(--lux-gold)!important;color:#14203A!important;box-shadow:0 8px 20px rgba(185,138,53,.32);}
+.btn.alt{border-radius:16px!important;}
+.tabs{border-radius:999px!important;} .tabs button{border-radius:999px!important;}
+.tabs button.on{background:var(--lux-navy)!important;color:#F3E3BC!important;}
+.chip,.badge{border-radius:999px!important;} .chip.on{background:var(--lux-navy)!important;color:#F3E3BC!important;border-color:transparent!important;}
 </style>
 </head>
 <body>

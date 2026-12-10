@@ -643,6 +643,29 @@
   .inv-tot{ padding:8px 14px; border-bottom:1px solid #777; } .invt{ display:flex; justify-content:space-between; padding:3px 0; } .invt.b{ font-weight:700; } .invt.big{ font-size:14px; padding-top:7px; }
   .inv-sign{ text-align:center; padding-top:70px; padding-bottom:8px; color:#333; }
   .inv-foot{ display:flex; gap:80px; margin-top:6px; font-size:9px; color:#444; }
+
+/* ===================== LUXURY THEME (shared CCI look): rounded, soft, navy + champagne gold ===================== */
+:root{--lux-gold:linear-gradient(135deg,#E7C77F 0%,#D4A853 45%,#B98A35 100%);--lux-navy:linear-gradient(160deg,#1B2C47 0%,#16243A 55%,#0E1829 100%);--lux-sh:0 1px 2px rgba(16,32,63,.04),0 6px 18px rgba(16,32,63,.07);--lux-line:#E7E3DB;}
+[style*="border-radius:2px"],[style*="border-radius:3px"],[style*="border-radius:4px"],[style*="border-radius:5px"],[style*="border-radius:6px"]{border-radius:12px!important;}
+[style*="border-radius:7px"],[style*="border-radius:8px"],[style*="border-radius:9px"],[style*="border-radius:10px"]{border-radius:14px!important;}
+input[type=text],input[type=number],input[type=date],input[type=month],input[type=tel],input[type=email],input[type=search],input[type=password],input:not([type]),select,textarea{border-radius:12px!important;}
+table input,table select,table textarea{border-radius:8px!important;}
+
+:root{--paper:#F7F5F1;--paper-line:#E4DED2;}
+.blueprint{border-radius:20px!important;}
+.blueprint > .corner{display:none!important;}
+.sidebar{background:var(--lux-navy)!important;box-shadow:inset -1px 0 0 rgba(212,168,83,.25);}
+.login-card{border-radius:26px!important;box-shadow:0 20px 50px rgba(16,32,63,.18)!important;}
+.btn{border-radius:12px!important;} .btn.tiny{border-radius:10px!important;}
+.btn.primary{background:var(--lux-navy)!important;color:#fff!important;box-shadow:0 6px 16px rgba(16,32,63,.2);}
+.app-nav-btn,.proj-subnav-btn,.role-pill,.badge,.wo-tag,.lock-badge,.lock-badge-own,.finalized-chip,.grn-chip,.client-filter{border-radius:999px!important;}
+.proj-subnav{border-radius:16px!important;}
+.home-proj-card,.proj-item,.wo-card,.wo-form,.sc-card,.bd-card,.bill-summary,.grn-card,.dash-hero,.dash-act,.dash-tile,.dash-card,.dash-alert,.sv-stat,.sv-card,.sv-bank,.card,.new-proj-btn,.home-new-proj-corner{border-radius:20px!important;box-shadow:var(--lux-sh);}
+.dash-hero{background:var(--lux-navy)!important;}
+.modal{border-radius:24px!important;box-shadow:0 24px 60px rgba(16,32,63,.3)!important;}
+.toast{border-radius:16px!important;}
+.icon-btn{border-radius:12px!important;}
+.bill-sticky,.bill-addbar{border-radius:18px!important;}
 </style>
 </head>
 <body>
