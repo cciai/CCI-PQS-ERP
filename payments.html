@@ -1434,8 +1434,10 @@ async function sheetPdf(b) {
   const n = doc.internal.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(0); doc.text('CCI Payments - ' + d.b.batch_no, 8, 205); doc.text(`Page ${i} of ${n}`, W - 8, 205, { align: 'right' }); }
   doc.save(`${b.batch_no}_payment_sheet.pdf`);
 }
-function tallyXml(b) {
-  const L = linesOf(b.id), s = S.settings;
+function tallyXml(b, L, company) {
+  L = L || linesOf(b.id); const s = S.settings;
+  const famPaid = r => { const root = r.parent_id || r.id; return sum(S.reqs.filter(x => (x.id === root || x.parent_id === root) && ['batched', 'verified', 'released', 'paid'].includes(x.status)), x => x.approved_amount); };
+  const n0 = v => { const t = num(v); return Number.isInteger(t) ? String(t) : t.toFixed(2); };
   const x = v => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
   const amt = v => num(v).toFixed(2), dt = String(b.pay_date).replace(/-/g, '');
   const msgs = L.map(r => {
@@ -1443,7 +1445,8 @@ function tallyXml(b) {
     const full = Math.abs(num(r.approved_amount) - num(r.net_amount)) < 0.005;
     const tdsIn = s.tds_in_payment === 'yes' && full && num(r.tds_amount) > 0;
     const party = num(r.approved_amount) + (tdsIn ? num(r.tds_amount) : 0);
-    const narr = [r.req_no, r.project_name, r.bill_ref ? 'Bill ' + r.bill_ref : '', (headOf(r.ledger_head_id) || {}).tally_ledger ? 'Head: ' + headOf(r.ledger_head_id).tally_ledger : '', r.description].filter(Boolean).join(' | ');
+    const orig = num(r.orig_approved || r.approved_amount), balAmt = Math.max(orig - famPaid(r), 0), purpose = String(r.description || '').replace(/\s+/g, ' ').trim();
+    const narr = `${r.project_name || ''} / Payment Made To ${String(p.name || r.payee_name || '').replace(/\s*\(Staff\)\s*$/i, '')}${purpose ? ' For ' + purpose : ''} ( Mail Approval Amt-${n0(orig)} Today Paid Amt-${n0(r.approved_amount)} Balance Amt-${n0(balAmt)}) ${r.req_no}`;
     return `<TALLYMESSAGE xmlns:UDF="TallyUDF"><VOUCHER VCHTYPE="Payment" ACTION="Create" OBJVIEW="Accounting Voucher View">
 <DATE>${dt}</DATE><VOUCHERTYPENAME>Payment</VOUCHERTYPENAME><VOUCHERNUMBER>${x((s.voucher_prefix || 'PAY') + '/' + r.req_no)}</VOUCHERNUMBER>
 <PARTYLEDGERNAME>${x(ledger)}</PARTYLEDGERNAME><NARRATION>${x(narr)}</NARRATION>
@@ -1453,10 +1456,15 @@ ${tdsIn ? `<ALLLEDGERENTRIES.LIST><LEDGERNAME>${x(s.tds_ledger || 'TDS Payable')
 </VOUCHER></TALLYMESSAGE>`;
   }).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
-<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME><STATICVARIABLES><SVCURRENTCOMPANY>${x(s.tally_company || '')}</SVCURRENTCOMPANY></STATICVARIABLES></REQUESTDESC>
+<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME><STATICVARIABLES>${company === 'Cameo' ? `<SVCURRENTCOMPANY>${x(s.tally_company || '')}</SVCURRENTCOMPANY>` : ''}</STATICVARIABLES></REQUESTDESC>
 <REQUESTDATA>
 ${msgs}
 </REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`;
+}
+function tallyFiles(b) {
+  const L = linesOf(b.id), m = {};
+  L.forEach(r => { const co = (lineBankOf(r, b) || {}).company || 'Other'; (m[co] = m[co] || []).push(r); });
+  return Object.keys(m).sort((a, c) => (a === 'Cameo' ? -1 : c === 'Cameo' ? 1 : a.localeCompare(c))).map(co => ({ company: co, xml: tallyXml(b, m[co], co), n: m[co].length }));
 }
 function bankCsv(b, bankId) {
   const L = linesOf(b.id).filter(r => ['verified', 'released', 'paid'].includes(r.status) && (!bankId || (r.pay_bank_id || b.bank_account_id) === bankId)); const bank = bankOf(bankId || b.bank_account_id);
@@ -1648,13 +1656,19 @@ const ACT = {
     const amts = {}, banks = {};
     for (const r of sel) { const a = bpayOf(r); if (!(a > 0) || a > num(r.approved_amount)) return toast(`${r.req_no}: pay-now must be above 0 and not more than ${inr(r.approved_amount)}`, true);
       const bk = lineBank(r); if (!bk) return toast(`${r.req_no}: choose the bank`, true); banks[r.id] = bk; if (a !== num(r.approved_amount)) amts[r.id] = a; }
-    const gs = bankGroups(sel.map(r => ({ ...r, pay_bank_id: banks[r.id] })), null);
-    const txt = gs.map(g => `• ${(g.bank || {}).label}: ${g.lines.length} line(s), ${inr(sum(g.lines, bpayOf))}`).join('\n');
-    if (!confirm(`Create ONE payment sheet with ${sel.length} line(s), ${inr(sum(sel, bpayOf))}, and send it to JH for verification?\n\n${txt}\n\nLines cannot be changed afterwards.`)) return;
+    const isCam = r => ((bankOf(banks[r.id]) || {}).company === 'Cameo');
+    const parts = [['Cameo', sel.filter(isCam)], ['Other CCI companies', sel.filter(r => !isCam(r))]].filter(p => p[1].length);
+    const txt = parts.map(([n, ls]) => `${n} sheet: ${ls.length} line(s), ${inr(sum(ls, bpayOf))}\n` + bankGroups(ls.map(r => ({ ...r, pay_bank_id: banks[r.id] })), null).map(g => `   • ${(g.bank || {}).label}: ${g.lines.length} line(s), ${inr(sum(g.lines, bpayOf))}`).join('\n')).join('\n\n');
+    if (!confirm(`Create ${parts.length} payment sheet${parts.length > 1 ? 's (Cameo is always a separate sheet)' : ''} and send to JH for verification?\n\n${txt}\n\nLines cannot be changed afterwards.`)) return;
     await guard(async () => {
-      const id = await rpc('pay_create_batch', { p_bank: gs[0].key, p_date: date, p_ids: sel.map(r => r.id), p_amounts: Object.keys(amts).length ? amts : null, p_banks: banks });
-      await rpc('pay_batch_submit', { p_batch: id }); sel.forEach(r => { delete S.ui.bpay[r.id]; S.ui.bsel.delete(r.id); });
-      toast('Payment sheet sent to JH'); await refresh(); });
+      for (const [, ls] of parts) {
+        const gs = bankGroups(ls.map(r => ({ ...r, pay_bank_id: banks[r.id] })), null);
+        const am = {}, bk = {}; ls.forEach(r => { bk[r.id] = banks[r.id]; if (amts[r.id]) am[r.id] = amts[r.id]; });
+        const id = await rpc('pay_create_batch', { p_bank: gs[0].key, p_date: date, p_ids: ls.map(r => r.id), p_amounts: Object.keys(am).length ? am : null, p_banks: bk });
+        await rpc('pay_batch_submit', { p_batch: id });
+      }
+      sel.forEach(r => { delete S.ui.bpay[r.id]; S.ui.bsel.delete(r.id); });
+      toast(parts.length > 1 ? '2 payment sheets sent to JH (Cameo + other companies)' : 'Payment sheet sent to JH'); await refresh(); });
   },
   async setplan(el) { await guard(async () => { await rpc('pay_set_planned', { p_request: el.dataset.id, p_date: el.value || null }); const r = S.reqs.find(x => x.id === el.dataset.id); if (r) r.planned_pay_date = el.value || null; toast('Planned date saved'); renderMain(); }); },
   async reconfirm(el) {
@@ -1674,7 +1688,7 @@ const ACT = {
   async bsubmit(el) { if (!confirm('Send this batch to JH for verification? Lines cannot be changed afterwards.')) return; await guard(async () => { await rpc('pay_batch_submit', { p_batch: el.dataset.id }); toast('Sent for verification'); await refresh(); }); },
   async xsheet(el) { const b = batchOf(el.dataset.id); await guard(async () => { await rpc('pay_log_export', { p_batch: b.id, p_kind: 'sheet' }); await sheetXlsx(b); }); },
   async xpdf(el) { const b = batchOf(el.dataset.id); await guard(async () => { await rpc('pay_log_export', { p_batch: b.id, p_kind: 'sheet' }); await sheetPdf(b); }); },
-  async xtally(el) { const b = batchOf(el.dataset.id); await guard(async () => { await rpc('pay_log_export', { p_batch: b.id, p_kind: 'tally' }); download(`${b.batch_no}_tally_vouchers.xml`, tallyXml(b), 'application/xml'); toast('Tally file downloaded — test-import in a test company first'); await refresh(); }); },
+  async xtally(el) { const b = batchOf(el.dataset.id); await guard(async () => { await rpc('pay_log_export', { p_batch: b.id, p_kind: 'tally' }); const fs = tallyFiles(b); fs.forEach((f, i) => setTimeout(() => download(`${b.batch_no}_tally_${f.company.replace(/[^A-Za-z0-9]+/g, '_')}.xml`, f.xml, 'application/xml'), i * 400)); toast(fs.length > 1 ? `${fs.length} Tally files downloaded (one per company) — import each into its own Tally company` : 'Tally file downloaded — test-import in a test company first'); await refresh(); }); },
   async bankfile(el) {
     const b = batchOf(el.dataset.id); await guard(async () => {
       await rpc('pay_log_export', { p_batch: b.id, p_kind: 'bank' }); await loadAll();
