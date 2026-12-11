@@ -902,10 +902,10 @@ function ageTag(r) {
 function approvedSummary(appr) {
   const by = {}; appr.forEach(r => { (by[r.project_id] = by[r.project_id] || []).push(r); });
   const ids = Object.keys(by); if (!ids.length) return '';
-  return `<div class="card"><h3 style="margin-bottom:6px">Approved, not yet paid — held against client inflow</h3><div class="tw"><table class="ctbl"><thead><tr><th>Project</th><th class="r">Lines</th><th class="r">Approved unpaid</th><th class="r">Oldest approval</th><th>Next planned date</th><th class="r">Headroom now</th></tr></thead><tbody>
-    ${ids.map(pid => { const L = by[pid], p = posOf(pid) || {}, old = Math.floor(Math.max(...L.map(r => r.ceo_at ? daysSince(r.ceo_at) : 0))), pl = L.map(r => r.planned_pay_date).filter(Boolean).sort()[0];
-      return `<tr><td><b>${esc(L[0].project_name)}</b></td><td class="r">${L.length}</td><td class="r amt"><b>${inr(sum(L, r => r.approved_amount))}</b></td><td class="r">${old} day${old === 1 ? '' : 's'}</td><td>${pl ? fdate(pl) : '<span class="mut">not planned</span>'}</td><td class="r amt ${headClass(p.headroom)}">${inr(p.headroom)}</td></tr>`; }).join('')}
-    <tr><td><b>Total</b></td><td class="r">${appr.length}</td><td class="r amt"><b>${inr(sum(appr, r => r.approved_amount))}</b></td><td colspan="3"></td></tr></tbody></table></div>
+  return `<div class="card"><h3 style="margin-bottom:6px">Approved, not yet paid — held against client inflow</h3><div class="tw"><table class="ctbl"><thead><tr><th>Project</th><th class="r">Lines</th><th class="r">Approved unpaid</th><th class="r">Oldest approval</th><th class="r">Headroom now</th></tr></thead><tbody>
+    ${ids.map(pid => { const L = by[pid], p = posOf(pid) || {}, old = Math.floor(Math.max(...L.map(r => r.ceo_at ? daysSince(r.ceo_at) : 0)));
+      return `<tr><td><b>${esc(L[0].project_name)}</b></td><td class="r">${L.length}</td><td class="r amt"><b>${inr(sum(L, r => r.approved_amount))}</b></td><td class="r">${old} day${old === 1 ? '' : 's'}</td><td class="r amt ${headClass(p.headroom)}">${inr(p.headroom)}</td></tr>`; }).join('')}
+    <tr><td><b>Total</b></td><td class="r">${appr.length}</td><td class="r amt"><b>${inr(sum(appr, r => r.approved_amount))}</b></td><td colspan="2"></td></tr></tbody></table></div>
     <p class="mut" style="font-size:12px;margin:8px 0 0">Approved amounts stay reserved until paid or released. Use <b>Release</b> on a line you no longer plan to pay.</p></div>`;
 }
 function bsumHtml() {
@@ -925,7 +925,6 @@ function vBatches() {
       <td class="r amt">${inr(orig)}${num(r.net_amount) !== orig && !r.parent_id ? `<div class="mut" style="font-size:11px">requested ${inr(r.net_amount)}</div>` : ''}</td>
       <td class="r amt"><b>${inr(r.approved_amount)}</b>${orig !== num(r.approved_amount) ? `<div class="mut" style="font-size:11px">balance after part payment</div>` : ''}</td>
       <td class="r"><input class="ci" type="number" step="0.01" min="0" data-live="bpay" data-id="${r.id}" value="${esc(S.ui.bpay[r.id] !== undefined ? S.ui.bpay[r.id] : r.approved_amount)}" style="width:116px;text-align:right" title="Amount to pay today — less than the approved balance for a part payment"></td>
-      <td><input type="date" data-act="setplan" data-id="${r.id}" value="${esc(r.planned_pay_date || '')}" style="width:auto;padding:3px 6px"></td>
       <td>${r.is_deviation ? `<span class="badge b-dev">Deviation</span>${bank ? `<div class="mut" style="font-size:11px">fund from ${esc(bank.label)}</div>` : '<div class="mut" style="font-size:11px">pay from the OD account</div>'}` : ''}</td><td>${fdt(r.ceo_at)}${ageTag(r)}</td>
       <td><button class="btn s" data-act="relbal" data-id="${r.id}" title="Cancel the unused approval so it stops counting against inflow">Release</button></td></tr>`;
   }).join('');
@@ -935,7 +934,7 @@ function vBatches() {
   ${approvedSummary(appr)}
   <div class="card"><h3 style="margin-bottom:8px">Approved by CEO — plan today's payments</h3>
     <p class="mut" style="margin:0 0 8px;font-size:12.5px">Tick the lines to pay today. <b>Pay now ₹</b> can be lower than the approved balance — the rest stays approved for a later sheet (split payments), or press <b>Release</b> to drop an unused balance.</p>
-    <div class="tw"><table><thead><tr><th><input type="checkbox" data-act="selallbatch"></th><th>Ref</th><th>Project</th><th>Payee</th><th class="r">CEO approved</th><th class="r">Balance</th><th class="r">Pay now ₹</th><th>Planned date</th><th>Flags</th><th>CEO approved</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="11" class="empty">No approved payments waiting.</td></tr>'}</tbody></table></div>
+    <div class="tw"><table><thead><tr><th><input type="checkbox" data-act="selallbatch"></th><th>Ref</th><th>Project</th><th>Payee</th><th class="r">CEO approved</th><th class="r">Balance</th><th class="r">Pay now ₹</th><th>Flags</th><th>CEO approved</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="11" class="empty">No approved payments waiting.</td></tr>'}</tbody></table></div>
     ${appr.length ? `<div class="row" style="margin-top:12px"><select id="bk-bank" style="width:auto" data-live="bankpick">${S.banks.filter(b => b.is_active).map(b => `<option value="${b.id}" ${pick === b.id ? 'selected' : ''}>Pay from ${esc(b.label)}</option>`).join('')}</select>
       <input id="bk-date" type="date" style="width:auto" value="${esc(S.ui.payDate || todayISO())}" data-live="paydate"><span class="sp"></span><span class="mut" id="bk-sum">${bsumHtml()}</span>
       <button class="btn p" data-act="mkbatch" ${S.ui.bsel.size ? '' : 'disabled'}>Create payment sheet</button></div>` : ''}</div>
