@@ -997,11 +997,11 @@ function batchCard(b) {
 function vVerify() {
   const pend = S.batches.filter(b => b.status === 'submitted');
   const hist = S.batches.filter(b => ['verified', 'released', 'completed'].includes(b.status)).slice(0, 15);
-  const flagCount = L => L.filter(r => r.is_deviation || (r.payee_bank_changed_at && daysSince(r.payee_bank_changed_at) < 30) || num(r.approved_amount) !== num(r.net_amount)).length;
+  const flagCount = L => L.filter(r => r.is_deviation || num(r.approved_amount) !== num(r.net_amount)).length;
   const cards = pend.map(b => {
     const L = linesOf(b.id), bank = bankOf(b.bank_account_id);
     const lines = L.map((r, ix) => {
-      const d = S.ui.pdec[r.id] || {}; const bankChg = r.payee_bank_changed_at && daysSince(r.payee_bank_changed_at) < 30;
+      const d = S.ui.pdec[r.id] || {}; const bankChg = false;
       return `<div class="card ${r.is_deviation ? 'dev' : (bankChg ? 'flag' : '')}" style="margin-bottom:10px">
         <div class="row"><div><div class="mono" style="font-size:12px">Sl ${ix + 1} · ${esc(r.req_no)} · ${esc(r.project_name)}</div><div style="font-size:16px"><b>${esc(r.payee_name)}</b></div>
           <div class="mut">${esc(catLabel(r))}${r.bill_ref ? ' · Bill ' + esc(r.bill_ref) : ''}</div>${r.description ? `<div>${esc(r.description)}</div>` : ''}</div>
@@ -1015,7 +1015,7 @@ function vVerify() {
     }).join('');
     const nVer = L.filter(r => (S.ui.pdec[r.id] || {}).decision).length;
     return `<div class="pgrp"><span class="nm mono">${esc(b.batch_no)}</span><span class="mut">${esc(bank ? bank.label : '')} · pay date ${fdate(b.pay_date)} · ${L.length} lines · </span><span class="amt"><b>${inr(sum(L, r => r.approved_amount))}</b></span></div>
-      ${flagCount(L) ? `<div class="note red">${flagCount(L)} line${flagCount(L) > 1 ? 's' : ''} need extra care (deviation, reduced amount or recently changed bank details).</div>` : ''}
+      ${flagCount(L) ? `<div class="note red">${flagCount(L)} line${flagCount(L) > 1 ? 's' : ''} need extra care (deviation or reduced amount).</div>` : ''}
       ${lines}
       <div class="card"><div class="field"><label>Batch remark (optional)</label><input data-live="bremark" data-id="${b.id}" value="${esc((S.ui.bremark || {})[b.id] || '')}"></div>
       <div class="row"><button class="btn" data-act="verifyclean" data-id="${b.id}">Mark all unflagged lines “Verify”</button><span class="sp"></span><span class="mut">${nVer} of ${L.length} decided</span>
