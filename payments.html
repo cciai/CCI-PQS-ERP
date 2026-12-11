@@ -986,7 +986,7 @@ function batchCard(b) {
     body = `<div style="margin-top:12px"><div class="tw"><table><thead><tr><th>Sl</th>${colspanHead}<th>Ref</th><th>Project</th><th>Payee</th><th class="r">Amount</th><th>Mode</th><th>Status</th>${b.status === 'released' ? '<th>UTR &amp; date</th>' : (b.status === 'completed' ? '<th>UTR</th>' : '')}</tr></thead><tbody>${rows}</tbody></table></div>
       ${b.partner_remark ? `<div class="note" style="margin-top:10px"><b>JH remark:</b> ${esc(b.partner_remark)}</div>` : ''}
       ${b.status === 'released' ? '<div class="note blue" style="margin-top:10px">Upload the file in the bank portal as per the bank process. Record the UTRs once the bank confirms. If the bank rejects a line, press <b>Failed</b> to send it back for re-batching.</div>' : ''}
-      <div class="row" style="margin-top:12px"><button class="btn" data-act="xsheet" data-id="${b.id}">Daily payment sheet (Excel)</button><button class="btn" data-act="xtally" data-id="${b.id}">Tally vouchers (XML)</button><span class="sp"></span>${act}</div>
+      <div class="row" style="margin-top:12px"><button class="btn" data-act="xsheet" data-id="${b.id}">Payment sheet (Excel)</button><button class="btn" data-act="xpdf" data-id="${b.id}">Payment sheet (PDF)</button><button class="btn" data-act="xtally" data-id="${b.id}">Tally vouchers (XML)</button><span class="sp"></span>${act}</div>
       <details style="margin-top:10px"><summary class="mut">Tally ledger names used in this batch (must match Tally exactly)</summary><div style="margin-top:6px;font-size:12.5px">Bank ledger: <b>${esc((bank && bank.tally_ledger) || '(set under Admin → Bank accounts)')}</b><br>Party ledgers: ${ledgers.map(esc).join(' · ')}</div></details></div>`;
   }
   return `<div class="card"><div class="row" style="cursor:pointer" data-act="togglebatch" data-id="${b.id}"><div><span class="mono"><b>${esc(b.batch_no)}</b></span> ${badgeB(b.status)}</div><span class="sp"></span>
@@ -1341,22 +1341,61 @@ function reqsXlsx(list) {
   const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [5, 14, 22, 28, 12, 14, 30, 12, 9, 13, 11, 11, 14, 16, 13, 13, 22, 18, 14, 26, 26].map(w => ({ wch: w }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Approval request'); XLSX.writeFile(wb, `CCI_Payment_Approval_Request_${today}.xlsx`);
 }
-function sheetXlsx(b) {
+function loadJs(src) { return new Promise((res, rej) => { if (document.querySelector(`script[data-lib="${src}"]`)) return res(); const t = document.createElement('script'); t.src = src; t.dataset.lib = src; t.onload = res; t.onerror = () => rej(new Error('Could not load ' + src.split('/').pop() + ' — check your internet connection')); document.head.appendChild(t); }); }
+function sheetData(b) {
   const L = linesOf(b.id), bank = bankOf(b.bank_account_id);
   const famPaid = r => { const root = r.parent_id || r.id; return sum(S.reqs.filter(x => (x.id === root || x.parent_id === root) && ['batched', 'verified', 'released', 'paid'].includes(x.status)), x => x.approved_amount); };
   const orig = r => num(r.orig_approved || r.approved_amount);
-  const totApp = sum(L, orig), totPay = sum(L, r => r.approved_amount);
-  const bal = r => Math.max(orig(r) - famPaid(r), 0), totBal = sum(L, bal);
-  const rows = [['CCI — Daily Payment Sheet'], ['Sheet no.', b.batch_no, 'Payment date', fdate(b.pay_date), 'Pay from', bank ? bank.label : ''], [],
-    ['Total approved value (CEO)', totApp], ['Planned payment today', totPay], ['Balance approval carried forward', totBal], ['No. of payments', L.length], [],
-    ['#', 'Ref', 'Project', 'Payee', 'Ledger head', 'Bill ref', 'Description', 'Gross', 'TDS', 'Net requested', 'CEO approved ₹', 'Payment today ₹', 'Balance approval ₹', 'Mode', 'Deviation', 'Funding account', 'CEO remark', 'CEO approved on', 'UTR', 'Paid on']];
-  L.forEach((r, i) => rows.push([i + 1, r.req_no, r.project_name, r.payee_name, catLabel(r), r.bill_ref || '', r.description || '', num(r.parent_id ? orig(r) : r.gross_amount), num(r.tds_amount), num(r.parent_id ? orig(r) : r.net_amount), orig(r), num(r.approved_amount), bal(r), r.pay_mode || '', r.is_deviation ? 'YES' : 'No', r.is_deviation ? ((bankOf(r.dev_funding_account_id) || {}).label || '') : '', r.ceo_remark || '', fdt(r.ceo_at), r.utr || '', r.paid_date ? fdate(r.paid_date) : '']));
-  rows.push([]); rows.push(['', '', '', 'TOTAL', '', '', '', '', '', '', totApp, totPay, totBal]);
-  rows.push([], ['Project-wise'], ['Project', 'Payments', 'Planned today ₹']);
-  [...new Set(L.map(r => r.project_id))].forEach(pid => { const ls = L.filter(r => r.project_id === pid); rows.push([ls[0].project_name, ls.length, sum(ls, r => r.approved_amount)]); });
-  rows.push([], ['Prepared by (Accounts)', '', '', 'Verified by (JH)', '', '', 'CEO approval ref (mail / app date)']);
-  const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [5, 14, 22, 28, 12, 14, 30, 13, 11, 14, 15, 15, 15, 8, 9, 18, 28, 16, 18, 12].map(w => ({ wch: w }));
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Daily payment sheet'); XLSX.writeFile(wb, `${b.batch_no}_daily_payment_sheet.xlsx`);
+  const bal = r => Math.max(orig(r) - famPaid(r), 0);
+  const rows = L.map((r, i) => ({ sl: i + 1, ref: r.req_no, project: r.project_name || '', payee: r.payee_name || '', head: catLabel(r), bill: r.bill_ref || '', app: orig(r), pay: num(r.approved_amount), bal: bal(r), mode: r.pay_mode || '', flag: r.is_deviation ? 'Deviation' : '', utr: r.utr || '' }));
+  const projs = [...new Set(L.map(r => r.project_id))].map(pid => { const ls = L.filter(r => r.project_id === pid); return { name: ls[0].project_name, n: ls.length, amt: sum(ls, r => r.approved_amount) }; });
+  return { b, bank: bank ? bank.label : '', rows, projs, totApp: sum(rows, r => r.app), totPay: sum(rows, r => r.pay), totBal: sum(rows, r => r.bal) };
+}
+async function sheetXlsx(b) {
+  await loadJs('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
+  const d = sheetData(b), wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Payment sheet', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.2, footer: 0.3 }, horizontalCentered: true }, views: [{ showGridLines: false }] });
+  const cols = [['Sl', 5], ['Ref', 15], ['Project', 22], ['Payee', 30], ['Ledger head', 22], ['Bill ref', 20], ['CEO approved ₹', 16], ['Pay today ₹', 16], ['Balance ₹', 15], ['Mode', 8], ['Flag', 11], ['UTR / remarks', 20]];
+  ws.columns = cols.map(c => ({ width: c[1] })); const N = cols.length, NAVY = 'FF1F2A44', LIGHT = 'FFEFF2F7', INR = '[>=10000000]##\\,##\\,##\\,##0.00;[>=100000]##\\,##\\,##0.00;##,##0.00';
+  const thin = { style: 'thin', color: { argb: 'FFB8C0CC' } }, box = { top: thin, left: thin, bottom: thin, right: thin };
+  ws.mergeCells(1, 1, 1, N); const t = ws.getCell(1, 1); t.value = 'CCI — DAILY PAYMENT SHEET'; t.font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } }; t.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; t.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(1).height = 28;
+  const info = [['Sheet no.', d.b.batch_no, 'Payment date', fdate(d.b.pay_date), 'Pay from', d.bank], ['Total CEO approved', d.totApp, 'Payment today', d.totPay, 'Balance carried fwd', d.totBal]];
+  info.forEach((r, i) => { const rw = 3 + i; [[1, 2], [3, 3], [4, 4], [5, 5], [6, 7], [8, 12]].forEach(() => {});
+    ws.getCell(rw, 1).value = r[0]; ws.mergeCells(rw, 1, rw, 2); ws.getCell(rw, 3).value = r[1]; ws.mergeCells(rw, 3, rw, 4);
+    ws.getCell(rw, 5).value = r[2]; ws.getCell(rw, 6).value = r[3]; ws.getCell(rw, 7).value = r[4]; ws.mergeCells(rw, 7, rw, 8); ws.getCell(rw, 9).value = r[5]; ws.mergeCells(rw, 9, rw, 12);
+    [1, 5, 7].forEach(c => { ws.getCell(rw, c).font = { bold: true, color: { argb: 'FF5B6577' } }; }); [3, 6, 9].forEach(c => { ws.getCell(rw, c).font = { bold: true }; ws.getCell(rw, c).alignment = { horizontal: 'left' }; if (typeof ws.getCell(rw, c).value === 'number') ws.getCell(rw, c).numFmt = INR; }); });
+  const HR = 6; const hdr = ws.getRow(HR); cols.forEach((c, i) => { const x = hdr.getCell(i + 1); x.value = c[0]; x.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; x.alignment = { horizontal: i >= 6 && i <= 8 ? 'right' : 'center', vertical: 'middle', wrapText: true }; x.border = box; }); hdr.height = 24;
+  d.rows.forEach((r, i) => { const rw = ws.getRow(HR + 1 + i); [r.sl, r.ref, r.project, r.payee, r.head, r.bill, r.app, r.pay, r.bal, r.mode, r.flag, r.utr].forEach((v, k) => { const x = rw.getCell(k + 1); x.value = v; x.border = box; x.font = { size: 10, bold: k === 3 || k === 7 }; x.alignment = { vertical: 'middle', wrapText: true, horizontal: k === 0 || k === 9 ? 'center' : (k >= 6 && k <= 8 ? 'right' : 'left') }; if (k >= 6 && k <= 8) x.numFmt = INR; if (i % 2) x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF7F9FC' } }; if (k === 10 && v) x.font = { size: 10, bold: true, color: { argb: 'FFB45309' } }; }); });
+  const TR = HR + 1 + d.rows.length, tr = ws.getRow(TR); ws.mergeCells(TR, 1, TR, 6); tr.getCell(1).value = 'TOTAL'; tr.getCell(1).alignment = { horizontal: 'right' };
+  [[7, d.totApp], [8, d.totPay], [9, d.totBal]].forEach(([c, v]) => { tr.getCell(c).value = v; tr.getCell(c).numFmt = INR; tr.getCell(c).alignment = { horizontal: 'right' }; });
+  for (let c = 1; c <= N; c++) { const x = tr.getCell(c); x.font = { bold: true }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: LIGHT } }; x.border = box; }
+  let r0 = TR + 2; ws.getCell(r0, 1).value = 'Project-wise'; ws.getCell(r0, 1).font = { bold: true, size: 11 }; r0++;
+  ['Project', 'Payments', 'Pay today ₹'].forEach((h, i) => { const c = [1, 5, 7][i]; if (i === 0) ws.mergeCells(r0, 1, r0, 4); const x = ws.getCell(r0, i === 0 ? 1 : (i === 1 ? 5 : 7)); x.value = h; x.font = { bold: true }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: LIGHT } }; x.border = box; });
+  d.projs.forEach((p, i) => { const rr = r0 + 1 + i; ws.mergeCells(rr, 1, rr, 4); ws.getCell(rr, 1).value = p.name; ws.getCell(rr, 5).value = p.n; ws.getCell(rr, 7).value = p.amt; ws.getCell(rr, 7).numFmt = INR; [1, 5, 7].forEach(c => ws.getCell(rr, c).border = box); });
+  let sg = r0 + d.projs.length + 4; [['Prepared by (Accounts)', 1, 4], ['Verified by (JH)', 5, 8], ['CEO approval ref', 9, 12]].forEach(([l, a, z]) => { ws.mergeCells(sg, a, sg, z); const x = ws.getCell(sg, a); x.value = l; x.border = { top: thin }; x.alignment = { horizontal: 'center' }; x.font = { size: 9, color: { argb: 'FF5B6577' } }; });
+  ws.getRow(HR).height = 24; ws.pageSetup.printTitlesRow = `${HR}:${HR}`; ws.headerFooter.oddFooter = '&L&8CCI Payments&C&8Page &P of &N&R&8Printed &D';
+  ws.views = [{ state: 'frozen', ySplit: HR, showGridLines: false }];
+  const buf = await wb.xlsx.writeBuffer(); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = `${b.batch_no}_payment_sheet.xlsx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+async function sheetPdf(b) {
+  await loadJs('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'); await loadJs('https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js');
+  const d = sheetData(b), { jsPDF } = window.jspdf, doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }), W = doc.internal.pageSize.getWidth();
+  const fmt = v => num(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  doc.setFillColor(31, 42, 68); doc.rect(0, 0, W, 16, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text('CCI - DAILY PAYMENT SHEET', W / 2, 10.5, { align: 'center' });
+  doc.setTextColor(40); doc.setFontSize(9.5);
+  const kv = [['Sheet no.', d.b.batch_no], ['Payment date', fdate(d.b.pay_date)], ['Pay from', d.bank], ['CEO approved', 'Rs. ' + fmt(d.totApp)], ['Payment today', 'Rs. ' + fmt(d.totPay)], ['Balance carried fwd', 'Rs. ' + fmt(d.totBal)]];
+  kv.forEach(([k, v], i) => { const x = 10 + (i % 3) * 92, y = 23 + Math.floor(i / 3) * 6; doc.setFont('helvetica', 'normal'); doc.setTextColor(90, 100, 118); doc.text(k + ':', x, y); doc.setFont('helvetica', 'bold'); doc.setTextColor(20); doc.text(String(v), x + 34, y); });
+  doc.autoTable({ startY: 38, margin: { left: 8, right: 8, bottom: 18 }, theme: 'grid', styles: { fontSize: 8.5, cellPadding: 1.8, lineColor: [184, 192, 204], lineWidth: 0.2, valign: 'middle', textColor: 20 },
+    headStyles: { fillColor: [31, 42, 68], textColor: 255, halign: 'center', fontStyle: 'bold' }, alternateRowStyles: { fillColor: [247, 249, 252] }, showHead: 'everyPage',
+    head: [['Sl', 'Ref', 'Project', 'Payee', 'Ledger head', 'Bill ref', 'CEO approved', 'Pay today', 'Balance', 'Mode', 'Flag']],
+    body: d.rows.map(r => [r.sl, r.ref, r.project, r.payee, r.head, r.bill, fmt(r.app), fmt(r.pay), fmt(r.bal), r.mode, r.flag]),
+    foot: [[{ content: 'TOTAL', colSpan: 6, styles: { halign: 'right' } }, fmt(d.totApp), fmt(d.totPay), fmt(d.totBal), '', '']], footStyles: { fillColor: [239, 242, 247], textColor: 20, fontStyle: 'bold', halign: 'right' },
+    columnStyles: { 0: { halign: 'center', cellWidth: 9 }, 1: { cellWidth: 26, font: 'courier', fontSize: 8 }, 3: { fontStyle: 'bold', cellWidth: 46 }, 6: { halign: 'right', cellWidth: 26 }, 7: { halign: 'right', fontStyle: 'bold', cellWidth: 26 }, 8: { halign: 'right', cellWidth: 24 }, 9: { halign: 'center', cellWidth: 14 }, 10: { halign: 'center', cellWidth: 19 } } });
+  let y = doc.lastAutoTable.finalY + 8; if (y > 150) { doc.addPage(); y = 20; }
+  doc.autoTable({ startY: y, margin: { left: 8 }, tableWidth: 130, theme: 'grid', styles: { fontSize: 8.5, cellPadding: 1.6, lineColor: [184, 192, 204], lineWidth: 0.2 }, headStyles: { fillColor: [239, 242, 247], textColor: 20 }, head: [['Project-wise', 'Payments', 'Pay today']], body: d.projs.map(p => [p.name, p.n, fmt(p.amt)]), columnStyles: { 1: { halign: 'center' }, 2: { halign: 'right' } } });
+  let sy = Math.max(doc.lastAutoTable.finalY + 22, y + 30); if (sy > 190) { doc.addPage(); sy = 40; }
+  [['Prepared by (Accounts)', 8], ['Verified by (JH)', 105], ['CEO approval ref', 200]].forEach(([l, x]) => { doc.setDrawColor(120); doc.line(x, sy, x + 80, sy); doc.setFontSize(8.5); doc.setTextColor(90, 100, 118); doc.setFont('helvetica', 'normal'); doc.text(l, x + 40, sy + 4.5, { align: 'center' }); });
+  const n = doc.internal.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text('CCI Payments - ' + d.b.batch_no, 8, 205); doc.text(`Page ${i} of ${n}`, W - 8, 205, { align: 'right' }); }
+  doc.save(`${b.batch_no}_payment_sheet.pdf`);
 }
 function tallyXml(b) {
   const L = linesOf(b.id), s = S.settings, bank = bankOf(b.bank_account_id);
@@ -1592,7 +1631,8 @@ const ACT = {
   selrm(el) { S.ui.rm = S.ui.rm || new Set(); el.checked ? S.ui.rm.add(el.dataset.id) : S.ui.rm.delete(el.dataset.id); },
   async rmlines(el) { const ids = [...(S.ui.rm || [])]; if (!ids.length) return toast('Tick the lines to remove', true); await guard(async () => { await rpc('pay_batch_edit', { p_batch: el.dataset.id, p_remove: ids }); S.ui.rm = new Set(); toast('Removed'); await refresh(); }); },
   async bsubmit(el) { if (!confirm('Send this batch to JH for verification? Lines cannot be changed afterwards.')) return; await guard(async () => { await rpc('pay_batch_submit', { p_batch: el.dataset.id }); toast('Sent for verification'); await refresh(); }); },
-  async xsheet(el) { const b = batchOf(el.dataset.id); await guard(async () => { await rpc('pay_log_export', { p_batch: b.id, p_kind: 'sheet' }); sheetXlsx(b); }); },
+  async xsheet(el) { const b = batchOf(el.dataset.id); await guard(async () => { await rpc('pay_log_export', { p_batch: b.id, p_kind: 'sheet' }); await sheetXlsx(b); }); },
+  async xpdf(el) { const b = batchOf(el.dataset.id); await guard(async () => { await rpc('pay_log_export', { p_batch: b.id, p_kind: 'sheet' }); await sheetPdf(b); }); },
   async xtally(el) { const b = batchOf(el.dataset.id); await guard(async () => { await rpc('pay_log_export', { p_batch: b.id, p_kind: 'tally' }); download(`${b.batch_no}_tally_vouchers.xml`, tallyXml(b), 'application/xml'); toast('Tally file downloaded — test-import in a test company first'); await refresh(); }); },
   async bankfile(el) {
     const b = batchOf(el.dataset.id); await guard(async () => {
