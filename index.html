@@ -2566,11 +2566,6 @@ const USER_ROLES = [
   {v:'qs', label:'QS', hint:'Work orders, bills, subcontractors'},
   {v:'accounts', label:'Accounts', hint:'Reconciliation and payments'}
 ];
-// Payments-only logins (no CAMELS access) — only offered when adding a login
-const PAY_ONLY_ROLES = [
-  {v:'pay_jh', label:'Payments only — JH (verify batches)', hint:'No CAMELS access'},
-  {v:'pay_ceo', label:'Payments only — CEO (approve)', hint:'No CAMELS access'}
-];
 async function adminUsersCall(body){
   const { data, error } = await sb.functions.invoke('admin-users', { body });
   if(error){
@@ -2598,12 +2593,15 @@ async function renderUsersView(){
     return;
   }
   state.adminUsers = users;
-  const roleLabel = v => (USER_ROLES.concat(PAY_ONLY_ROLES).find(r=>r.v===v)||{label:v||'No role'}).label;
+  const roleLabel = v => (USER_ROLES.find(r=>r.v===v)||{label:v==='site'?'Site engineer':(v||'No access')}).label;
+  const PAY_ROLES = [{v:'accounts',label:'Accounts'},{v:'jh',label:'JH — verify batches'},{v:'ceo',label:'CEO — approve'}];
+  const payLabel = v => v==='owner' ? 'Owner' : ((PAY_ROLES.find(r=>r.v===v)||{}).label || 'No access');
   const rows = users.map(u => `
     <tr>
       <td><b>${escapeHtml(u.full_name||'—')}</b>${u.is_me?' <span class="badge billable">You</span>':''}</td>
       <td>${escapeHtml(u.email||'')}</td>
-      <td>${(u.is_me || /^pay_/.test(u.role||'')) ? escapeHtml(roleLabel(u.role)) : `<select class="usr-role" data-id="${u.user_id}">${USER_ROLES.map(r=>`<option value="${r.v}" ${r.v===u.role?'selected':''}>${r.label}</option>`).join('')}${u.role?'':'<option value="" selected disabled>No role</option>'}</select>`}</td>
+      <td>${(u.is_me || u.role==='site') ? escapeHtml(roleLabel(u.role)) : `<select class="usr-role" data-id="${u.user_id}"><option value="" ${u.role?'':'selected'}>No access</option>${USER_ROLES.map(r=>`<option value="${r.v}" ${r.v===u.role?'selected':''}>${r.label}</option>`).join('')}</select>`}</td>
+      <td>${(u.is_me || u.pay_role==='owner' || u.role==='site') ? escapeHtml(payLabel(u.pay_role)) : `<select class="usr-payrole" data-id="${u.user_id}"><option value="" ${u.pay_role?'':'selected'}>No access</option>${PAY_ROLES.map(r=>`<option value="${r.v}" ${r.v===u.pay_role?'selected':''}>${r.label}</option>`).join('')}</select>`}</td>
       <td>${fmtLastSignIn(u.last_sign_in_at)}</td>
       <td>${u.disabled?'<span class="badge internal">Disabled</span>':'<span class="badge billable">Active</span>'}</td>
       <td style="white-space:nowrap">
@@ -2622,17 +2620,21 @@ async function renderUsersView(){
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px;">
         <div class="field"><label>Full name</label><input id="usrName" placeholder="e.g. Rajesh Kumar"></div>
         <div class="field"><label>Email (login ID)</label><input id="usrEmail" type="email" placeholder="name@cameoconstructions.com"></div>
-        <div class="field"><label>Role</label><select id="usrRole">${USER_ROLES.map(r=>`<option value="${r.v}" ${r.v==='pm'?'selected':''}>${r.label} — ${r.hint}</option>`).join('')}${PAY_ONLY_ROLES.map(r=>`<option value="${r.v}">${r.label}</option>`).join('')}</select></div>
+        <div class="field"><label>Access (tick what they need)</label>
+          <label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:4px 0"><input type="checkbox" id="usrTickC" style="width:auto" checked> CAMELS</label>
+          <select id="usrRole">${USER_ROLES.map(r=>`<option value="${r.v}" ${r.v==='pm'?'selected':''}>${r.label} — ${r.hint}</option>`).join('')}</select>
+          <label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:10px 0 4px"><input type="checkbox" id="usrTickP" style="width:auto"> Payments</label>
+          <select id="usrPayRole" disabled><option value="accounts">Accounts</option><option value="jh">JH — verify batches</option><option value="ceo">CEO — approve</option></select></div>
         <div class="field"><label>Password (leave blank to auto-generate)</label><input id="usrPass" placeholder="min 8 characters"></div>
       </div>
       <div style="display:flex;gap:8px;"><button class="btn primary" id="usrCreateBtn" style="width:auto;padding:9px 18px;">Create login</button><button class="btn" id="usrCancelBtn">Cancel</button></div>
     </div>
     <table class="data-table">
-      <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last sign-in</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="6">No logins yet.</td></tr>'}</tbody>
+      <thead><tr><th>Name</th><th>Email</th><th>CAMELS</th><th>Payments</th><th>Last sign-in</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="7">No logins yet.</td></tr>'}</tbody>
     </table>
     <div style="margin-top:14px;font-size:12px;color:#8B8676;max-width:760px;line-height:1.6;">
-      <b>Roles:</b> ${USER_ROLES.map(r=>`${r.label} — ${r.hint}`).join(' · ')}.<br>
+      <b>CAMELS roles:</b> ${USER_ROLES.map(r=>`${r.label} — ${r.hint}`).join(' · ')}.<br>
       Passwords are shown <b>once</b> when created or reset. Share them privately (WhatsApp) and ask the person to keep them safe. Disabling a login blocks sign-in immediately but keeps their history.
     </div>`;
 
@@ -2654,6 +2656,8 @@ async function renderUsersView(){
   };
 
   document.getElementById('usrAddBtn').onclick = () => { document.getElementById('usrAddBox').style.display = 'block'; document.getElementById('usrName').focus(); };
+  { const tc = document.getElementById('usrTickC'), tp = document.getElementById('usrTickP'), rc = document.getElementById('usrRole'), rp = document.getElementById('usrPayRole');
+    tc.onchange = () => { rc.disabled = !tc.checked; }; tp.onchange = () => { rp.disabled = !tp.checked; }; }
   document.getElementById('usrCancelBtn').onclick = () => { document.getElementById('usrAddBox').style.display = 'none'; };
   document.getElementById('usrCreateBtn').onclick = async (ev) => {
     const btn = ev.currentTarget;
@@ -2661,10 +2665,12 @@ async function renderUsersView(){
       action:'create',
       full_name: document.getElementById('usrName').value.trim(),
       email: document.getElementById('usrEmail').value.trim(),
-      role: document.getElementById('usrRole').value,
+      role: document.getElementById('usrTickC').checked ? document.getElementById('usrRole').value : '',
+      pay_role: document.getElementById('usrTickP').checked ? document.getElementById('usrPayRole').value : '',
       password: document.getElementById('usrPass').value
     };
     if(!body.full_name || !body.email){ toast('Enter name and email', true); return; }
+    if(!body.role && !body.pay_role){ toast('Tick CAMELS and/or Payments', true); return; }
     btn.disabled = true; btn.textContent = 'Creating…';
     try{
       const r = await adminUsersCall(body);
@@ -2679,9 +2685,17 @@ async function renderUsersView(){
   main.querySelectorAll('.usr-role').forEach(sel => {
     sel.onchange = async () => {
       const u = users.find(x => x.user_id === sel.dataset.id);
-      if(!confirm(`Change ${u && u.full_name || u.email} to ${roleLabel(sel.value)}?`)){ sel.value = u.role || ''; return; }
+      if(!confirm(sel.value ? `Change ${u && u.full_name || u.email} CAMELS role to ${roleLabel(sel.value)}?` : `Remove ALL CAMELS access for ${u && u.full_name || u.email}?`)){ sel.value = u.role || ''; return; }
       try{ await adminUsersCall({action:'set_role', user_id: sel.dataset.id, role: sel.value}); toast('Role updated'); u.role = sel.value; }
       catch(err){ toast(err.message, true); sel.value = u.role || ''; }
+    };
+  });
+  main.querySelectorAll('.usr-payrole').forEach(sel => {
+    sel.onchange = async () => {
+      const u = users.find(x => x.user_id === sel.dataset.id);
+      if(!confirm(sel.value ? `Give ${u.full_name || u.email} Payments access as ${sel.options[sel.selectedIndex].text}?` : `Remove Payments access for ${u.full_name || u.email}?`)){ sel.value = u.pay_role || ''; return; }
+      try{ await adminUsersCall({action:'set_pay_role', user_id: sel.dataset.id, role: sel.value}); toast('Payments access updated'); u.pay_role = sel.value || null; }
+      catch(err){ toast(err.message, true); sel.value = u.pay_role || ''; }
     };
   });
   main.querySelectorAll('.usr-reset').forEach(b => {

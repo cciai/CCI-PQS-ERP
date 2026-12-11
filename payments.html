@@ -931,13 +931,6 @@ function vBatches() {
   const batches = S.batches.filter(b => b.status !== 'cancelled').slice(0, 60);
   return `<div class="row" style="margin-bottom:10px"><h2>Daily payment sheets</h2></div>
   ${approvalTracker('CEO approvals — paid so far and pending')}
-  ${approvedSummary(appr)}
-  <div class="card"><h3 style="margin-bottom:8px">Approved by CEO — plan today's payments</h3>
-    <p class="mut" style="margin:0 0 8px;font-size:12.5px">Tick the lines to pay today. <b>Pay now ₹</b> can be lower than the approved balance — the rest stays approved for a later sheet (split payments), or press <b>Release</b> to drop an unused balance.</p>
-    <div class="tw"><table><thead><tr><th>Sl</th><th><input type="checkbox" data-act="selallbatch"></th><th>Ref</th><th>Project</th><th>Payee</th><th class="r">CEO approved</th><th class="r">Balance</th><th class="r">Pay now ₹</th><th>Flags</th><th>CEO approved</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="11" class="empty">No approved payments waiting.</td></tr>'}</tbody></table></div>
-    ${appr.length ? `<div class="row" style="margin-top:12px"><select id="bk-bank" style="width:auto" data-live="bankpick">${S.banks.filter(b => b.is_active).map(b => `<option value="${b.id}" ${pick === b.id ? 'selected' : ''}>Pay from ${esc(b.label)}</option>`).join('')}</select>
-      <input id="bk-date" type="date" style="width:auto" value="${esc(S.ui.payDate || todayISO())}" data-live="paydate"><span class="sp"></span><span class="mut" id="bk-sum">${bsumHtml()}</span>
-      <button class="btn p" data-act="mkbatch" ${S.ui.bsel.size ? '' : 'disabled'}>Create payment sheet</button></div>` : ''}</div>
   ${batches.map(batchCard).join('') || '<div class="card empty">No payment sheets yet.</div>'}`;
 }
 function vPSheet() {
@@ -953,14 +946,15 @@ function vPSheet() {
       <td><b>${esc(r.payee_name)}</b>${miss ? '<div class="bad" style="font-size:11px">Bank a/c or IFSC missing</div>' : ''}${r.partner_status === 'returned' ? `<div class="bad" style="font-size:11px">JH: ${esc(r.partner_remark)}</div>` : ''}</td>
       <td>${esc(r.bill_ref || '')}</td><td class="r amt"><b>${inr(r.approved_amount)}</b></td>
       <td class="r"><input class="ci" type="number" step="0.01" min="0" data-live="bpay" data-id="${r.id}" value="${esc(S.ui.bpay[r.id] !== undefined ? S.ui.bpay[r.id] : r.approved_amount)}" style="width:116px;text-align:right" title="Amount to pay — less than approved for a part payment"></td>
-      <td>${r.is_deviation ? '<span class="badge b-dev">Deviation</span>' : ''}${isExpired(r) ? '<span class="badge b-cancelled">CEO approval expired</span>' : ''}</td></tr>`;
+      <td>${r.is_deviation ? '<span class="badge b-dev">Deviation</span>' : ''}${isExpired(r) ? '<span class="badge b-cancelled">CEO approval expired</span>' : ''}</td>
+      <td><button class="btn s" data-act="relbal" data-id="${r.id}" title="Cancel the unused approval so it stops counting against inflow">Release</button></td></tr>`;
   }).join('');
   const sheets = S.batches.filter(b => ['open', 'submitted'].includes(b.status)).slice(0, 20);
   return `<div class="row" style="margin-bottom:10px"><h2>Payment sheet</h2></div>
   <div class="note blue">Search the payee, tick the lines to pay today, then <b>Create &amp; send to JH</b>. JH verifies line by line; after that you generate the bank file and record UTRs under <b>Batches</b>.</div>
   ${approvedSummary(all)}
   <div class="card" style="margin-top:12px"><div class="row" style="margin-bottom:8px"><input id="ps-q" data-live="psq" placeholder="🔍 Search payee, project, ref or bill…" style="max-width:340px" value="${esc(S.ui.psq || '')}" autocomplete="off"><span class="sp"></span><span class="mut">${appr.length} of ${all.length} approved line${all.length === 1 ? '' : 's'}</span></div>
-    <div class="tw"><table><thead><tr><th>Sl</th><th><input type="checkbox" data-act="selallbatch"></th><th>Ref</th><th>Project</th><th>Payee</th><th>Bill ref</th><th class="r">CEO approved</th><th class="r">Pay now ₹</th><th>Flags</th></tr></thead><tbody>${rows || '<tr><td colspan="9" class="empty">No approved payments match.</td></tr>'}</tbody></table></div>
+    <div class="tw"><table><thead><tr><th>Sl</th><th><input type="checkbox" data-act="selallbatch"></th><th>Ref</th><th>Project</th><th>Payee</th><th>Bill ref</th><th class="r">CEO approved</th><th class="r">Pay now ₹</th><th>Flags</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="10" class="empty">No approved payments match.</td></tr>'}</tbody></table></div>
     ${all.length ? `<div class="row" style="margin-top:12px"><select id="bk-bank" style="width:auto" data-live="bankpick">${S.banks.filter(b => b.is_active).map(b => `<option value="${b.id}" ${pick === b.id ? 'selected' : ''}>Pay from ${esc(b.label)}</option>`).join('')}</select>
       <input id="bk-date" type="date" style="width:auto" value="${esc(S.ui.payDate || todayISO())}" data-live="paydate"><span class="sp"></span><span class="mut" id="bk-sum">${bsumHtml()}</span>
       <button class="btn p" data-act="mkpsheet" ${S.ui.bsel.size ? '' : 'disabled'}>Create &amp; send to JH</button></div>` : ''}</div>
@@ -1311,12 +1305,7 @@ function vAdmin() {
     <div class="tw"><table><thead><tr><th>Name</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>
     ${S.users.map(u => `<tr><td><b>${esc(u.full_name)}</b></td><td>${esc(roleName[u.role] || u.role)}</td><td>${u.is_active ? '<span class="badge b-approved">Active</span>' : '<span class="badge b-cancelled">Revoked</span>'}</td>
       <td>${u.user_id === (S.me && S.me.user_id) || u.role === 'owner' ? '' : `<button class="btn s" data-act="toggleuser" data-id="${u.user_id}" data-on="${u.is_active ? 0 : 1}">${u.is_active ? 'Revoke access' : 'Restore access'}</button>`}</td></tr>`).join('')}</tbody></table></div>
-    <h3 style="margin:16px 0 6px">Give access to the CEO or JH</h3>
-    <ol class="mut" style="font-size:12.5px;margin:0 0 10px;padding-left:18px"><li>In Supabase → Authentication → Users, click <b>Add user</b>, enter their e-mail and a password, tick <b>Auto Confirm User</b>.</li><li>Come back here and enter the same e-mail below with the role.</li></ol>
-    <div class="grid3"><div class="field"><label>Login e-mail</label><input id="gr-email" type="email"></div><div class="field"><label>Full name</label><input id="gr-name"></div>
-      <div class="field"><label>Role</label><select id="gr-role"><option value="ceo">CEO — approves every payment</option><option value="partner">JH — verifies batches</option><option value="accounts">Accounts — raises requests, batches, exports</option></select></div></div>
-    <button class="btn p" data-act="grant">Grant access</button>
-    <p class="mut" style="font-size:12px;margin:10px 0 0">CEO and JH users see only payment amounts, payees' names and approvals — not the audit trail, and not CAMELS bills, subcontractor bank details or bank statements.</p></div>
+    <p class="mut" style="font-size:12.5px;margin:12px 0 0">To add a login or change someone's access, use <b>CAMELS → Users &amp; Logins</b> (tick CAMELS and/or Payments).</p></div>
   <div class="card ${testOn() ? 'dev' : ''}"><h3 style="margin-bottom:6px">Test mode</h3>
     <p class="mut" style="margin:0 0 8px;font-size:12.5px">Lets the owner login try every role — Accounts, CEO and JH — to test the whole flow yourself. While on, the owner can approve their own requests, so use it with test data only and switch it off before real use. Switching on and off is recorded in the Audit.</p>
     ${!canTest() ? '' : testOn() ? '<button class="btn d" data-act="testmode" data-on="0">Switch test mode OFF</button>' : '<button class="btn a" data-act="testmode" data-on="1">Switch test mode ON</button>'}</div>
