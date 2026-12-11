@@ -2566,6 +2566,11 @@ const USER_ROLES = [
   {v:'qs', label:'QS', hint:'Work orders, bills, subcontractors'},
   {v:'accounts', label:'Accounts', hint:'Reconciliation and payments'}
 ];
+// Payments-only logins (no CAMELS access) — only offered when adding a login
+const PAY_ONLY_ROLES = [
+  {v:'pay_jh', label:'Payments only — JH (verify batches)', hint:'No CAMELS access'},
+  {v:'pay_ceo', label:'Payments only — CEO (approve)', hint:'No CAMELS access'}
+];
 async function adminUsersCall(body){
   const { data, error } = await sb.functions.invoke('admin-users', { body });
   if(error){
@@ -2593,12 +2598,12 @@ async function renderUsersView(){
     return;
   }
   state.adminUsers = users;
-  const roleLabel = v => (USER_ROLES.find(r=>r.v===v)||{label:v||'No role'}).label;
+  const roleLabel = v => (USER_ROLES.concat(PAY_ONLY_ROLES).find(r=>r.v===v)||{label:v||'No role'}).label;
   const rows = users.map(u => `
     <tr>
       <td><b>${escapeHtml(u.full_name||'—')}</b>${u.is_me?' <span class="badge billable">You</span>':''}</td>
       <td>${escapeHtml(u.email||'')}</td>
-      <td>${u.is_me ? escapeHtml(roleLabel(u.role)) : `<select class="usr-role" data-id="${u.user_id}">${USER_ROLES.map(r=>`<option value="${r.v}" ${r.v===u.role?'selected':''}>${r.label}</option>`).join('')}${u.role?'':'<option value="" selected disabled>No role</option>'}</select>`}</td>
+      <td>${(u.is_me || /^pay_/.test(u.role||'')) ? escapeHtml(roleLabel(u.role)) : `<select class="usr-role" data-id="${u.user_id}">${USER_ROLES.map(r=>`<option value="${r.v}" ${r.v===u.role?'selected':''}>${r.label}</option>`).join('')}${u.role?'':'<option value="" selected disabled>No role</option>'}</select>`}</td>
       <td>${fmtLastSignIn(u.last_sign_in_at)}</td>
       <td>${u.disabled?'<span class="badge internal">Disabled</span>':'<span class="badge billable">Active</span>'}</td>
       <td style="white-space:nowrap">
@@ -2617,7 +2622,7 @@ async function renderUsersView(){
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 14px;">
         <div class="field"><label>Full name</label><input id="usrName" placeholder="e.g. Rajesh Kumar"></div>
         <div class="field"><label>Email (login ID)</label><input id="usrEmail" type="email" placeholder="name@cameoconstructions.com"></div>
-        <div class="field"><label>Role</label><select id="usrRole">${USER_ROLES.map(r=>`<option value="${r.v}" ${r.v==='pm'?'selected':''}>${r.label} — ${r.hint}</option>`).join('')}</select></div>
+        <div class="field"><label>Role</label><select id="usrRole">${USER_ROLES.map(r=>`<option value="${r.v}" ${r.v==='pm'?'selected':''}>${r.label} — ${r.hint}</option>`).join('')}${PAY_ONLY_ROLES.map(r=>`<option value="${r.v}">${r.label}</option>`).join('')}</select></div>
         <div class="field"><label>Password (leave blank to auto-generate)</label><input id="usrPass" placeholder="min 8 characters"></div>
       </div>
       <div style="display:flex;gap:8px;"><button class="btn primary" id="usrCreateBtn" style="width:auto;padding:9px 18px;">Create login</button><button class="btn" id="usrCancelBtn">Cancel</button></div>
