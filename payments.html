@@ -504,7 +504,7 @@ function gBodyHtml() {
     <td>${sel(i, 'p', S.projects.map(p => [p.id, p.name]), r.p, 'Project…')}</td>
     <td>${inp(i, 'y', 'text', r.y, 190).replace('<input ', '<input data-pc="g" autocomplete="off" placeholder="Pick or type payee…" ')}</td>
     <td><select data-live="g" data-r="${i}" data-c="c">${headOpts(r.c, 'Ledger head…')}</select></td>
-    <td>${sel(i, 'bill', [['Advance', 'Advance'], ['Against RA', 'Against RA']].concat(r.bill && !['Advance', 'Against RA'].includes(r.bill) ? [[r.bill, r.bill]] : []), r.bill, 'Bill ref…')}</td>
+    <td>${(() => { const py = payeeOf((labels || {})[r.y]) || payeeOf(r.y); const base = py && py.kind === 'staff' ? [['Advance', 'Advance'], ['Against Bills', 'Against Bills']] : py && isSupplierPayee(py) ? [['Against PO', 'Against PO'], ['Against Bill', 'Against Bill'], ['Advance', 'Advance']] : [['Advance', 'Advance'], ['Against RA', 'Against RA']]; return sel(i, 'bill', base.concat(r.bill && !base.some(x => x[0] === r.bill) ? [[r.bill, r.bill]] : []), r.bill, 'Bill ref…'); })()}</td>
     <td>${inp(i, 'g', 'number', r.g, 100)}</td><td>${inp(i, 't', 'number', r.t, 80)}</td>
     <td class="r amt" id="g-net-${i}">—</td>
     <td id="g-chk-${i}" style="white-space:nowrap"></td>
@@ -620,15 +620,18 @@ function ledgerHtml(py, d, c) {
     <div id="rf-lghint"></div></div>`;
 }
 const isSupplierPayee = py => !!(py && py.supplier_id && !py.subcontractor_id);
+const isStaffPayee = py => !!(py && py.kind === 'staff');
 function setBillOptions(py) {
-  const t = $('#rf-billtype'); if (!t) return; const cur = t.value, sup = isSupplierPayee(py);
-  t.innerHTML = '<option value="">Select…</option>' + (sup ? '<option value="po">Advance against PO</option><option value="other">Against bill</option>'
+  const t = $('#rf-billtype'); if (!t) return; const cur = t.value, sup = isSupplierPayee(py), stf = isStaffPayee(py), sub = !!(py && py.subcontractor_id);
+  t.innerHTML = '<option value="">Select…</option>' + (sup ? '<option value="po">Against PO</option><option value="other">Against Bill</option><option value="advance">Advance</option>'
+    : sub ? '<option value="ra">Against RA</option><option value="advance">Advance</option>'
+    : stf ? '<option value="advance">Advance</option><option value="other">Against Bills</option>'
     : '<option value="advance">Advance</option><option value="ra">Against RA</option><option value="other">Other invoice / ref</option>');
-  t.value = [...t.options].some(o => o.value === cur) ? cur : ''; S.ui._isSup = sup;
-  const l = $('#rf-otherlbl'); if (l) l.textContent = sup ? 'Supplier bill / invoice no.' : 'Invoice / reference no.';
+  t.value = [...t.options].some(o => o.value === cur) ? cur : ''; S.ui._isSup = sup; S.ui._isStaff = stf;
+  const l = $('#rf-otherlbl'); if (l) l.textContent = sup ? 'Supplier bill / invoice no.' : stf ? 'Bill no. / what it was for' : 'Invoice / reference no.';
 }
 function autoHead(py) {
-  const nm = py && py.subcontractor_id ? 'Sundry Creditors – Labour' : isSupplierPayee(py) ? 'Sundry Creditors – Materials' : null; if (!nm) return;
+  const nm = py && py.subcontractor_id ? 'Sundry Creditors – Labour' : isSupplierPayee(py) ? 'Sundry Creditors – Materials' : isStaffPayee(py) ? 'Staff Advance – Site' : null; if (!nm) return;
   const h = (S.heads || []).find(x => x.name === nm && x.is_active); const sel = $('#rf-head'); if (h && sel) { sel.value = h.id; updateGate(); }
 }
 async function loadPoOptions(py) {
@@ -673,6 +676,7 @@ async function onPayeeChange(auto) {
   const tok = S.ui._lgTok = (S.ui._lgTok || 0) + 1;
   S.ui._lg = null; fillRaSelect();
   if (!py) { box.innerHTML = ''; return; }
+  if (isStaffPayee(py)) { box.innerHTML = staffLedgerHtml(py) + '<div id="rf-lghint"></div>'; refreshLedgerHint(); return; }
   if (!py.subcontractor_id) { box.innerHTML = isSupplierPayee(py) ? '<div id="rf-lghint"></div>' : '<div class="lg"><h4>Ledger</h4>This payee is not a CAMELS subcontractor, so there is no bill ledger to show.</div>'; refreshLedgerHint(); return; }
   box.innerHTML = '<div class="lg"><h4>Ledger</h4>Loading subcontractor ledger…</div>';
   try {
@@ -698,6 +702,11 @@ function onBillType(keep) {
   if (ib) { const showInv = t.value === 'other' && S.ui._isSup; ib.style.display = showInv ? '' : 'none'; if (showInv && iv && iv.value) ot.style.display = 'none'; }
   refreshLedgerHint();
 }
+function staffLedgerHtml(py) {
+  const rs = S.reqs.filter(r => r.payee_id === py.id && !['cancelled', 'rejected'].includes(r.status)), paid = r => num(r.paid_amount) || num(r.approved_amount) || num(r.net_amount);
+  const adv = sum(rs.filter(r => /^advance/i.test(r.bill_ref || '')), paid), bills = sum(rs.filter(r => /^against bill/i.test(r.bill_ref || '')), paid);
+  return `<div class="lg"><h4>Staff imprest — ${esc(py.name)}</h4><div class="sum"><span>Advances / imprest given</span><b class="amt">${inr0(adv)}</b></div><div class="sum"><span>Bills submitted / adjusted</span><b class="amt">${inr0(bills)}</b></div><div class="sum"><span>Imprest balance with staff</span><b class="amt">${inr0(adv - bills)}</b></div><div class="mut" style="font-size:12px;margin-top:4px">From requests in this app (${rs.length} entr${rs.length === 1 ? 'y' : 'ies'}).</div></div>`;
+}
 function refreshLedgerHint() {
   const h = $('#rf-lghint'); if (!h) return;
   if (S.ui._isSup) {
@@ -708,6 +717,7 @@ function refreshLedgerHint() {
     if (room === null || !(net > 0)) { h.innerHTML = ''; return; }
     h.innerHTML = net > room + 0.5 ? `<div class="warn">This request (${inr(net)}) is ${inr(net - Math.max(room, 0))} more than ${esc(label)} (${inr(Math.max(room, 0))}). You can still save it — check the PO / invoice.</div>` : `<div class="okh">Within ${esc(label)} (${inr(room)}).</div>`; return;
   }
+  if (S.ui._isStaff) { h.innerHTML = ''; return; }
   const L = S.ui._lg; if (!L) { h.innerHTML = ''; return; }
   const t = $('#rf-billtype').value, net = num($('#rf-gross').value) - num($('#rf-tds').value) - num($('#rf-oth').value);
   if (!t || !(net > 0)) { h.innerHTML = ''; return; }
@@ -730,7 +740,8 @@ function initBillUi(r) {
   S.ui._lg = null;
   if (/^advance against po/i.test(br)) { t.value = 'po'; S.ui._wantPo = br.replace(/^advance against po\s*[—-]?\s*/i, ''); }
   onBillType(); onPayeeChange(false);
-  if (/^against bill/i.test(br)) { S.ui._wantInv = br.replace(/^against bill\s*[—-]?\s*/i, ''); setBillOptions(S.ui._payeeLabels && payeeOf(S.ui._payeeLabels[$('#rf-payee').value.trim()])); t.value = 'other'; $('#rf-other').value = br.replace(/^against bill\s*[—-]?\s*/i, ''); onBillType(); }
+  if (/^against bills/i.test(br)) { t.value = 'other'; $('#rf-other').value = br.replace(/^against bills\s*[—-]?\s*/i, ''); onBillType(); }
+  else if (/^against bill/i.test(br)) { S.ui._wantInv = br.replace(/^against bill\s*[—-]?\s*/i, ''); setBillOptions(S.ui._payeeLabels && payeeOf(S.ui._payeeLabels[$('#rf-payee').value.trim()])); t.value = 'other'; $('#rf-other').value = br.replace(/^against bill\s*[—-]?\s*/i, ''); onBillType(); }
   else if (/^advance against po/i.test(br)) { t.value = 'po'; onBillType(); }
 }
 
@@ -744,10 +755,10 @@ function reqFormHtml(r) {
     <h2>${r.id ? 'Edit request ' + esc(r.req_no) : 'New payment request'}</h2>
     <div class="grid2"><div class="field"><label>Project</label><select id="rf-project" data-live="gate"><option value="">Select…</option>${S.projects.map(p => `<option value="${p.id}" ${r.project_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Ledger head <span style="text-transform:none;letter-spacing:0;font-weight:500">— where this goes in the books</span></label><select id="rf-head" data-live="gate">${headOpts(r.ledger_head_id, 'Select ledger head…')}</select></div></div>
-    <div class="field"><label>Payee <span style="text-transform:none;letter-spacing:0;font-weight:500">— starred ★ shown first; type to find any supplier or subcontractor</span></label><input id="rf-payee" data-live="payee" data-pc="rf" autocomplete="off" value="${esc(curLabel)}" placeholder="Pick from the list, or type any name…">
+    <div class="field"><label>Payee <span style="text-transform:none;letter-spacing:0;font-weight:500">— starred ★ shown first; type to find any supplier, subcontractor or staff</span></label><input id="rf-payee" data-live="payee" data-pc="rf" autocomplete="off" value="${esc(curLabel)}" placeholder="Pick from the list, or type any name…">
       <div class="mut" style="font-size:12px;margin-top:3px">Not listed? Add the vendor under <b>Payees</b> first (bank account + IFSC are needed for the bank file).</div></div>
     <div id="rf-ledger"></div>
-    <div class="field" style="max-width:340px"><label>Bill ref</label><select id="rf-billtype" data-live="billtype"><option value="">Select…</option><option value="advance">Advance</option><option value="ra">Against RA</option><option value="other">Other invoice / ref</option></select></div>
+    <div class="field" style="max-width:340px"><label>Bill ref</label><select id="rf-billtype" data-live="billtype"><option value="">Select payee first…</option></select></div>
     <div id="rf-pobox" class="field" style="display:none"><label>Which PO? <span style="text-transform:none;letter-spacing:0;font-weight:500">— purchase orders raised on this supplier</span></label><select id="rf-po" data-live="rabill"><option value="">Select PO…</option></select></div>
     <div id="rf-rabox" class="field" style="display:none"><label>Which RA bill?</label><select id="rf-rabill" data-live="rabill"><option value="">On account — no specific bill</option></select></div>
     <div id="rf-invbox" class="field" style="display:none"><label>Supplier invoice <span style="text-transform:none;letter-spacing:0;font-weight:500">— entered against the PO in CAMELS → Purchase</span></label><select id="rf-inv" data-live="inv"><option value="">Not listed — type the invoice no. below</option></select></div>
@@ -1131,7 +1142,7 @@ function vPayees() {
   const q = (S.ui.payeeQ || '').toLowerCase();
   const L = S.payees.filter(p => !q || (p.name + ' ' + (p.tally_ledger_name || '')).toLowerCase().includes(q));
   const miss = S.payees.filter(p => p.is_active && (!p.account_no || !p.ifsc)).length;
-  return `<div class="row" style="margin-bottom:10px"><h2>Payees</h2><span class="sp"></span><button class="btn" data-act="syncpayees">Import CAMELS subcontractors</button><button class="btn p" data-act="newpayee">+ New payee</button></div>
+  return `<div class="row" style="margin-bottom:10px"><h2>Payees</h2><span class="sp"></span><button class="btn" data-act="syncpayees">Import CAMELS subcontractors, suppliers &amp; staff</button><button class="btn p" data-act="newpayee">+ New payee</button></div>
   ${miss ? `<div class="note">${miss} active payee${miss > 1 ? 's' : ''} have no valid bank account / IFSC and cannot be batched until fixed.</div>` : ''}
   <div class="note blue">Changing a payee's bank account or IFSC is logged, and JH sees a warning on any payment to that payee for 30 days.</div>
   <div class="card"><input id="pq" placeholder="Search payee…" value="${esc(S.ui.payeeQ)}" data-live="payeeq" style="max-width:320px;margin-bottom:10px">
@@ -1145,7 +1156,7 @@ function payeeFormHtml(p) {
   p = p || {};
   return `<div class="ovl"><div class="modal"><h2>${p.id ? 'Edit payee' : 'New payee'}</h2>
   <div class="grid2"><div class="field"><label>Name (as per bank account)</label><input id="py-name" value="${esc(p.name || '')}"></div>
-    <div class="field"><label>Type</label><select id="py-kind">${['vendor', 'subcontractor', 'statutory', 'other'].map(k => `<option ${p.kind === k ? 'selected' : ''}>${k}</option>`).join('')}</select></div></div>
+    <div class="field"><label>Type</label><select id="py-kind">${['vendor', 'subcontractor', 'staff', 'statutory', 'other'].map(k => `<option value="${k}" ${p.kind === k ? 'selected' : ''}>${k === 'staff' ? 'staff (imprest)' : k}</option>`).join('')}</select></div></div>
   <div class="field"><label>Tally ledger name (exactly as in Tally)</label><input id="py-tally" value="${esc(p.tally_ledger_name || '')}"></div>
   <div class="grid3"><div class="field"><label>Bank account no.</label><input id="py-acct" inputmode="numeric" value="${esc(p.account_no || '')}"></div><div class="field"><label>IFSC</label><input id="py-ifsc" value="${esc(p.ifsc || '')}" style="text-transform:uppercase"></div><div class="field"><label>Bank name</label><input id="py-bank" value="${esc(p.bank_name || '')}"></div></div>
   <div class="grid3"><div class="field"><label>PAN</label><input id="py-pan" value="${esc(p.pan || '')}"></div><div class="field"><label>GSTIN</label><input id="py-gst" value="${esc(p.gstin || '')}"></div><div class="field"><label>Active</label><select id="py-active"><option value="1">Yes</option><option value="0" ${p.is_active === false ? 'selected' : ''}>No</option></select></div></div>
@@ -1392,13 +1403,14 @@ const ACT = {
     const gross = num($('#rf-gross').value), tds = num($('#rf-tds').value), oth = num($('#rf-oth').value);
     if (gross <= 0 || gross - tds - oth <= 0) return toast('Enter a gross amount; net must be above zero', true);
     const bt = $('#rf-billtype').value; let bill_ref = null, bill_id = null, po_id = null, invoice_id = null;
-    if (p.subcontractor_id && !bt) return toast('Select the Bill ref: Advance or Against RA', true);
-    if (isSupplierPayee(p) && !bt) return toast('Select the Bill ref: Advance against PO or Against bill', true);
+    if (p.subcontractor_id && !bt) return toast('Select the Bill ref: Against RA or Advance', true);
+    if (isSupplierPayee(p) && !bt) return toast('Select the Bill ref: Against PO, Against Bill or Advance', true);
+    if (isStaffPayee(p) && !bt) return toast('Select the Bill ref: Advance or Against Bills', true);
     if (bt === 'advance') bill_ref = 'Advance';
     else if (bt === 'ra') { const sel = $('#rf-rabill').value; const bb = sel && S.ui._lg && S.ui._lg.d.bills.find(x => x.id === sel); bill_ref = bb ? 'Against RA — ' + bb.short : 'Against RA'; bill_id = bb ? bb.id : null; }
     else if (bt === 'po') { const po = $('#rf-po'); const o = po && po.selectedOptions[0]; if (!po || !po.value) return toast('Select which PO this advance is against', true); bill_ref = 'Advance against PO — ' + o.dataset.no; po_id = po.value; }
     else if (bt === 'other') { const v = $('#rf-other').value.trim(); if (isSupplierPayee(p)) { const iv = $('#rf-inv') && $('#rf-inv').value, inv = iv && S.ui._invs && S.ui._invs[iv];
-      if (inv) { bill_ref = 'Against bill — ' + inv.invoice_no; invoice_id = inv.id; po_id = inv.po_id; } else { if (!v) return toast('Pick the supplier invoice or type its number', true); bill_ref = 'Against bill — ' + v; } } else bill_ref = v || null; }
+      if (inv) { bill_ref = 'Against bill — ' + inv.invoice_no; invoice_id = inv.id; po_id = inv.po_id; } else { if (!v) return toast('Pick the supplier invoice or type its number', true); bill_ref = 'Against bill — ' + v; } } else if (isStaffPayee(p)) { if (!v) return toast('Enter the bill no. / what the bill was for', true); bill_ref = 'Against bills — ' + v; } else bill_ref = v || null; }
     if (invoice_id) { const gg = await sb.rpc('pur_po_gate', { p_po: po_id }); const d = gg.data;
       if (d && (d.unverified > 0 || d.bills_pending > 0)) { const why = `${d.unverified} GRN(s) not verified, ${d.bills_pending} original bill(s) not received`;
         if (!isOwner()) return toast('Cannot raise a bill payment yet: ' + why + '. Accounts must verify the GRN and mark the original bill received in CAMELS → Purchase Desk.', true);
@@ -1749,7 +1761,7 @@ const ACT = {
       closeModal(); toast('Payee saved'); await refresh();
     });
   },
-  async syncpayees() { await guard(async () => { const n = await rpc('pay_sync_payees'); toast(`${n} subcontractor(s) imported`); await refresh(); }); },
+  async syncpayees() { await guard(async () => { const n = await rpc('pay_sync_payees'); toast(`${n} payee(s) imported`); await refresh(); }); },
   async reloadaudit() { S.audit = []; renderMain(); },
   /* admin */
   async grant() {
