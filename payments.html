@@ -1445,7 +1445,7 @@ function tallyXml(b, L, company) {
     const full = Math.abs(num(r.approved_amount) - num(r.net_amount)) < 0.005;
     const tdsIn = s.tds_in_payment === 'yes' && full && num(r.tds_amount) > 0;
     const party = num(r.approved_amount) + (tdsIn ? num(r.tds_amount) : 0);
-    const orig = num(r.orig_approved || r.approved_amount), balAmt = Math.max(orig - famPaid(r), 0), purpose = String(r.description || '').replace(/\s+/g, ' ').trim();
+    const orig = num(r.orig_approved || r.approved_amount), balAmt = Math.max(orig - famPaid(r), 0), purpose = String(r.bill_ref || r.description || '').replace(/\s+/g, ' ').trim();
     const narr = `${r.project_name || ''} / Payment Made To ${String(p.name || r.payee_name || '').replace(/\s*\(Staff\)\s*$/i, '')}${purpose ? ' For ' + purpose : ''} ( Mail Approval Amt-${n0(orig)} Today Paid Amt-${n0(r.approved_amount)} Balance Amt-${n0(balAmt)}) ${r.req_no}`;
     return `<TALLYMESSAGE xmlns:UDF="TallyUDF"><VOUCHER VCHTYPE="Payment" ACTION="Create" OBJVIEW="Accounting Voucher View">
 <DATE>${dt}</DATE><VOUCHERTYPENAME>Payment</VOUCHERTYPENAME><VOUCHERNUMBER>${x((s.voucher_prefix || 'PAY') + '/' + r.req_no)}</VOUCHERNUMBER>
