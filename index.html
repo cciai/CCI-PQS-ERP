@@ -2768,7 +2768,7 @@ async function loadProjectDetail(projectId){
       loadWorkOrders(projectId)
     ]);
     if(r1.error){ toast(r1.error.message, true); state.loading = false; return; }
-    state.stages = r1.data || [];
+    state.stages = wbsSmartOrder(r1.data || []);
     let itemRows = (r2.data || []).map(({ ra_wbs_stages, ...b }) => b);
     if(r2.error){   // safety net: fall back to the two-step lookup
       console.warn('Joined item load failed, using fallback:', r2.error.message);
@@ -2859,6 +2859,33 @@ function renderProjectList(){
 }
 document.getElementById('clientFilter').addEventListener('change', renderProjectList);
 
+/* WBS load order: keeps the saved manual order when it is clean; otherwise (sequence 0 / duplicates) orders
+   siblings logically — Foundation/Sub-structure → Structure → Finishes → MEP → External → Site costs → Common;
+   floors: Basements (deepest first) → Ground/Stilt → 1st, 2nd … Nth → Terrace; everything else A-Z (natural). */
+function wbsSmartOrder(stages){
+  const kids = {}; stages.forEach(s => { (kids[s.parent_stage_id || ''] = kids[s.parent_stage_id || ''] || []).push(s); });
+  const rootRank = s => { const n = (s.name || '').toLowerCase();
+    if(s.sequence === 9999 || /common|site cost|provision|general/.test(n) || s.category_type === 'internal') return 90;
+    if(/found|sub ?-?struct|excavat|pil(e|ing)|earthwork/.test(n)) return 10; if(/struct/.test(n)) return 20; if(/finish|plaster|block|paint|floor(ing)?\b|tiling/.test(n)) return 30;
+    if(/mep|electr|plumb|hvac|fire|sanit/.test(n)) return 40; if(/extern|landscap|infra|road/.test(n)) return 50; return 60; };
+  const floorRank = n => { n = (n || '').toLowerCase(); let m;
+    if((m = n.match(/basement\s*-?\s*(\d+)/))) return [0, -Number(m[1])]; if(/\bbasement\b/.test(n)) return [0, -1];
+    if(/\b(ground|stilt|podium|parking|lobby)\b/.test(n)) return [0, /stilt|parking/.test(n) ? 0.5 : 0];
+    if((m = n.match(/^\s*(\d+)\s*(st|nd|rd|th)\b/))) return [0, Number(m[1])];
+    if(/\b(terrace|roof ?top|ohT|oht|headroom|parapet)\b/i.test(n) && !/\d/.test(n)) return [0, 1000];
+    return [1, 0]; };
+  const nat = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+  Object.keys(kids).forEach(k => {
+    const g = kids[k], seqs = g.map(x => x.sequence || 0).filter(q => q !== 9999);
+    if(new Set(seqs).size === seqs.length && !seqs.includes(0)) return;   // clean manual order: keep
+    g.sort((a, b) => {
+      if(!k){ const d = rootRank(a) - rootRank(b); if(d) return d; return nat(a.name, b.name); }
+      const A = floorRank(a.name), B = floorRank(b.name);
+      return (A[0] - B[0]) || (A[1] - B[1]) || nat(a.name, b.name); });
+    g.forEach((x, i) => { x.sequence = x.sequence === 9999 ? 9999 : i + 1; });
+  });
+  return stages.slice().sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
+}
 function childStages(parentId){ return state.stages.filter(s => s.parent_stage_id === parentId); }
 const isLab = b => (b.cost_type || 'L') === 'L';
 const BT = { L:['Labour','#2B6CB0'], M:['Materials','#B7791F'], P:['Plant & M/c','#7B5EA7'], Z:['Supervision','#2F855A'] };
