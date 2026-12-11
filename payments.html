@@ -1445,7 +1445,10 @@ function matchStatement(rows, lines) {
     const pick = cands.find(({ row }) => first.length > 2 && row.some(c => String(c).toLowerCase().includes(first))) || cands[0];
     if (!pick) return; used.add(pick.i);
     const cell = pick.row.map(c => String(c ?? '')).map(c => (c.match(utrRe) || [])[0]).find(Boolean);
-    let dateStr = ''; const d = pick.row.find(c => c instanceof Date); if (d) dateStr = d.toISOString().slice(0, 10);
+    let dateStr = ''; const d = pick.row.find(c => c instanceof Date && !isNaN(c));
+    // Excel dates arrive as local-time Dates that can sit a few minutes before midnight (timezone quirk) — shift by 12h and read LOCAL parts, never toISOString (that gave the previous day in IST)
+    if (d) { const x = new Date(d.getTime() + 12 * 3600e3); dateStr = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
+    else { for (const c of pick.row) { const t = String(c ?? '').trim(); const g = gParseDate(t); if (g) { dateStr = g; break; } const mm = t.match(/^(\d{1,2})[ \-\/]([A-Za-z]{3})[a-z]*[ \-\/,]+(\d{2,4})$/); if (mm) { const mon = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(mm[2].toLowerCase()); if (mon >= 0) { dateStr = `${mm[3].length === 2 ? '20' + mm[3] : mm[3]}-${String(mon + 1).padStart(2, '0')}-${mm[1].padStart(2, '0')}`; break; } } } }
     out[r.id] = { utr: cell || '', date: dateStr || todayISO() };
   });
   return out;
