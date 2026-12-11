@@ -1332,7 +1332,8 @@ function vAdmin() {
       <td><input id="bk-o-${b.id}" type="number" value="${esc(b.od_limit ?? '')}"></td><td><input id="bk-t-${b.id}" value="${esc(b.tally_ledger || '')}"></td><td><select id="bk-a-${b.id}"><option value="1">Yes</option><option value="0" ${b.is_active ? '' : 'selected'}>No</option></select></td>
       <td><button class="btn s" data-act="savebank" data-id="${b.id}">Save</button></td></tr>`).join('')}</tbody></table></div></div>
   <div class="card"><h3 style="margin-bottom:8px">Settings</h3><div class="grid2">
-    ${[['tally_company', 'Tally company name (exact)'], ['tds_ledger', 'Tally TDS ledger name'], ['tds_in_payment', 'Book TDS inside the payment voucher? (yes / no)'], ['rtgs_threshold', 'RTGS from amount (₹) — below this NEFT'], ['approval_valid_days', 'CEO approval valid for (days) — then CEO reconfirms'], ['approval_age_amber', 'Warn when this many days or fewer are left'], ['voucher_prefix', 'Voucher number prefix']].map(([k, l]) => `<div class="field"><label>${l}</label><div class="row" style="flex-wrap:nowrap"><input id="st-${k}" value="${esc(S.settings[k] || '')}"><button class="btn s" data-act="savesetting" data-k="${k}">Save</button></div></div>`).join('')}</div></div>`;
+    ${[['tally_company', 'Tally company name (exact)'], ['tds_ledger', 'Tally TDS ledger name'], ['tds_in_payment', 'Book TDS inside the payment voucher? (yes / no)'], ['rtgs_threshold', 'RTGS from amount (₹) — below this NEFT'], ['approval_valid_days', 'CEO approval valid for (days) — then CEO reconfirms'], ['approval_age_amber', 'Warn when this many days or fewer are left'], ['voucher_prefix', 'Voucher number prefix']].map(([k, l]) => `<div class="field"><label>${l}</label><div class="row" style="flex-wrap:nowrap"><input id="st-${k}" value="${esc(S.settings[k] || '')}"><button class="btn s" data-act="savesetting" data-k="${k}">Save</button></div></div>`).join('')}</div></div>
+  <div class="card" style="margin-top:14px"><h3 style="margin-bottom:6px">Tally cost centres</h3><p class="mut" style="font-size:12.5px;margin:0 0 8px">Name of each project as it is in Tally (cost centre). Leave blank to use the project name.</p><div class="tw"><table><thead><tr><th>Project</th><th>Cost centre in Tally</th><th></th></tr></thead><tbody>${(S.projects || []).filter(p => !p.is_overhead).map(p => `<tr><td>${esc(p.name)}</td><td><input id="st-cc_${p.id}" value="${esc(S.settings['cc_' + p.id] || '')}" placeholder="${esc(p.name)}"></td><td><button class="btn s" data-act="savesetting" data-k="cc_${p.id}">Save</button></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
 /* =====================================================================
@@ -1435,6 +1436,7 @@ async function sheetPdf(b) {
   const n = doc.internal.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(0); doc.text('CCI Payments - ' + d.b.batch_no, 8, 205); doc.text(`Page ${i} of ${n}`, W - 8, 205, { align: 'right' }); }
   doc.save(`${b.batch_no}_payment_sheet.pdf`);
 }
+const ccOf = r => (S.settings['cc_' + r.project_id] || '').trim() || r.project_name || '';
 function tallyXml(b, L, company) {
   L = L || linesOf(b.id); const s = S.settings;
   const famPaid = r => { const root = r.parent_id || r.id; return sum(S.reqs.filter(x => (x.id === root || x.parent_id === root) && ['batched', 'verified', 'released', 'paid'].includes(x.status)), x => x.approved_amount); };
@@ -1452,7 +1454,7 @@ function tallyXml(b, L, company) {
 <DATE>${dt}</DATE><VOUCHERTYPENAME>Payment</VOUCHERTYPENAME><VOUCHERNUMBER>${x((s.voucher_prefix || 'PAY') + '/' + r.req_no)}</VOUCHERNUMBER>
 <PARTYLEDGERNAME>${x(ledger)}</PARTYLEDGERNAME><NARRATION>${x(narr)}</NARRATION>
 <ALLLEDGERENTRIES.LIST><LEDGERNAME>${x(ledger)}</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${amt(party)}</AMOUNT>${r.project_name ? `
-<CATEGORYALLOCATIONS.LIST><CATEGORY>Primary Cost Category</CATEGORY><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><COSTCENTREALLOCATIONS.LIST><NAME>${x(r.project_name)}</NAME><AMOUNT>-${amt(party)}</AMOUNT></COSTCENTREALLOCATIONS.LIST></CATEGORYALLOCATIONS.LIST>
+<CATEGORYALLOCATIONS.LIST><CATEGORY>Primary Cost Category</CATEGORY><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><COSTCENTREALLOCATIONS.LIST><NAME>${x(ccOf(r))}</NAME><AMOUNT>-${amt(party)}</AMOUNT></COSTCENTREALLOCATIONS.LIST></CATEGORYALLOCATIONS.LIST>
 ` : ''}</ALLLEDGERENTRIES.LIST>
 ${tdsIn ? `<ALLLEDGERENTRIES.LIST><LEDGERNAME>${x(s.tds_ledger || 'TDS Payable')}</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${amt(lineTds(r))}</AMOUNT></ALLLEDGERENTRIES.LIST>\n` : ''}<ALLLEDGERENTRIES.LIST><LEDGERNAME>${x((bank && bank.tally_ledger) || (bank && bank.label) || 'Bank')}</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${amt(r.approved_amount)}</AMOUNT>
 <BANKALLOCATIONS.LIST><DATE>${dt}</DATE><INSTRUMENTDATE>${dt}</INSTRUMENTDATE><TRANSACTIONTYPE>e-Fund Transfer</TRANSACTIONTYPE><PAYMENTFAVOURING>${x(p.name || r.payee_name)}</PAYMENTFAVOURING><AMOUNT>${amt(r.approved_amount)}</AMOUNT></BANKALLOCATIONS.LIST></ALLLEDGERENTRIES.LIST>
