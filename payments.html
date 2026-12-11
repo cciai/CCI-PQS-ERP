@@ -494,6 +494,16 @@ function gCalc() {
     o.dev = net > Math.max(run[r.p], 0); run[r.p] -= net; o.ok = true; return o;
   });
 }
+function gBillList(r) {
+  const py = payeeOf(gPayeeId(r.y, gPayeeMap()));
+  const base = py && py.kind === 'staff' ? [['Advance', 'Advance'], ['Against Bills', 'Against Bills']] : py && isSupplierPayee(py) ? [['Against PO', 'Against PO'], ['Against Bill', 'Against Bill'], ['Advance', 'Advance']] : [['Against RA', 'Against RA'], ['Advance', 'Advance']];
+  return base;
+}
+function gRefreshBill(i) {
+  const r = gRows()[i], el = document.querySelector(`select[data-live="g"][data-r="${i}"][data-c="bill"]`); if (!r || !el) return;
+  const list = gBillList(r); if (r.bill && !list.some(x => x[0] === r.bill)) r.bill = '';
+  el.innerHTML = '<option value="">Bill ref…</option>' + list.map(([k, v]) => `<option value="${esc(k)}" ${r.bill === k ? 'selected' : ''}>${esc(v)}</option>`).join('');
+}
 function gBodyHtml() {
   const rows = gRows();
   const labels = gPayeeMap();
@@ -504,7 +514,7 @@ function gBodyHtml() {
     <td>${sel(i, 'p', S.projects.map(p => [p.id, p.name]), r.p, 'Project…')}</td>
     <td>${inp(i, 'y', 'text', r.y, 190).replace('<input ', '<input data-pc="g" autocomplete="off" placeholder="Pick or type payee…" ')}</td>
     <td><select data-live="g" data-r="${i}" data-c="c">${headOpts(r.c, 'Ledger head…')}</select></td>
-    <td>${(() => { const py = payeeOf((labels || {})[r.y]) || payeeOf(r.y); const base = py && py.kind === 'staff' ? [['Advance', 'Advance'], ['Against Bills', 'Against Bills']] : py && isSupplierPayee(py) ? [['Against PO', 'Against PO'], ['Against Bill', 'Against Bill'], ['Advance', 'Advance']] : [['Advance', 'Advance'], ['Against RA', 'Against RA']]; return sel(i, 'bill', base.concat(r.bill && !base.some(x => x[0] === r.bill) ? [[r.bill, r.bill]] : []), r.bill, 'Bill ref…'); })()}</td>
+    <td>${sel(i, 'bill', gBillList(r), r.bill, 'Bill ref…')}</td>
     <td>${inp(i, 'g', 'number', r.g, 100)}</td><td>${inp(i, 't', 'number', r.t, 80)}</td>
     <td class="r amt" id="g-net-${i}">—</td>
     <td id="g-chk-${i}" style="white-space:nowrap"></td>
@@ -1867,7 +1877,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   const el = e.target; const l = el.dataset && el.dataset.live; if (!l) return; const id = el.dataset.id;
-  if (l === 'g') { gRows()[+el.dataset.r][el.dataset.c] = el.value; gUpdate(); }
+  if (l === 'g') { gRows()[+el.dataset.r][el.dataset.c] = el.value; if (el.dataset.c === 'y') gRefreshBill(+el.dataset.r); gUpdate(); }
   else if (l === 'autoamt') { A().amt[el.dataset.key] = el.value === '' ? 0 : el.value; autoTotals(); }
   else if (l === 'gate') updateGate();
   else if (l === 'payee') onPayeeChange(true);
