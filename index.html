@@ -1982,9 +1982,38 @@ async function purInvOpen(path){
   if(w) w.location = data.signedUrl; else location.href = data.signedUrl;
 }
 function purInvFileCell(i, canEdit){
-  return i.file_path ? `<button class="btn tiny" data-invview="${escapeHtml(i.file_path)}">📎 View</button>` + (canEdit ? ` <button class="btn tiny" data-invatt="${i.id}" data-po="${i.po_id}">Replace</button>` : '') : (canEdit ? `<button class="btn tiny" data-invatt="${i.id}" data-po="${i.po_id}">⬆ Upload PDF</button>` : '<span class="meta">—</span>');
+  return i.file_path ? `<button class="btn tiny" data-invview="${escapeHtml(i.file_path)}">📎 View</button>` + (canEdit ? ` <button class="btn tiny" data-invatt="${i.id}" data-po="${i.po_id}">Replace</button>` : '') + ` <span data-invbadge="${i.id}"></span>` : (canEdit ? `<button class="btn tiny" data-invatt="${i.id}" data-po="${i.po_id}">⬆ Upload PDF</button>` : '<span class="meta">—</span>');
+}
+const PUR_FILE_BADGE = { backed_up:['Filed ✓','#2B6B47','#DCEFE3'], pending:['Filing…','#9A5A1E','#FCEBD5'], error:['Not filed','#9A2F27','#F4D8D5'] };
+async function purInvHydrate(root){
+  const spans = [...root.querySelectorAll('[data-invbadge]')]; if(!spans.length) return;
+  const ids = [...new Set(spans.map(x => x.dataset.invbadge))];
+  const { data } = await sb.from('od_inv_backups').select('invoice_id,status,web_url,error').in('invoice_id', ids);
+  const m = Object.fromEntries((data||[]).map(r => [r.invoice_id, r]));
+  spans.forEach(sp => { const r = m[sp.dataset.invbadge];
+    if(!r){ sp.innerHTML = ''; return; }
+    const [t,c,bg] = PUR_FILE_BADGE[r.status] || PUR_FILE_BADGE.pending;
+    sp.innerHTML = `<span title="${escapeHtml(r.error||'Stored in SharePoint · CCI Control Tower')}" style="display:inline-block;padding:1px 7px;border-radius:9px;font-size:10.5px;font-weight:600;color:${c};background:${bg}">${t}</span>` + (r.status==='error' ? ` <button class="btn tiny" data-invretry="${sp.dataset.invbadge}">Retry</button>` : '');
+  });
+  root.querySelectorAll('[data-invretry]').forEach(b => b.onclick = async () => { b.disabled = true; const { error } = await sb.rpc('pur_inv_backup_retry', { p_id: b.dataset.invretry }); if(error){ b.disabled = false; return toast(error.message, true); } toast('Retrying filing to SharePoint…'); setTimeout(() => purInvHydrate(root), 6000); });
+}
+async function purControlTower(){
+  const w = window.open('', '_blank');
+  const { data, error } = await sb.rpc('od_purchase_link');
+  if(error || !data){ if(w) w.close(); return toast('Control Tower link is not set up yet.', true); }
+  if(w) w.location = data; else location.href = data;
+}
+async function purFilingCheck(){
+  const { data, error } = await sb.from('od_inv_backups').select('invoice_id,status');
+  if(error) return toast('Could not check filing: ' + error.message, true);
+  const n = st => (data||[]).filter(r => r.status === st).length;
+  const bad = (data||[]).filter(r => r.status !== 'backed_up');
+  toast(`Invoices in SharePoint: ${n('backed_up')} filed · ${n('pending')} filing · ${n('error')} failed`, n('error') > 0);
+  for(const r of bad.filter(r => r.status === 'error')) await sb.rpc('pur_inv_backup_retry', { p_id: r.invoice_id });
+  if(n('error')) toast('Retrying the failed ones — check again in a minute.');
 }
 function purInvWire(root, reload){
+  purInvHydrate(root);
   root.querySelectorAll('[data-invview]').forEach(b => b.onclick = () => purInvOpen(b.dataset.invview));
   root.querySelectorAll('[data-invatt]').forEach(b => b.onclick = () => {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,image/*';
@@ -2018,13 +2047,14 @@ async function renderDeskView(){
   const live = R.filter(r => ['awaiting_delivery','partly_received','received','invoiced'].includes(r.stage));
   const kpi = (l,v,sub,red) => `<div class="bd-card"><span class="qv-label">${l}</span><div class="bd-value" style="${red?'color:var(--red)':''}">${v}</div>${sub?`<div style="font-size:10.5px;color:#8B8676">${sub}</div>`:''}</div>`;
   main.innerHTML = `<div class="proj-header"><div><h1>Purchase Desk</h1><div class="meta">Every PO across all projects — from order to payment. Red flags show what is stuck.</div></div>
-      <div style="display:flex;gap:8px;align-items:center"><button class="btn primary" style="width:auto" id="dkPaste">＋ Paste indent</button><select id="dkProj" class="btn" style="font-weight:500"><option value="">All projects</option>${(D.projects||[]).map(p => `<option value="${p.id}" ${p.id===D.project?'selected':''}>${escapeHtml(p.name)}</option>`).join('')}</select></div></div>
+      <div style="display:flex;gap:8px;align-items:center"><button class="btn" style="width:auto" id="dkCT" title="Open the invoice folders in SharePoint (CCI Control Tower)">📁 Control Tower</button><button class="btn" style="width:auto" id="dkFile" title="Check that every invoice is filed in SharePoint">Filing check</button><button class="btn primary" style="width:auto" id="dkPaste">＋ Paste indent</button><select id="dkProj" class="btn" style="font-weight:500"><option value="">All projects</option>${(D.projects||[]).map(p => `<option value="${p.id}" ${p.id===D.project?'selected':''}>${escapeHtml(p.name)}</option>`).join('')}</select></div></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0">
       ${kpi('Live POs', live.length)}${kpi('Awaiting delivery', R.filter(r=>r.stage==='awaiting_delivery').length)}${kpi('GRNs to verify', sum(r=>r.grn_unverified+r.grn_query), 'photo check by accounts', sum(r=>r.grn_unverified+r.grn_query)>0)}
       ${kpi('Original bills pending', sum(r=>r.bills_pending), 'from site', sum(r=>r.bills_pending)>0)}${kpi('Payable now', '₹'+fmtRs(R.filter(r=>DK_PAYABLE_STAGES.includes(r.stage)).reduce((a,r)=>a+Math.max(0,dkPayable(r)),0)), '', true)}${kpi('POs needing attention', R.filter(r=>(r.flags||[]).length).length, '', R.some(r=>(r.flags||[]).length))}</div>
     <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap">${[['indents','Indents'],['pos','All POs'],['verify','Verify GRNs'],['bills','Original bills'],['mats','Materials & rates']].map(t => `<button class="btn tiny ${D.tab===t[0]?'primary':''}" style="width:auto" data-dt="${t[0]}">${t[1]}</button>`).join('')}</div>
     <div id="dkBody"></div>`;
   document.getElementById('dkPaste').onclick = () => indPasteModal();
+  document.getElementById('dkCT').onclick = purControlTower; document.getElementById('dkFile').onclick = purFilingCheck;
   document.getElementById('dkProj').onchange = e => { D.project = e.target.value; renderDeskView(); };
   main.querySelectorAll('[data-dt]').forEach(b => b.onclick = () => { D.tab = b.dataset.dt; renderDeskView(); });
   if(D.tab === 'indents') return indList();
