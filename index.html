@@ -3620,16 +3620,7 @@ function renderBudgetTab(project){
     downloadCSV(`${project.name.replace(/\s+/g,'_')}_Budget_${new Date().toISOString().slice(0,10)}.csv`,
       ['WBS Path','Item','Unit','Budgeted Qty','Budgeted Rate','Budgeted Amount'], rows);
   };
-  document.getElementById('budgetExportPdfBtn').onclick = () => {
-    const rows = state.budgetItems.map(b => ({
-      'WBS Path': getStagePath(b.stage_id), 'Item': b.description, 'Unit': b.unit,
-      'Qty': fmtNum(b.budgeted_qty), 'Rate ₹': b.budgeted_rate ? fmtNum(b.budgeted_rate) : '—',
-      'Amount ₹': b.budgeted_rate ? fmtNum(b.budgeted_qty * b.budgeted_rate) : '—'
-    }));
-    printTable(`${project.name} — Budget`, `${rows.length} budget item${rows.length!==1?'s':''}`,
-      ['WBS Path','Item','Unit','Qty','Rate ₹','Amount ₹'], rows,
-      `CCI Budget ${project.name} Rev0 (${printFileDate()})`);
-  };
+  document.getElementById('budgetExportPdfBtn').onclick = () => budgetTreePdf(project);
   const tree = document.getElementById('tree');
   childStages(null).forEach(st => tree.appendChild(renderStageNode(st)));
   if(state.addingStageTo && state.addingStageTo.parentId === null && state.addingStageTo.projectId === project.id){
@@ -8366,6 +8357,42 @@ function printWithFilename(filename){
   setTimeout(() => { document.title = prevTitle; }, 1000);
 }
 
+/* Budget PDF — one heading per WBS stage (nested like the tree) with its items listed underneath, stage totals, grand total. Excel/CSV keeps the flat one-line-per-item layout. */
+function budgetTreePdf(project){
+  const items = state.budgetItems || [];
+  const amt = b => b.budgeted_rate ? Number(b.budgeted_qty || 0) * Number(b.budgeted_rate) : 0;
+  const memo = {};
+  const total = id => memo[id] !== undefined ? memo[id] : (memo[id] = items.filter(b => b.stage_id === id).reduce((t,b) => t + amt(b), 0) + childStages(id).reduce((t,c) => t + total(c.id), 0));
+  const count = id => items.filter(b => b.stage_id === id).length + childStages(id).reduce((t,c) => t + count(c.id), 0);
+  const td = 'border:1px solid #999;padding:3px 6px;font-size:10.5px;';
+  let rows = '', nItems = 0;
+  const walk = (parent, prefix, depth) => {
+    childStages(parent).forEach((st, i) => {
+      if(!count(st.id)) return;
+      const code = prefix ? prefix + '.' + (i + 1) : String(i + 1);
+      rows += `<tr style="background:${depth === 0 ? '#d9d9d9' : depth === 1 ? '#ececec' : '#f6f6f6'};font-weight:700"><td style="${td}padding-left:${6 + depth * 14}px" colspan="4">${escapeHtml(code)}  ${escapeHtml(st.name)}</td><td style="${td}text-align:right">${fmtNum(total(st.id))}</td></tr>`;
+      items.filter(b => b.stage_id === st.id).forEach(b => {
+        nItems++;
+        rows += `<tr><td style="${td}padding-left:${6 + (depth + 1) * 14}px">${escapeHtml(b.description || '')}</td><td style="${td}text-align:center">${escapeHtml(b.unit || '')}</td><td style="${td}text-align:right">${fmtNum(b.budgeted_qty)}</td><td style="${td}text-align:right">${b.budgeted_rate ? fmtNum(b.budgeted_rate) : '—'}</td><td style="${td}text-align:right">${b.budgeted_rate ? fmtNum(amt(b)) : '—'}</td></tr>`;
+      });
+      walk(st.id, code, depth + 1);
+    });
+  };
+  walk(null, '', 0);
+  const orphans = items.filter(b => !state.stages.some(s => s.id === b.stage_id));
+  if(orphans.length){ rows += `<tr style="background:#d9d9d9;font-weight:700"><td style="${td}" colspan="4">Unassigned</td><td style="${td}text-align:right">${fmtNum(orphans.reduce((t,b) => t + amt(b), 0))}</td></tr>` + orphans.map(b => `<tr><td style="${td}padding-left:20px">${escapeHtml(b.description || '')}</td><td style="${td}text-align:center">${escapeHtml(b.unit || '')}</td><td style="${td}text-align:right">${fmtNum(b.budgeted_qty)}</td><td style="${td}text-align:right">${b.budgeted_rate ? fmtNum(b.budgeted_rate) : '—'}</td><td style="${td}text-align:right">${b.budgeted_rate ? fmtNum(amt(b)) : '—'}</td></tr>`).join(''); nItems += orphans.length; }
+  const grand = items.reduce((t,b) => t + amt(b), 0);
+  document.getElementById('printArea').innerHTML = `
+    <div class="wo-doc">
+      ${buildPrintHeader(false)}
+      <div class="wo-doc-title">${escapeHtml(project.name)} — Budget</div>
+      <div style="text-align:center;font-size:11px;color:#888;margin-bottom:16px;">${items.length} budget item${items.length !== 1 ? 's' : ''}</div>
+      <table class="wo-doc-table" style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">WBS / Item</th><th style="width:48px">Unit</th><th style="width:70px;text-align:right">Qty</th><th style="width:80px;text-align:right">Rate ₹</th><th style="width:100px;text-align:right">Amount ₹</th></tr></thead>
+      <tbody>${rows}<tr style="background:#cfcfcf;font-weight:700"><td style="${td}" colspan="4">TOTAL BUDGET</td><td style="${td}text-align:right">${fmtNum(grand)}</td></tr></tbody></table>
+      ${buildPrintFooter()}
+    </div>`;
+  setTimeout(() => printWithFilename(`CCI Budget ${project.name} Rev0 (${printFileDate()})`), 100);
+}
 function printTable(title, subtitle, headers, rows, filename){
   const thead = `<tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr>`;
   const tbody = rows.map(r => `<tr>${headers.map(h => `<td>${escapeHtml(r[h] ?? '')}</td>`).join('')}</tr>`).join('');
