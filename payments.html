@@ -147,6 +147,63 @@ table input,table select,table textarea{border-radius:8px!important;}
 .modal{border-radius:24px!important;box-shadow:0 24px 60px rgba(16,32,63,.3)!important;overflow:hidden;}
 .toast{border-radius:16px!important;}
 .ctbl{border-radius:16px;overflow:hidden;}
+
+/* ===================== SLEEK PASS: flatter, tighter, quieter ===================== */
+:root{--sl-r:12px;--sl-line:#E9E5DC;--sl-sh:0 1px 2px rgba(16,32,63,.05);--sl-ring:0 0 0 3px rgba(201,124,74,.18)}
+body{font-size:13.5px;background:#F8F6F2;-webkit-font-smoothing:antialiased}
+.hdr{background:var(--navy)!important;background-image:none!important;border-radius:0!important;box-shadow:0 1px 0 rgba(212,168,83,.35)!important;padding:10px 20px 0}
+.brand{font-size:20px}
+.tabs{gap:0;margin-top:6px}
+.tab{padding:9px 14px;font-weight:500;font-size:13px;color:#aeb7c9;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}
+.tab:hover{color:#fff}.tab.on{color:#fff;font-weight:600;border-bottom-color:#D4A853}
+.tab .n{background:#D4A853;color:#1B2A4A;font-size:10.5px;padding:0 6px;margin-left:6px;font-weight:700}
+main{padding:20px 20px 80px}
+h2{font-size:21px;font-weight:600;letter-spacing:0}
+.card,.kpi,.pc,.gate,.note{border-radius:var(--sl-r)!important;box-shadow:var(--sl-sh)!important;border-color:var(--sl-line)}
+.card{padding:16px 18px}
+.card.flag,.card.dev,.card.ok{border-left-width:3px}
+.kpis{gap:10px}
+.kpi{padding:12px 14px;transition:border-color .15s,transform .15s}
+.kpi:not(.flat):hover{border-color:#D4A853;transform:translateY(-1px)}
+.kpi .l{font-size:10.5px;letter-spacing:.08em;font-weight:600}
+.kpi .v{font-size:22px;font-weight:600;letter-spacing:-.01em}
+table{font-size:13px}
+th{font-size:10px;letter-spacing:.09em;font-weight:600;color:#8B93A4;background:transparent;border-bottom:1px solid var(--sl-line);padding:7px 8px}
+td{padding:7px 8px;border-bottom:1px solid #F0ECE3}
+tbody tr:last-child td{border-bottom:0}
+tr:hover td{background:#FAF8F3}
+.tw{border-radius:10px}
+.tw::-webkit-scrollbar,.pc-list::-webkit-scrollbar{height:8px;width:8px}
+.tw::-webkit-scrollbar-thumb,.pc-list::-webkit-scrollbar-thumb{background:#D9D3C6;border-radius:8px}
+.btn{padding:7px 13px;font-weight:600;border-radius:10px!important;border-color:#DDD7CA;box-shadow:none;transition:background .15s,border-color .15s,box-shadow .15s}
+.btn:hover{background:#F6F3EC;border-color:#CFC8B8}
+.btn.p{background:var(--navy);border-color:var(--navy)}.btn.p:hover{background:#26395E}
+.btn.g:hover{background:#357A55}.btn.d:hover{background:#A93A30}.btn.a:hover{background:#B56C3E}
+.btn.s{padding:3px 9px;border-radius:8px!important}
+.btn:focus-visible,.tab:focus-visible,.chip:focus-visible{outline:0;box-shadow:var(--sl-ring)}
+.btn:active{transform:translateY(.5px)}
+.badge{padding:2px 9px;font-size:10.5px;font-weight:600;letter-spacing:.02em}
+.chip{padding:3px 11px;font-weight:500;border-color:#DDD7CA;transition:all .15s}
+.chip:hover{border-color:#B8B0A0}.chip.on{font-weight:600}
+input,select,textarea{padding:8px 10px;border-color:#DDD7CA;border-radius:10px!important;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:#C97C4A;box-shadow:var(--sl-ring)}
+table input,table select,table textarea{border-radius:7px!important;padding:5px 7px}
+.field label{font-size:10.5px;letter-spacing:.07em;color:#8B93A4}
+.note{padding:9px 12px;font-size:12.5px}
+.gate{padding:9px 12px}
+.ovl{background:rgba(15,25,45,.5);backdrop-filter:blur(2px)}
+.modal{border-radius:16px!important;padding:22px;box-shadow:0 24px 70px rgba(16,32,63,.35)!important}
+.toast{border-radius:12px!important;padding:10px 16px;box-shadow:0 8px 28px rgba(16,32,63,.28)}
+.pc{border-radius:12px!important;box-shadow:0 12px 36px rgba(27,42,74,.2)!important}
+.pc-it{padding:7px 12px;transition:background .1s}.pc-it:hover{background:#F6F2E9}
+.pgrp{margin:20px 0 8px}.pgrp .nm{font-size:18px;font-weight:600}
+.tl{border-left-color:var(--sl-line)}.tl .it:before{width:8px;height:8px;left:-19px;top:6px}
+.lg{border-radius:10px!important;box-shadow:none!important}
+.ctbl{border-radius:10px}
+.login .box{border-radius:18px!important;box-shadow:0 20px 60px rgba(0,0,0,.3)!important}
+.empty{padding:36px;font-size:13px}
+@media(max-width:700px){main{padding:14px 10px 80px}.card{padding:12px}.hdr{padding:8px 12px 0}}
+@media print{.hdr,#toast{display:none}}
 </style>
 </head>
 <body>
