@@ -242,7 +242,17 @@ const cleanErr = e => String((e && e.message) || e || 'Something went wrong').re
 async function rpc(name, args) { const { data, error } = await sb.rpc(name, args || {}); if (error) throw new Error(cleanErr(error)); return data; }
 async function qry(p) { const { data, error } = await p; if (error) throw new Error(cleanErr(error)); return data; }
 /* the server returns at most 1000 rows per request, so read big tables page by page */
-async function qryAll(mk) { const out = []; for (let from = 0; ; from += 1000) { const { data, error } = await mk().range(from, from + 999); if (error) throw new Error(cleanErr(error)); out.push(...(data || [])); if (!data || data.length < 1000) break; } return out; }
+async function qryAll(mk) {
+  const page = async from => { const { data, error } = await mk().range(from, from + 999); if (error) throw new Error(cleanErr(error)); return data || []; };
+  const out = await page(0); if (out.length < 1000) return out;
+  /* big table: fetch the following pages 4 at a time instead of one by one */
+  for (let from = 1000; ; from += 4000) {
+    const pages = await Promise.all([0, 1, 2, 3].map(i => page(from + i * 1000)));
+    let short = false; for (const d of pages) { out.push(...d); if (d.length < 1000) { short = true; break; } }
+    if (short) break;
+  }
+  return out;
+}
 function toast(msg, isErr) {
   const t = document.createElement('div'); t.className = 'toast' + (isErr ? ' err' : ''); t.textContent = msg;
   $('#toast').appendChild(t); setTimeout(() => t.remove(), isErr ? 7000 : 3200);
@@ -354,30 +364,30 @@ function showNoAccess(email) {
 }
 async function loadAll() {
   Object.keys(LG).forEach(k => delete LG[k]);
-  const r = realRole();
-  const [banks, settings, pos, reqs, batches, heads] = await Promise.all([
+  const r = realRole(), fin = (r === 'owner' || r === 'accounts');
+  const none = Promise.resolve(null), soft = p => p.catch(() => []);
+  /* everything in ONE parallel wave (was 4 waves one after another) */
+  const [banks, settings, pos, reqs, batches, heads, payees, projects, receipts, adjustments, openings, custs, direct, users] = await Promise.all([
     qry(sb.from('pay_bank_accounts').select('*').order('code')),
     qry(sb.from('pay_settings').select('*')),
     rpc('pay_project_position'),
     qryAll(() => sb.from('pay_requests').select('*').order('created_at', { ascending: false }).order('id')),
     qry(sb.from('pay_batches').select('*').order('created_at', { ascending: false }).limit(500)),
-    qry(sb.from('pay_ledger_heads').select('*').order('sort').order('name'))
+    qry(sb.from('pay_ledger_heads').select('*').order('sort').order('name')),
+    fin ? qryAll(() => sb.from('pay_payees').select('*').order('name').order('id')) : none,
+    fin ? qry(sb.from('ra_projects').select('id,name,client_name,is_overhead').is('deleted_at', null).order('name')) : none,
+    fin ? qry(sb.from('ra_client_receipts').select('*').order('receipt_date', { ascending: false }).limit(60)) : none,
+    fin ? qry(sb.from('pay_adjustments').select('*').order('created_at', { ascending: false }).limit(60)) : none,
+    fin ? qry(sb.from('pay_project_opening').select('*')) : none,
+    fin ? soft(rpc('sal_customer_list')) : none,
+    fin ? soft(rpc('cust_direct_list')) : none,
+    r === 'owner' ? qry(sb.from('pay_user_roles').select('*').order('role')) : none
   ]);
   S.heads = heads;
   S.banks = banks; S.settings = Object.fromEntries(settings.map(s => [s.key, s.value]));
   S.pos = pos; S.reqs = reqs; S.batches = batches;
-  if (r === 'owner' || r === 'accounts') {
-    const [payees, projects, receipts, adjustments, openings] = await Promise.all([
-      qryAll(() => sb.from('pay_payees').select('*').order('name').order('id')),
-      qry(sb.from('ra_projects').select('id,name,client_name,is_overhead').is('deleted_at', null).order('name')),
-      qry(sb.from('ra_client_receipts').select('*').order('receipt_date', { ascending: false }).limit(60)),
-      qry(sb.from('pay_adjustments').select('*').order('created_at', { ascending: false }).limit(60)),
-      qry(sb.from('pay_project_opening').select('*'))
-    ]);
-    S.payees = payees; S.projects = projects; S.receipts = receipts; S.adjustments = adjustments; S.openings = openings;
-    try { S.custs = await rpc('sal_customer_list'); S.direct = await rpc('cust_direct_list'); } catch (e) { S.custs = []; S.direct = []; }
-  }
-  if (r === 'owner') S.users = await qry(sb.from('pay_user_roles').select('*').order('role'));
+  if (fin) { S.payees = payees; S.projects = projects; S.receipts = receipts; S.adjustments = adjustments; S.openings = openings; S.custs = custs || []; S.direct = direct || []; }
+  if (r === 'owner') S.users = users;
 }
 async function refresh(keepTab) { await guard(async () => { await loadAll(); renderShell(); }); }
 
