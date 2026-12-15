@@ -328,6 +328,7 @@
   .bill-addbar{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0 4px; padding:6px 10px; border:1px dashed rgba(226,134,30,0.45); border-radius:6px; background:rgba(226,134,30,0.05); font-size:12px; color:var(--amber); }
   .bill-addbar select{ max-width:380px; font-size:12px; padding:3px 6px; }
   .bill-sticky{ max-width:none !important; display:grid; grid-template-columns:repeat(8,auto); justify-content:space-between; gap:6px 18px; position:sticky; bottom:0; z-index:5; margin:14px -24px 0 !important; border-radius:0 !important; border-width:1px 0 0 0 !important; box-shadow:0 -4px 12px rgba(0,0,0,0.06); padding:10px 24px !important; }
+  .ded-tbl{border-collapse:collapse;font-size:13px;background:#fff;border:1px solid var(--paper-line,#E4DED2);border-radius:10px;overflow:hidden}.ded-tbl th{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:#8B8676;text-align:right;padding:7px 10px;border-bottom:1px solid #E4DED2}.ded-tbl th:first-child{text-align:left}.ded-tbl td{padding:6px 10px;border-bottom:1px solid #F0ECE3}.ded-tbl td.num{text-align:right;font-variant-numeric:tabular-nums}.ded-tbl tr.wo-doc-total-row td{font-weight:700;background:#FAF8F3}
   .bill-sticky .bs-cell label{ display:block; font-family:'Barlow',sans-serif; font-size:9.5px; text-transform:uppercase; letter-spacing:.05em; color:#8B8676; margin:0; }
   .bill-sticky .bs-cell b{ font-family:'Barlow',sans-serif; font-size:13px; }
   .bill-sticky .bs-net b{ font-family:'Barlow',sans-serif; font-weight:700; font-size:18px; color:var(--amber); }
@@ -5253,10 +5254,11 @@ async function loadBillEntry(billId, woId){
     }
     state.billPrevCumulative = prevMap;
     // previous quantity per WORK ORDER LINE x FLOOR (budget item) from the other counted bills of this WO
-    const pf = {};
+    const pf = {}; state.billPrevDebit = 0; state.billPrevCount = 0;
     try{
-      const { data: ob } = await withRetry(() => sb.from('ra_bills').select('id').in('wo_id', state.billWoIds || [state.woDetail.id]).in('status', ['submitted','approved','paid']).is('deleted_at', null).neq('id', billId));
+      const { data: ob } = await withRetry(() => sb.from('ra_bills').select('id, debit_amount').in('wo_id', state.billWoIds || [state.woDetail.id]).in('status', ['submitted','approved','paid']).is('deleted_at', null).neq('id', billId));
       const oids = (ob || []).map(b => b.id);
+      state.billPrevDebit = (ob || []).reduce((t, b) => t + Number(b.debit_amount || 0), 0); state.billPrevCount = (ob || []).length;
       if(oids.length){
         const { data: oe } = await withRetry(() => sb.from('ra_bill_line_entries').select('wo_line_item_id, budget_item_id, this_qty').in('bill_id', oids));
         (oe || []).forEach(e => { const k = e.wo_line_item_id + '|' + (e.budget_item_id || ''); pf[k] = (pf[k] || 0) + Number(e.this_qty || 0); });
@@ -5532,6 +5534,7 @@ function renderBillEntry(project){
         <div class="bs-cell bs-cum"><label>Cumulative bill value</label><b>₹${fmtRs(cumulativeSubTotal)}</b></div>
       </div>
 
+      <div id="billDedCard">${billDedTableHtml(billDedData(wo, prevSubTotal, subTotal, debitAmt, effectiveGstPct), wo, effectiveGstPct, 'ded-tbl')}</div>
       ${isEditable && isDraft ? `
         <div class="modal-actions" style="margin-top:20px;">
           <button class="btn" id="saveDraftBtn" style="white-space:nowrap;padding-left:18px;padding-right:18px;">Save Draft</button>
@@ -5621,6 +5624,7 @@ function renderBillEntry(project){
     document.getElementById('billGstPct').textContent = gstPctNow;
     document.getElementById('billGst').textContent = '+ ₹'+fmtNum(gst);
     document.getElementById('billNet').textContent = '₹'+fmtRs(st - ret - tds - saf - deb + gst);
+    const dedEl = document.getElementById('billDedCard'); if(dedEl) dedEl.innerHTML = billDedTableHtml(billDedData(wo, prevSubTotal, st, deb, gstPctNow), wo, gstPctNow, 'ded-tbl');
     if(LS) lsUpdateTrack();
   };
   document.querySelectorAll('.bill-line-qty').forEach(inp => inp.addEventListener('input', recompute));
@@ -5732,6 +5736,31 @@ async function rejectBill(billId){
   } catch(err){ toast('Could not reach the server — please try again.', true); console.error(err); }
 }
 
+/* Deductions shown as Previous bills | This bill | Cumulative (shared by the bill screen and the printed bill) */
+function billDedData(wo, prevSub, st, deb, gstPctNow){
+  const r = (x, p) => x * (Number(p) || 0) / 100, n = state.billPrevCount || 0;
+  const P = { sub: prevSub, tds: r(prevSub, wo.tds_pct), ret: r(prevSub, wo.retention_pct), saf: wo.safety_pct ? r(prevSub, wo.safety_pct) : Number(wo.safety_amount || 0) * n, deb: Number(state.billPrevDebit || 0), gst: r(prevSub, wo.gst_pct) };
+  const T = { sub: st, tds: r(st, wo.tds_pct), ret: r(st, wo.retention_pct), saf: wo.safety_pct ? r(st, wo.safety_pct) : Number(wo.safety_amount || 0), deb: Number(deb || 0), gst: r(st, gstPctNow) };
+  const C = {}; Object.keys(P).forEach(k => C[k] = P[k] + T[k]);
+  [P, T, C].forEach(x => { x.ded = x.tds + x.ret + x.saf + x.deb; x.net = x.sub - x.ded + x.gst; });
+  return { P, T, C };
+}
+function billDedTableHtml(D, wo, gstPct, cls){
+  const rows = [
+    ['Sub total (A)', 'sub', 0, true],
+    ['TDS @' + Number(wo.tds_pct || 0).toFixed(2) + '%', 'tds', 1],
+    ['Retention @' + Number(wo.retention_pct || 0).toFixed(2) + '%', 'ret', 1],
+    ['Safety' + (wo.safety_pct ? ' @' + Number(wo.safety_pct).toFixed(2) + '%' : ''), 'saf', 1],
+    ['Debit', 'deb', 1],
+    ['Total deductions', 'ded', 1, true],
+    ['GST @' + gstPct + '% (added)', 'gst', 0],
+    ['Net payable', 'net', 0, true]
+  ].filter(([l, k, neg, bold]) => bold || D.P[k] || D.T[k] || D.C[k]);
+  const f = (v, neg) => (neg && v ? '− ' : '') + '₹' + fmtRs(v);
+  return `<table class="${cls || 'wo-doc-table'}" style="margin-top:14px;width:100%">
+    <thead><tr><th style="text-align:left">Deductions</th><th>Previous bills</th><th>This bill</th><th>Cumulative</th></tr></thead>
+    <tbody>${rows.map(([l, k, neg, bold]) => `<tr${bold ? ' class="wo-doc-total-row"' : ''}><td>${l}</td><td class="num">${f(D.P[k], neg)}</td><td class="num">${f(D.T[k], neg)}</td><td class="num">${f(D.C[k], neg)}</td></tr>`).join('')}</tbody></table>`;
+}
 function printBill(bill, wo, lines, subTotal, retentionAmt, tdsAmt, safetyAmt, debitAmt, gstAmt, gstPct, netPayable, prevSubTotal, cumulativeSubTotal, project){
   const sc = wo.ra_subcontractors || {};
   const lineMap = {}, wbsMap = {}, remMap = {};
@@ -5833,30 +5862,7 @@ function printBill(bill, wo, lines, subTotal, retentionAmt, tdsAmt, safetyAmt, d
         </tbody>
       </table>
 
-      <table class="wo-doc-table wo-doc-deduct" style="margin-top:14px;">
-        <tbody>
-          <tr>
-            <td style="text-align:right;"><b style="font-size:11px;">Deduction</b>
-              <div class="wo-doc-deduct-lines">
-                ${tdsAmt ? `TDS @${Number(wo.tds_pct||0).toFixed(2)}% - ${fmtNum(tdsAmt)}<br>` : ''}${retentionAmt ? `Retention @${Number(wo.retention_pct||0).toFixed(2)}% - ${fmtNum(retentionAmt)}<br>` : ''}${safetyAmt ? `Safety${wo.safety_pct?' @'+Number(wo.safety_pct).toFixed(2)+'%':''} - ${fmtNum(safetyAmt)}<br>` : ''}${debitAmt ? `Debit${bill.debit_note?' ('+escapeHtml(bill.debit_note)+')':''} - ${fmtNum(debitAmt)}<br>` : ''}
-              </div>
-            </td>
-            <td class="num" style="width:110px;"><b>${fmtNum(totalDeductions)}</b></td>
-          </tr>
-          ${gstAmt ? `<tr><td style="text-align:right;font-size:9.5px;">GST @${gstPct}%${bill.gst_pct!==null&&bill.gst_pct!==undefined?' (overridden)':''} (added)</td><td class="num">+${fmtNum(gstAmt)}</td></tr>` : ''}
-        </tbody>
-      </table>
-
-      <table class="wo-doc-table wo-doc-table-narrow" style="margin-top:14px;">
-        <thead><tr><th>Previous Bill</th><th>This Bill</th><th>Cumulative Bill</th></tr></thead>
-        <tbody>
-          <tr class="wo-doc-total-row">
-            <td class="num">₹${fmtRs(prevNetPayable)}</td>
-            <td class="num">₹${fmtRs(netPayable)}</td>
-            <td class="num">₹${fmtRs(cumulativeNet)}</td>
-          </tr>
-        </tbody>
-      </table>
+      ${billDedTableHtml(billDedData(wo, prevSubTotal, subTotal, debitAmt, gstPct), wo, gstPct)}
 
       ${bill.rejection_reason ? `<div style="margin-top:14px;font-size:11px;color:#a53a30;">Previously rejected: ${escapeHtml(bill.rejection_reason)}</div>` : ''}
 
