@@ -7105,7 +7105,8 @@ function renderNewWOForm(project, editingWOId){
       r.className = 'bitem'; r.style.gridTemplateColumns = GRID; r.dataset.idx = idx;
       r.innerHTML = `
         <span class="desc"><input class="wo-line-desc" data-idx="${idx}" value="${escapeHtml(l.description||'')}" placeholder="e.g. Shuttering for slab and beams" style="width:100%;">
-          <button type="button" class="icon-btn wo-line-note-btn" data-idx="${idx}" title="Scope note printed under this item">${l.scope_description ? '📝 note' : '+ note'}</button></span>
+          <button type="button" class="icon-btn wo-line-note-btn" data-idx="${idx}" title="Scope note printed under this item">${(l.scope_description || l._noteOpen) ? '📝 note ▾' : '+ note'}</button>
+          ${(l.scope_description || l._noteOpen) ? `<textarea class="wo-line-note" data-idx="${idx}" rows="5" style="width:100%;margin-top:6px;" placeholder="Scope note for this item — printed under it on the Work Order (materials, specification, inclusions / exclusions, conditions…)">${escapeHtml(l.scope_description || '')}</textarea>` : ''}</span>
         <span><select class="wo-line-act" data-idx="${idx}">${actOpts(l.activity||'')}</select></span>
         <span><select class="wo-line-unit" data-idx="${idx}">${unitOpts(l.unit||'')}</select></span>
         <span><input type="number" inputmode="decimal" step="0.001" class="wo-line-qty" data-idx="${idx}" value="${l.estimated_qty||''}" placeholder="Qty"></span>
@@ -7132,9 +7133,11 @@ function renderNewWOForm(project, editingWOId){
     table.querySelectorAll('.wo-line-del').forEach(btn => btn.addEventListener('click', () => { lines.splice(+btn.dataset.idx, 1); renderWOLines(); }));
     table.querySelectorAll('.wo-line-note-btn').forEach(btn => btn.addEventListener('click', () => {
       const l = lines[+btn.dataset.idx];
-      const val = prompt('Scope note for this item (printed under it on the Work Order):', l.scope_description || '');
-      if(val !== null){ l.scope_description = val.trim() || null; renderWOLines(); }
+      if(!l.scope_description) l._noteOpen = !l._noteOpen;   // a saved note stays open — clear its text to remove it
+      renderWOLines();
+      const ta = table.querySelector(`.wo-line-note[data-idx="${btn.dataset.idx}"]`); if(ta) ta.focus();
     }));
+    table.querySelectorAll('.wo-line-note').forEach(ta => ta.addEventListener('input', () => { lines[+ta.dataset.idx].scope_description = ta.value.trim() ? ta.value : null; }));
     table.querySelectorAll('.wo-quick').forEach(btn => btn.addEventListener('click', () => {
       const [d, u] = WO_QUICK[btn.dataset.k];
       lines.push({ budget_item_id: null, description: d, activity: btn.dataset.k, unit: u, agreed_rate: null, estimated_qty: null, scope_description: null });
