@@ -507,6 +507,22 @@
   .wo-doc-terms{ font-size:10.5px; white-space:pre-wrap; line-height:1.6; }
   .wo-doc-sign{ display:grid; grid-template-columns:1fr 1fr; gap:40px; margin-top:60px; }
   .wo-doc-sign div{ border-top:1px solid #333; padding-top:6px; font-size:11px; }
+  /* ---- Work Order print: tabular CCI layout ---- */
+  .wo2 .t{ width:100%; border-collapse:collapse; font-size:11px; margin:0 0 14px; }
+  .wo2 .t th{ background:#1B3A6B; color:#fff; font-size:9.5px; text-transform:uppercase; letter-spacing:.05em; padding:6px 8px; text-align:left; border:1px solid #1B3A6B; }
+  .wo2 .t td{ border:1px solid #9AA3B2; padding:6px 8px; vertical-align:top; line-height:1.5; }
+  .wo2 .t td.k{ background:#EFF2F7; font-weight:700; width:19%; color:#1B3A6B; }
+  .wo2 .t td.c{ text-align:center; } .wo2 .t td.r{ text-align:right; white-space:nowrap; }
+  .wo2 .t tr{ page-break-inside:avoid; }
+  .wo2 .t.boq td{ font-size:10.5px; }
+  .wo2 .sec{ font-size:12.5px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#1B3A6B; border-bottom:1.5px solid #1B3A6B; padding-bottom:3px; margin:16px 0 8px; page-break-after:avoid; }
+  .wo2 .cl{ font-size:10.5px; line-height:1.55; margin:0 0 4px; text-align:justify; }
+  .wo2 .cl.h{ font-weight:700; color:#1B3A6B; margin-top:9px; page-break-after:avoid; }
+  .wo2 .cl.s{ padding-left:30px; text-indent:-30px; }
+  .wo2 .cl.s b{ display:inline-block; width:30px; text-indent:0; }
+  .wo2 .sig{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:26px; margin-top:46px; page-break-inside:avoid; }
+  .wo2 .sig div{ border-top:1px solid #333; padding-top:5px; font-size:10.5px; }
+  .wo2 .sig small{ display:block; color:#555; margin-top:14px; }
   .wo-doc-footer-safety{
     margin-top:40px; padding-top:10px; border-top:1px solid #000; text-align:center;
     font-family:'Barlow',sans-serif; font-size:10px; font-weight:700; letter-spacing:.12em; color:#1B3A6B;
@@ -921,7 +937,7 @@ function buildWOTerms(o){
   t += H('RATES & MEASUREMENT');
   t += `3.1 Rates are firm for the full duration of the Work Order and inclusive of all labour, supervision, tools, tackles, consumables (unless stated otherwise), transport of labour, overheads, profit, all levies and duties, but ${gst > 0 ? `exclusive of GST at ${gst}%` : 'exclusive of GST (not applicable to this Work Order)'}.\n3.2 Quantities stated are approximate and may increase or decrease as per actual site requirement; rates remain unchanged for variations up to ±25% of the line quantity. Beyond this, rates shall be mutually agreed before execution.\n3.3 Measurements shall be taken jointly at site, recorded and signed by both parties, and are based on net dimensions per approved drawings and IS 1200, unless a different method is stated for an activity below. Only work that is complete and accepted is measured.\n3.4 Material supplied by the Contractor is issued on a reconciliation basis. Wastage beyond the norms notified by the Contractor for the project shall be recovered at the Contractor's purchase cost.\n`;
   t += H('PAYMENT TERMS');
-  t += `4.1 Quantities of work done, jointly recorded, shall be submitted to the QS department and a running bill raised every fortnight with supporting measurements, and the Contractor shall certify it within a week of submission.\n4.2 Payment is released as per the agreed schedule only after stage completion, QA/QC clearance and housekeeping confirmation.\n4.3 Deductions from every running and final bill: retention ${ret ? ret + '%' : '(as stated in this Work Order)'}; TDS ${tds ? tds + '%' : 'as per prevailing law'}; ${safety ? 'safety charges ' + safety + '; ' : ''}recoveries for materials, wastage, advances, rework, damages, fines and any amounts due to the Contractor.\n4.4 ${gst > 0 ? `GST at ${gst}% is payable extra against a valid tax invoice, only after the Subcontractor's GST return reflects the invoice and the input credit is available to the Contractor. GST shall not be subject to retention.` : 'The Subcontractor declares that it is not liable to charge GST; if it becomes liable it shall inform the Contractor in writing before raising any bill.'}\n4.5 Advances, if any, are secured by the Work Order, are adjustable against subsequent bills and are recoverable on demand if the work is stopped or terminated.\n4.6 The Contractor may withhold payment for work that is defective, incomplete, disputed or where statutory documents/records are pending.\n`;
+  t += `4.1 Quantities of work done, jointly recorded, shall be submitted to the QS department and a running bill raised every fortnight with supporting measurements, and the Contractor shall certify it within a week of submission.\n4.2 Payment is released as per the agreed schedule only after stage completion, QA/QC clearance and housekeeping confirmation, and is subject to the Contractor's receipt of the corresponding stage payment from the Client.\n4.3 Deductions from every running and final bill: retention ${ret ? ret + '%' : '(as stated in this Work Order)'}; TDS ${tds ? tds + '%' : 'as per prevailing law'}; ${safety ? 'safety charges ' + safety + '; ' : ''}recoveries for materials, wastage, advances, rework, damages, fines and any amounts due to the Contractor.\n4.4 ${gst > 0 ? `GST at ${gst}% is payable extra against a valid tax invoice, only after the Subcontractor's GST return reflects the invoice and the input credit is available to the Contractor. GST shall not be subject to retention.` : 'The Subcontractor declares that it is not liable to charge GST; if it becomes liable it shall inform the Contractor in writing before raising any bill.'}\n4.5 Advances, if any, are secured by the Work Order, are adjustable against subsequent bills and are recoverable on demand if the work is stopped or terminated.\n4.6 The Contractor may withhold payment for work that is defective, incomplete, disputed or where statutory documents/records are pending.\n`;
   t += H('RETENTION & DEFECTS LIABILITY');
   t += `5.1 Retention money is held on every bill and released without interest after the Defects Liability Period of 12 months from virtual completion of the work, subject to rectification of all defects.\n5.2 The Subcontractor shall rectify, at its own cost and within the time given, all defects arising from workmanship or materials in its control during the Defects Liability Period; failing which the Contractor may rectify through others and recover the cost with 15% supervision charges from the retention or any due payment.\n`;
   t += H('TIME, PROGRAMME & DELAYS');
@@ -7458,51 +7474,97 @@ async function printWorkOrder(woId, project){
         </tr>`;
     }).join('');
 
+    const E = escapeHtml, gstP = Number(wo.gst_pct || 0), retP = Number(wo.retention_pct || 0), tdsP = Number(wo.tds_pct || 0);
+    const digits = v => String(v || '').replace(/\D/g, '');
+    const aad = digits(sc.aadhar).length >= 4 ? 'XXXX XXXX ' + digits(sc.aadhar).slice(-4) : '';
+    const acc = String(sc.bank_account_no || '').replace(/\s/g, '');
+    const bankLine = [sc.bank_name, (sc.ifsc ? 'IFSC: ' + sc.ifsc : ''), (acc ? 'A/c ending ' + acc.slice(-4) : '')].filter(Boolean);
+    const itemNm = (l, i) => 'Item ' + (i + 1) + (woLineItem(l).description ? ' – ' + woLineItem(l).description : '');
+    const allQty = lines.length > 0 && lines.every(l => l.estimated_qty);
+    const safetyTxt = Number(wo.safety_pct) > 0 ? wo.safety_pct + '% of every bill' : (Number(wo.safety_amount) > 0 ? '₹ ' + fmtRs(wo.safety_amount) + ' fixed per bill' : '');
+    const PAY_COND = 'Payment is subject to release of the same stage payment by the Client — the Sub-Contractor\'s payment shall be released only after the Contractor receives the corresponding stage payment from the Client.';
+    const key = [
+      ['Work', wo.nature_of_work ? E(wo.nature_of_work) : ''],
+      ['Contract value', total > 0 ? '<b>₹ ' + fmtRs(total) + '</b> (ex-GST, on estimated quantities) — item-rate contract, payable on certified measured quantities' : ''],
+      ['Rates', lines.length ? lines.map((l, i) => '<b>' + E(itemNm(l, i)) + ': ' + (l.agreed_rate ? '₹ ' + fmtNum(l.agreed_rate) + ' per ' + E(woLineItem(l).unit || 'unit') : 'rate to be agreed') + '</b>').join('<br>') + '<br>' + (gstP > 0 ? 'GST @' + gstP + '% extra' : 'GST not applicable / exclusive') : ''],
+      ['Quantity', allQty ? lines.map((l, i) => 'Item ' + (i + 1) + ': ' + fmtNum(l.estimated_qty) + ' ' + E(woLineItem(l).unit || '')).join('<br>') + '<br>Estimated; final payment on actual measured quantity at site' : 'As per actual measured at site (item-rate contract)'],
+      ['Payment', '<b>' + E(PAY_COND) + '</b>'],
+      ['Retention', retP > 0 ? retP + '% of every bill' : 'Nil'],
+      ['TDS', tdsP > 0 ? tdsP + '% of every bill' : 'As per Government norms'],
+      ['Safety', safetyTxt],
+      ['GST', gstP > 0 ? gstP + '% extra on certified value' : 'Not applicable']
+    ].filter(r => r[1]);
+    const boq = lines.map((l, idx) => {
+      const item = woLineItem(l);
+      const amount = (l.estimated_qty && l.agreed_rate) ? l.estimated_qty * l.agreed_rate : null;
+      return `<tr>
+        <td class="c">${idx + 1}</td>
+        <td><strong>${E(item.description || '')}</strong>
+          ${item.stage_id ? `<div class="wo-doc-scope" style="color:#1B3A6B;">${E(getStagePath(item.stage_id))}</div>` : ''}
+          ${l.scope_description ? `<div class="wo-doc-scope">${E(l.scope_description)}</div>` : ''}</td>
+        <td class="c">${E(item.unit || '')}</td>
+        <td class="c">${l.estimated_qty ? fmtNum(l.estimated_qty) : 'As per actual'}</td>
+        <td class="r"><b>${l.agreed_rate ? fmtNum(l.agreed_rate) : '—'}</b></td>
+        <td class="c">${gstP > 0 ? gstP + '% extra' : 'As applicable'}</td>
+        <td class="r">${amount ? fmtNum(amount) : 'Certified qty × rate'}</td></tr>`;
+    }).join('');
+    const termsHtml = String(wo.terms_and_conditions || '').split('\n').map(t => t.trim()).filter(Boolean).map(t => {
+      let m;
+      if((m = t.match(/^(\d+\.\d+)\s+(.*)$/))) return `<div class="cl s"><b>${m[1]}</b>${E(m[2])}</div>`;
+      if((m = t.match(/^(\d+\.)\s+(.*)$/))) return `<div class="cl h">${m[1]} ${E(m[2])}</div>`;
+      if(/^[A-Z0-9 &,\/\-–()]+$/.test(t) && t.length < 80) return `<div class="cl h" style="font-size:11.5px;">${E(t)}</div>`;
+      return `<div class="cl">${E(t)}</div>`;
+    }).join('');
+
     document.getElementById('printArea').innerHTML = `
-      <div class="wo-doc">
+      <div class="wo-doc wo2">
         ${buildPrintHeader(true)}
         ${wo.status === 'draft' ? `<div class="wo-doc-draftmark">DRAFT<small>NOT ISSUED</small></div><div class="wo-doc-draftnote">DRAFT WORK ORDER — NOT ISSUED. For review only; not valid for execution or billing.</div>` : ''}
-        <div class="wo-doc-title">SUBCONTRACT WORK ORDER</div>
-        <div class="wo-doc-meta">
-          <div><div class="l">Order ID</div>#${wo.order_no}</div>
-          <div><div class="l">Date</div>${dmy(wo.wo_date)}</div>
-          <div><div class="l">Reference No</div>${escapeHtml(wo.wo_ref)}</div>
-        </div>
-        <div class="wo-doc-parties">
-          <div>
-            <h4>Contractor Details</h4>
-            <div class="n">${escapeHtml(sc.name||'')}</div>
-            ${sc.phone ? escapeHtml(sc.phone)+'<br>' : ''}
-            ${sc.pan_no ? 'PAN: '+escapeHtml(sc.pan_no)+'<br>' : ''}
-            ${sc.gst_no ? 'GST: '+escapeHtml(sc.gst_no)+'<br>' : ''}
-            ${sc.address ? escapeHtml(sc.address) : ''}
-          </div>
-          <div>
-            <h4>Project Details</h4>
-            <div class="n">${escapeHtml(project.name)}</div>
-            ${project.location ? escapeHtml(project.location) : ''}
-          </div>
-        </div>
+        <div class="wo-doc-title" style="margin:14px 0 2px;">SUBCONTRACT WORK ORDER</div>
+        <div style="text-align:center;font-size:11.5px;font-weight:600;margin-bottom:12px;">${E(wo.nature_of_work || 'Labour Sub-Contract')} &nbsp;|&nbsp; ${E(project.name)}</div>
 
-        <h3 class="section">Contract Work Details</h3>
-        <table class="wo-doc-table">
-          <thead><tr><th>Sl No</th><th>Description</th><th>Unit</th><th>Qty</th><th>Rate ₹</th><th>Amount ₹</th></tr></thead>
-          <tbody>
-            ${rows}
-            <tr class="wo-doc-total-row"><td colspan="5">Total</td><td class="num">₹${fmtRs(total)}</td></tr>
+        <table class="t"><thead><tr><th style="width:30%">Order ID</th><th style="width:30%">Date</th><th>Reference No</th></tr></thead>
+          <tbody><tr><td><b>#${wo.order_no}</b></td><td><b>${dmy(wo.wo_date)}</b></td><td><b>${E(wo.wo_ref)}</b></td></tr></tbody></table>
+
+        <table class="t"><thead><tr><th style="width:50%">Sub-Contractor</th><th>Project Details</th></tr></thead>
+          <tbody><tr>
+            <td><b>${E(sc.name || '')}</b><br>
+              ${sc.name_as_per_pan && sc.name_as_per_pan !== sc.name ? 'Name as per PAN: ' + E(sc.name_as_per_pan) + '<br>' : ''}
+              ${sc.address ? E(sc.address) + '<br>' : ''}
+              ${sc.pan_no ? 'PAN: ' + E(sc.pan_no) + '<br>' : ''}${sc.gst_no ? 'GSTIN: ' + E(sc.gst_no) + '<br>' : ''}
+              ${aad ? 'Aadhaar: ' + aad + '<br>' : ''}
+              ${bankLine.length ? 'Bank: ' + E(bankLine.join(' | ')) + '<br>' : ''}
+              ${sc.phone ? 'Mobile: ' + E(sc.phone) : ''}</td>
+            <td><b>${E(project.name)}</b><br>
+              ${(project.site_address || project.location) ? E(project.site_address || project.location) + '<br>' : ''}
+              ${project.client_name ? 'Client: ' + E(project.client_name) + '<br>' : ''}
+              Main Contractor: Cameo Constructions &amp; Infrastructure (CCI)<br>
+              ${wo.nature_of_work ? 'Work: ' + E(wo.nature_of_work) + '<br>' : ''}
+              ${project.pm_name ? 'Project Manager: ' + E(project.pm_name) + (project.pm_phone ? ' (' + E(project.pm_phone) + ')' : '') : ''}</td>
+          </tr></tbody></table>
+
+        <div class="sec">Key Commercial Terms at a Glance</div>
+        <table class="t"><tbody>${key.map(r => `<tr><td class="k">${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</tbody></table>
+
+        <div class="sec">Contract Work Details (BOQ)</div>
+        <table class="t boq">
+          <thead><tr><th style="width:6%;text-align:center">Sl No</th><th>Work Details</th><th style="width:8%;text-align:center">UOM</th><th style="width:10%;text-align:center">Qty</th><th style="width:11%;text-align:center">Rate (₹)</th><th style="width:10%;text-align:center">Tax %</th><th style="width:14%;text-align:center">Total (₹)</th></tr></thead>
+          <tbody>${boq}
+            <tr class="wo-doc-total-row"><td colspan="6" style="text-align:right">Total (ex-GST, on estimated quantities)</td><td class="r">${total > 0 ? '₹' + fmtRs(total) : 'As per actual'}</td></tr>
           </tbody>
         </table>
+        <div style="font-size:10px;margin:-8px 0 12px;">Deductions: Retention @${retP}% &nbsp;·&nbsp; TDS @${tdsP}% &nbsp;·&nbsp; Safety ${wo.safety_pct ? '@' + wo.safety_pct + '%' : '₹' + fmtRs(wo.safety_amount || 0)} &nbsp;·&nbsp; GST ${gstP}% (${gstP > 0 ? 'added' : 'n/a'}). Rates are firm for the project${gstP > 0 ? ' and exclusive of GST' : ''}.</div>
 
-        <div class="wo-doc-deduct-lines" style="margin:10px 0 4px;text-align:right;"><b style="font-size:10px;">Deductions:</b> Retention @${wo.retention_pct||0}% &nbsp;·&nbsp; TDS @${wo.tds_pct||0}% &nbsp;·&nbsp; Safety ${wo.safety_pct ? '@'+wo.safety_pct+'%' : '₹'+fmtRs(wo.safety_amount||0)} &nbsp;·&nbsp; GST ${wo.gst_pct||0}%</div>
+        ${wo.remarks ? `<div class="sec">Remarks / Special Notes</div><div class="wo-doc-terms">${E(wo.remarks)}</div>` : ''}
+        <div class="sec">Terms &amp; Conditions</div>
+        <div class="cl" style="font-weight:700;border:1.2px solid #1B3A6B;padding:6px 9px;margin-bottom:8px;">${E(PAY_COND)}</div>
+        ${termsHtml}
 
-        ${wo.remarks ? `<h3 class="section">Remarks / Special Notes</h3><div class="wo-doc-terms">${escapeHtml(wo.remarks)}</div>` : ''}
-        <h3 class="section">Terms &amp; Conditions</h3>
-        <div class="wo-doc-terms">${escapeHtml(wo.terms_and_conditions || '')}</div>
-
-        <div style="margin-top:18px;font-weight:700;font-size:12.5px;">This Work Order is not valid unless signed by a CCI Representative with the Company seal.</div>
-        <div class="wo-doc-sign">
-          <div>Signature — Cameo Constructions &amp; Infrastructure</div>
-          <div>Signature — Subcontractor</div>
+        <div style="margin-top:16px;font-weight:700;font-size:11.5px;">This Work Order is not valid unless signed by a CCI Representative with the Company seal.</div>
+        <div class="sig">
+          <div>For Cameo Constructions &amp; Infrastructure<small>Authorised Signatory</small></div>
+          <div>Sub-Contractor<small>${E(sc.name || '')} &nbsp; Date: ________</small></div>
+          <div>Witness<small>Name:</small></div>
         </div>
         ${buildPrintFooter()}
       </div>
