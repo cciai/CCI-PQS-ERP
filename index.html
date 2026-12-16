@@ -507,22 +507,27 @@
   .wo-doc-terms{ font-size:10.5px; white-space:pre-wrap; line-height:1.6; }
   .wo-doc-sign{ display:grid; grid-template-columns:1fr 1fr; gap:40px; margin-top:60px; }
   .wo-doc-sign div{ border-top:1px solid #333; padding-top:6px; font-size:11px; }
-  /* ---- Work Order print: tabular CCI layout ---- */
-  .wo2 .t{ width:100%; border-collapse:collapse; font-size:11px; margin:0 0 14px; }
-  .wo2 .t th{ background:#1B3A6B; color:#fff; font-size:9.5px; text-transform:uppercase; letter-spacing:.05em; padding:6px 8px; text-align:left; border:1px solid #1B3A6B; }
-  .wo2 .t td{ border:1px solid #9AA3B2; padding:6px 8px; vertical-align:top; line-height:1.5; }
+  /* ---- Work Order print: tabular CCI layout (one body font size throughout) ---- */
+  .wo2{ font-size:10.5px; line-height:1.5; }
+  .wo2 .t{ width:100%; border-collapse:collapse; font-size:10.5px; margin:0 0 14px; table-layout:fixed; }
+  .wo2 .t th{ background:#1B3A6B; color:#fff; font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; padding:6px 8px; text-align:left; border:1px solid #1B3A6B; }
+  .wo2 .t td{ border:1px solid #9AA3B2; padding:6px 8px; vertical-align:top; line-height:1.5; overflow-wrap:anywhere; }
   .wo2 .t td.k{ background:#EFF2F7; font-weight:700; width:19%; color:#1B3A6B; }
-  .wo2 .t td.c{ text-align:center; } .wo2 .t td.r{ text-align:right; white-space:nowrap; }
+  .wo2 .t td.c{ text-align:center; } .wo2 .t td.r{ text-align:right; }
   .wo2 .t tr{ page-break-inside:avoid; }
-  .wo2 .t.boq td{ font-size:10.5px; }
-  .wo2 .sec{ font-size:12.5px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#1B3A6B; border-bottom:1.5px solid #1B3A6B; padding-bottom:3px; margin:16px 0 8px; page-break-after:avoid; }
+  .wo2 .t.boq td{ vertical-align:middle; }
+  .wo2 .t.boq td:nth-child(2){ vertical-align:top; }
+  .wo2 .t.boq .wo-doc-scope{ font-size:10.5px; color:#333; margin-top:3px; }
+  .wo2 .t.boq .wo-doc-total-row td{ font-weight:700; }
+  .wo2 .sec{ font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#1B3A6B; border-bottom:1.5px solid #1B3A6B; padding-bottom:3px; margin:16px 0 8px; page-break-after:avoid; }
+  .wo2 .wo-doc-terms{ font-size:10.5px; line-height:1.55; }
   .wo2 .cl{ font-size:10.5px; line-height:1.55; margin:0 0 4px; text-align:justify; }
   .wo2 .cl.h{ font-weight:700; color:#1B3A6B; margin-top:9px; page-break-after:avoid; }
   .wo2 .cl.s{ padding-left:30px; text-indent:-30px; }
-  .wo2 .cl.s b{ display:inline-block; width:30px; text-indent:0; }
+  .wo2 .cl.s b{ display:inline-block; width:30px; text-indent:0; font-weight:400; }
   .wo2 .sig{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:26px; margin-top:46px; page-break-inside:avoid; }
   .wo2 .sig div{ border-top:1px solid #333; padding-top:5px; font-size:10.5px; }
-  .wo2 .sig small{ display:block; color:#555; margin-top:14px; }
+  .wo2 .sig small{ display:block; font-size:10.5px; color:#444; margin-top:14px; }
   .wo-doc-footer-safety{
     margin-top:40px; padding-top:10px; border-top:1px solid #000; text-align:center;
     font-family:'Barlow',sans-serif; font-size:10px; font-weight:700; letter-spacing:.12em; color:#1B3A6B;
@@ -7480,15 +7485,12 @@ async function printWorkOrder(woId, project){
     const acc = String(sc.bank_account_no || '').replace(/\s/g, '');
     const bankLine = [sc.bank_name, (sc.ifsc ? 'IFSC: ' + sc.ifsc : ''), (acc ? 'A/c ending ' + acc.slice(-4) : '')].filter(Boolean);
     const itemNm = (l, i) => 'Item ' + (i + 1) + (woLineItem(l).description ? ' – ' + woLineItem(l).description : '');
-    const allQty = lines.length > 0 && lines.every(l => l.estimated_qty);
     const safetyTxt = Number(wo.safety_pct) > 0 ? wo.safety_pct + '% of every bill' : (Number(wo.safety_amount) > 0 ? '₹ ' + fmtRs(wo.safety_amount) + ' fixed per bill' : '');
-    const PAY_COND = 'Payment is subject to release of the same stage payment by the Client — the Sub-Contractor\'s payment shall be released only after the Contractor receives the corresponding stage payment from the Client.';
+    const PAY_COND = 'Payment under this Work Order is subject to the release of the corresponding stage payment by the Client; the Sub-Contractor\'s payment shall be released only after the Contractor receives the same stage payment from the Client.';
     const key = [
       ['Work', wo.nature_of_work ? E(wo.nature_of_work) : ''],
       ['Contract value', total > 0 ? '<b>₹ ' + fmtRs(total) + '</b> (ex-GST, on estimated quantities) — item-rate contract, payable on certified measured quantities' : ''],
       ['Rates', lines.length ? lines.map((l, i) => '<b>' + E(itemNm(l, i)) + ': ' + (l.agreed_rate ? '₹ ' + fmtNum(l.agreed_rate) + ' per ' + E(woLineItem(l).unit || 'unit') : 'rate to be agreed') + '</b>').join('<br>') + '<br>' + (gstP > 0 ? 'GST @' + gstP + '% extra' : 'GST not applicable / exclusive') : ''],
-      ['Quantity', allQty ? lines.map((l, i) => 'Item ' + (i + 1) + ': ' + fmtNum(l.estimated_qty) + ' ' + E(woLineItem(l).unit || '')).join('<br>') + '<br>Estimated; final payment on actual measured quantity at site' : 'As per actual measured at site (item-rate contract)'],
-      ['Payment', '<b>' + E(PAY_COND) + '</b>'],
       ['Retention', retP > 0 ? retP + '% of every bill' : 'Nil'],
       ['TDS', tdsP > 0 ? tdsP + '% of every bill' : 'As per Government norms'],
       ['Safety', safetyTxt],
@@ -7504,15 +7506,25 @@ async function printWorkOrder(woId, project){
           ${l.scope_description ? `<div class="wo-doc-scope">${E(l.scope_description)}</div>` : ''}</td>
         <td class="c">${E(item.unit || '')}</td>
         <td class="c">${l.estimated_qty ? fmtNum(l.estimated_qty) : 'As per actual'}</td>
-        <td class="r"><b>${l.agreed_rate ? fmtNum(l.agreed_rate) : '—'}</b></td>
-        <td class="c">${gstP > 0 ? gstP + '% extra' : 'As applicable'}</td>
-        <td class="r">${amount ? fmtNum(amount) : 'Certified qty × rate'}</td></tr>`;
+        <td class="r">${l.agreed_rate ? fmtNum(l.agreed_rate) : '—'}</td>
+        <td class="c">${gstP > 0 ? gstP + '% extra' : 'NA'}</td>
+        <td class="r" style="white-space:normal;">${amount ? fmtNum(amount) : 'Certified qty × rate'}</td></tr>`;
     }).join('');
-    const termsHtml = String(wo.terms_and_conditions || '').split('\n').map(t => t.trim()).filter(Boolean).map(t => {
+    // every Work Order carries the stage-payment condition inside its Payment Terms, even if its saved terms predate it
+    const tl = String(wo.terms_and_conditions || '').split('\n').map(t => t.trim()).filter(Boolean);
+    if(!tl.some(t => /same stage payment|corresponding stage payment/i.test(t))){
+      const hi = tl.findIndex(t => /^\d+\.\s+PAYMENT TERMS/i.test(t));
+      if(hi >= 0){
+        const num = tl[hi].match(/^(\d+)\./)[1]; let end = tl.length, last = 0;
+        for(let i = hi + 1; i < tl.length; i++){ if(/^\d+\.\s+\S/.test(tl[i]) && !/^\d+\.\d+/.test(tl[i])){ end = i; break; } const m = tl[i].match(/^\d+\.(\d+)\s/); if(m) last = Math.max(last, +m[1]); }
+        tl.splice(end, 0, num + '.' + (last + 1) + ' ' + PAY_COND);
+      } else tl.push(PAY_COND);
+    }
+    const termsHtml = tl.map(t => {
       let m;
       if((m = t.match(/^(\d+\.\d+)\s+(.*)$/))) return `<div class="cl s"><b>${m[1]}</b>${E(m[2])}</div>`;
       if((m = t.match(/^(\d+\.)\s+(.*)$/))) return `<div class="cl h">${m[1]} ${E(m[2])}</div>`;
-      if(/^[A-Z0-9 &,\/\-–()]+$/.test(t) && t.length < 80) return `<div class="cl h" style="font-size:11.5px;">${E(t)}</div>`;
+      if(/^[A-Z0-9 &,\/\-–()]+$/.test(t) && t.length < 80) return `<div class="cl h">${E(t)}</div>`;
       return `<div class="cl">${E(t)}</div>`;
     }).join('');
 
@@ -7521,7 +7533,7 @@ async function printWorkOrder(woId, project){
         ${buildPrintHeader(true)}
         ${wo.status === 'draft' ? `<div class="wo-doc-draftmark">DRAFT<small>NOT ISSUED</small></div><div class="wo-doc-draftnote">DRAFT WORK ORDER — NOT ISSUED. For review only; not valid for execution or billing.</div>` : ''}
         <div class="wo-doc-title" style="margin:14px 0 2px;">SUBCONTRACT WORK ORDER</div>
-        <div style="text-align:center;font-size:11.5px;font-weight:600;margin-bottom:12px;">${E(wo.nature_of_work || 'Labour Sub-Contract')} &nbsp;|&nbsp; ${E(project.name)}</div>
+        <div style="text-align:center;font-weight:600;font-size:10.5px;margin-bottom:12px;">${E(wo.nature_of_work || 'Labour Sub-Contract')} &nbsp;|&nbsp; ${E(project.name)}</div>
 
         <table class="t"><thead><tr><th style="width:30%">Order ID</th><th style="width:30%">Date</th><th>Reference No</th></tr></thead>
           <tbody><tr><td><b>#${wo.order_no}</b></td><td><b>${dmy(wo.wo_date)}</b></td><td><b>${E(wo.wo_ref)}</b></td></tr></tbody></table>
@@ -7546,21 +7558,21 @@ async function printWorkOrder(woId, project){
         <div class="sec">Key Commercial Terms at a Glance</div>
         <table class="t"><tbody>${key.map(r => `<tr><td class="k">${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</tbody></table>
 
-        <div class="sec">Contract Work Details (BOQ)</div>
+        <div class="sec" style="page-break-before:always;margin-top:0;">Contract Work Details (BOQ)</div>
         <table class="t boq">
-          <thead><tr><th style="width:6%;text-align:center">Sl No</th><th>Work Details</th><th style="width:8%;text-align:center">UOM</th><th style="width:10%;text-align:center">Qty</th><th style="width:11%;text-align:center">Rate (₹)</th><th style="width:10%;text-align:center">Tax %</th><th style="width:14%;text-align:center">Total (₹)</th></tr></thead>
+          <colgroup><col style="width:6%"><col style="width:38%"><col style="width:8%"><col style="width:12%"><col style="width:11%"><col style="width:9%"><col style="width:16%"></colgroup>
+          <thead><tr><th style="text-align:center">Sl No</th><th>Work Details</th><th style="text-align:center">UOM</th><th style="text-align:center">Qty</th><th style="text-align:center">Rate (₹)</th><th style="text-align:center">Tax %</th><th style="text-align:center">Total (₹)</th></tr></thead>
           <tbody>${boq}
             <tr class="wo-doc-total-row"><td colspan="6" style="text-align:right">Total (ex-GST, on estimated quantities)</td><td class="r">${total > 0 ? '₹' + fmtRs(total) : 'As per actual'}</td></tr>
           </tbody>
         </table>
-        <div style="font-size:10px;margin:-8px 0 12px;">Deductions: Retention @${retP}% &nbsp;·&nbsp; TDS @${tdsP}% &nbsp;·&nbsp; Safety ${wo.safety_pct ? '@' + wo.safety_pct + '%' : '₹' + fmtRs(wo.safety_amount || 0)} &nbsp;·&nbsp; GST ${gstP}% (${gstP > 0 ? 'added' : 'n/a'}). Rates are firm for the project${gstP > 0 ? ' and exclusive of GST' : ''}.</div>
+        <div style="margin:-8px 0 12px;font-size:10.5px;">Deductions: Retention @${retP}% &nbsp;·&nbsp; TDS @${tdsP}% &nbsp;·&nbsp; Safety ${wo.safety_pct ? '@' + wo.safety_pct + '%' : '₹' + fmtRs(wo.safety_amount || 0)} &nbsp;·&nbsp; GST ${gstP}% (${gstP > 0 ? 'added' : 'n/a'}). Rates are firm for the project${gstP > 0 ? ' and exclusive of GST' : ''}.</div>
 
         ${wo.remarks ? `<div class="sec">Remarks / Special Notes</div><div class="wo-doc-terms">${E(wo.remarks)}</div>` : ''}
         <div class="sec">Terms &amp; Conditions</div>
-        <div class="cl" style="font-weight:700;border:1.2px solid #1B3A6B;padding:6px 9px;margin-bottom:8px;">${E(PAY_COND)}</div>
         ${termsHtml}
 
-        <div style="margin-top:16px;font-weight:700;font-size:11.5px;">This Work Order is not valid unless signed by a CCI Representative with the Company seal.</div>
+        <div style="margin-top:16px;font-size:10.5px;">This Work Order is not valid unless signed by a CCI Representative with the Company seal.</div>
         <div class="sig">
           <div>For Cameo Constructions &amp; Infrastructure<small>Authorised Signatory</small></div>
           <div>Sub-Contractor<small>${E(sc.name || '')} &nbsp; Date: ________</small></div>
