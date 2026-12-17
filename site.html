@@ -153,6 +153,9 @@ function showErr(e){ const m = (e && e.message) || String(e); return m.replace(/
 async function boot(){
   const { data:{ session } } = await sb.auth.getSession();
   if(!session) return loginView();
+  // the last-used project's lists start loading together with the access check
+  let lastPid = null; try{ lastPid = localStorage.getItem('site_project'); }catch(e){}
+  if(lastPid){ const pf = Promise.all([ sb.rpc('site_subs',{p_project:lastPid}), sb.rpc('site_floors',{p_project:lastPid}) ]); pf.catch(() => {}); S._pf = { pid: lastPid, p: pf }; }
   const r = await sb.rpc('site_ctx');
   if(r.error){
     // sign out only when this account really is not a site engineer; a network blip or server hiccup must never log anyone out
@@ -172,10 +175,10 @@ async function openGrnLink(poNo){
   try{ history.replaceState(null, '', location.pathname); }catch(e){}
   app(`<div class="center"><div class="spin"></div><p class="note">Opening ${esc(poNo)}…</p></div>`);
   let hit = null, list = null;
-  for(const p of S.ctx.projects){
-    const r = await sb.rpc('site_po_open', { p_project: p.id });
-    const f = (r.data || []).find(o => String(o.po_no).toUpperCase() === poNo.toUpperCase());
-    if(f){ hit = p; list = r.data; M.po = f; break; }
+  const all = await Promise.all(S.ctx.projects.map(p => sb.rpc('site_po_open', { p_project: p.id })));   // all projects at once
+  for(let i = 0; i < all.length; i++){
+    const r = all[i], f = (r.data || []).find(o => String(o.po_no).toUpperCase() === poNo.toUpperCase());
+    if(f){ hit = S.ctx.projects[i]; list = r.data; M.po = f; break; }
   }
   if(!hit){
     await loadProject();
@@ -207,7 +210,9 @@ function loginView(err){
 async function logout(){ await sb.auth.signOut(); S.ctx = null; loginView(); }
 async function loadProject(){
   app(`<div class="center"><div class="spin"></div><p class="note">Loading…</p></div>`);
-  const [a,b] = await Promise.all([ sb.rpc('site_subs',{p_project:S.project.id}), sb.rpc('site_floors',{p_project:S.project.id}) ]);
+  const pf = S._pf && S._pf.pid === S.project.id ? S._pf.p : null; S._pf = null;
+  let [a,b] = await (pf || Promise.all([ sb.rpc('site_subs',{p_project:S.project.id}), sb.rpc('site_floors',{p_project:S.project.id}) ]));
+  if(pf && (a.error || b.error)) [a,b] = await Promise.all([ sb.rpc('site_subs',{p_project:S.project.id}), sb.rpc('site_floors',{p_project:S.project.id}) ]);
   if(a.error || b.error){ return app(`<div class="center"><div class="err">${esc(showErr(a.error||b.error))}</div><button class="btn" onclick="boot()">Try again</button></div>`); }
   S.subs = a.data || []; S.floors = b.data || []; S.lines = []; S.pick = { floor:'', item:'', flats:[], wl:'', qty:'' };
   S.subId = ''; S.woId = ''; M.pos = null; M.items = null; M.isubs = null; M.po = null; M.issue = null; render();

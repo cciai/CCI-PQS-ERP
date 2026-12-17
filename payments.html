@@ -278,9 +278,15 @@ async function qry(p) { const { data, error } = await p; if (error) throw new Er
 /* the server returns at most 1000 rows per request, so read big tables page by page */
 async function qryAll(mk) {
   const page = async from => { const { data, error } = await mk().range(from, from + 999); if (error) throw new Error(cleanErr(error)); return data || []; };
-  const out = await page(0); if (out.length < 1000) return out;
+  const [p0, p1] = await Promise.all([page(0), page(1000).catch(() => null)]);   // first two pages together
+  const out = p0; if (out.length < 1000) return out;
+  if (!p1) return qryAllRest(out, page, 1000);
+  out.push(...p1); if (p1.length < 1000) return out;
+  return qryAllRest(out, page, 2000);
+}
+async function qryAllRest(out, page, start) {
   /* big table: fetch the following pages 4 at a time instead of one by one */
-  for (let from = 1000; ; from += 4000) {
+  for (let from = start; ; from += 4000) {
     const pages = await Promise.all([0, 1, 2, 3].map(i => page(from + i * 1000)));
     let short = false; for (const d of pages) { out.push(...d); if (d.length < 1000) { short = true; break; } }
     if (short) break;
@@ -370,10 +376,16 @@ async function boot() {
   catch (e) { return showBootError(cleanErr(e)); }
   if (!session) return showLogin();
   try { await (async () => {
+    // start loading with the role saved last time while the access check runs (re-loads if the role changed)
+    const key = 'pay_role_' + session.user.id; let saved = null; try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
+    let pre = null;
+    if (saved && saved.role) { S.me = Object.assign({}, saved, { email: session.user.email }); pre = loadAll(); pre.catch(() => {}); }
     const me = await withTimeout(rpc('pay_my_role'), 15000, 'Access check');
-    if (!me) return showNoAccess(session.user.email);
+    if (!me) { try { localStorage.removeItem(key); } catch (e) {} return showNoAccess(session.user.email); }
+    try { localStorage.setItem(key, JSON.stringify(me)); } catch (e) {}
+    const same = pre && saved.role === me.role;
     S.me = me; S.me.email = session.user.email;
-    await withTimeout(loadAll(), 25000, 'Loading payments data');
+    await withTimeout(same ? pre.catch(() => loadAll()) : (pre ? pre.catch(() => {}) : Promise.resolve()).then(() => loadAll()), 25000, 'Loading payments data');
     S.tab = defaultTab();
     renderShell();
   })(); } catch (e) { showBootError(cleanErr(e)); console.error(e); }
