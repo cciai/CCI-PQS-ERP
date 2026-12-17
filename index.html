@@ -3213,7 +3213,8 @@ async function renderDashboardView(){
     <div id="dashBody"><div class="loading">Loading your dashboard…</div></div></div>`;
   const finP = money ? homeFinFetch() : Promise.resolve(null);
   const ps = state.projects.filter(p => !p.is_overhead), todayStr = new Date().toISOString().slice(0, 10);
-  const [sm, dl, fin, subP] = await Promise.all([ takePf('summ') || withRetry(() => sb.from('ra_project_budget_summary').select('*')), takePf('dlr') || withRetry(() => sb.from('ra_dlr_day_status').select('project_id').eq('entry_date', todayStr)), finP, dashSubPending() ].map(p => Promise.resolve(p).catch(e => { console.error(e); return null; })));
+  const indQ = canDesk() ? Promise.resolve(sb.rpc('pur_indent_list', { p_status: null, p_project: null })).then(r => (r && !r.error) ? (r.data || []) : null) : null;
+  const [sm, dl, fin, subP, indR] = await Promise.all([ takePf('summ') || withRetry(() => sb.from('ra_project_budget_summary').select('*')), takePf('dlr') || withRetry(() => sb.from('ra_dlr_day_status').select('project_id').eq('entry_date', todayStr)), finP, dashSubPending(), indQ ].map(p => Promise.resolve(p).catch(e => { console.error(e); return null; })));
   if(rid !== state.homeDashboardRenderId || state.appView !== 'dashboard') return;
   const summ = {}; ((sm && sm.data) || []).forEach(x => summ[x.project_id] = x);
   const dlrOn = new Set(((dl && dl.data) || []).map(x => x.project_id));
@@ -3222,7 +3223,12 @@ async function renderDashboardView(){
   const dlrOk = ps.filter(p => dlrOn.has(p.id)).length, noDlr = ps.filter(p => !dlrOn.has(p.id));
   const stale = fin && fin.asOn ? Math.round((new Date(new Date().toDateString()) - new Date(fin.asOn)) / 864e5) : null;
   const tile = (l, v, sub, cls) => `<div class="dash-tile"><div class="l">${l}</div><div class="v ${cls || ''}">${v}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`;
+  const indOpen = (indR || []).filter(r => ['new','in_review','partial'].includes(r.status));
+  const indOld = indOpen.reduce((m, r) => Math.max(m, Math.floor((Date.now() - new Date(r.created_at)) / 864e5)), 0);
+  const indProj = {}; indOpen.forEach(r => indProj[r.project_name] = (indProj[r.project_name] || 0) + 1);
+  const indSub = Object.entries(indProj).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([n, k]) => escapeHtml(n) + ' ' + k).join(' · ');
   const alerts = [];
+  if(indR && indOpen.length) alerts.push([indOld >= 2 ? 'red' : 'amber', `<b>${indOpen.length} indent${indOpen.length > 1 ? 's' : ''} pending</b> at the Purchase Desk — oldest ${indOld} day${indOld === 1 ? '' : 's'}`]);
   if(fin){
     if(fin.od.length) alerts.push(['red', `<b>${fin.od.length} overdue invoice${fin.od.length > 1 ? 's' : ''}</b> — ₹${fmtRs(fin.odAmt)} to collect`]);
     if(stale === null) alerts.push(['amber', 'Bank balances not uploaded yet — open Bank &amp; BRS and use Upload fund position']);
@@ -3240,7 +3246,8 @@ async function renderDashboardView(){
     <div class="dash-sec">Projects &amp; billing</div><div class="dash-tiles">
       ${tile('Billing progress', pct.toFixed(1) + '%', '₹' + fmtRs(tBl) + ' of ₹' + fmtRs(tB) + ' budget')}
       ${tile('Balance to bill', '₹' + fmtRs(Math.max(0, tB - tBl)), ps.length + ' active projects')}
-      ${tile("Today's Daily Labour Reports", dlrOk + ' / ' + ps.length, 'sites reported', dlrOk === ps.length && ps.length ? 'good' : '')}</div>
+      ${tile("Today's Daily Labour Reports", dlrOk + ' / ' + ps.length, 'sites reported', dlrOk === ps.length && ps.length ? 'good' : '')}
+      ${indR ? `<div onclick="document.getElementById('navDesk').click()" style="cursor:pointer">${tile('Indents pending', String(indOpen.length), indOpen.length ? 'oldest ' + indOld + ' day' + (indOld === 1 ? '' : 's') + (indSub ? ' · ' + indSub : '') : 'all indents cleared', indOpen.length ? (indOld >= 2 ? 'bad' : '') : 'good')}</div>` : ''}</div>
     ${subP ? (() => { const pn = id => (state.projects.find(p => p.id === id) || {}).name || 'Other / unassigned', T = subP.reduce((a, r) => ({ b: a.b + r.billed, s: a.s + r.settled, o: a.o + r.pay, d: a.d + r.adv }), { b: 0, s: 0, o: 0, d: 0 }), rowsP = subP.filter(r => r.pay > 0.5 || r.adv > 0.5).sort((a, c) => c.pay - a.pay), pmx = Math.max(...rowsP.map(r => r.billed), 1);
       return `<div class="dash-sec">Payments pending to subcontractors — project-wise</div><div class="dash-card" style="margin-bottom:26px"><div style="display:flex;gap:40px;flex-wrap:wrap;margin-bottom:18px"><div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.09em">Billed (net)</div><div style="font:700 26px -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',system-ui,Roboto,'Helvetica Neue',Arial,sans-serif">₹${fmtRs(T.b)}</div></div><div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.09em">Paid (incl. TDS &amp; direct)</div><div style="font:700 26px -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',system-ui,Roboto,'Helvetica Neue',Arial,sans-serif;color:#2F855A">₹${fmtRs(T.s)}</div></div><div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.09em">Payable now (outstanding)</div><div style="font:700 26px -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',system-ui,Roboto,'Helvetica Neue',Arial,sans-serif;color:${T.o > 0.5 ? '#C53030' : '#2F855A'}">₹${fmtRs(T.o)}</div></div><div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.09em">Advances paid ahead of billing</div><div style="font:700 26px -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',system-ui,Roboto,'Helvetica Neue',Arial,sans-serif;color:#8B6B00">₹${fmtRs(T.d)}</div></div></div>
       ${rowsP.length ? rowsP.map(r => `<details class="dash-sp"><summary><span style="flex:1;font-weight:600">${escapeHtml(pn(r.pj))}</span><span class="meta">billed ₹${fmtRs(r.billed)} · paid ₹${fmtRs(r.settled)}${r.adv > 0.5 ? ' · advances ₹' + fmtRs(r.adv) : ''}</span><b style="min-width:120px;text-align:right;color:${r.pay > 0.5 ? '#C53030' : '#2F855A'}">${r.pay > 0.5 ? '₹' + fmtRs(r.pay) : 'Nil payable'}</b></summary><div class="trk"><div class="fil" style="width:${Math.max(0, Math.min(100, r.billed > 0 ? r.settled / r.billed * 100 : 0))}%;background:#2F855A"></div></div>
