@@ -5206,6 +5206,7 @@ function renderWODetail(project){
       <h4 class="wo-lines-title">Bills</h4>
       <div class="toolbar">
         <button class="btn primary" id="newBillBtn" ${(!canCreateWO()||wo.billing_locked)?'disabled':''}>+ New Bill</button>
+        ${canCreateWO() ? '<button class="btn" id="delWOBtn" style="color:#C53030">🗑 Delete work order</button>' : ''}
       </div>
       ${wo.billing_locked ? `<div class="locked-note">🔒 This Work Order is locked${wo.lock_reason?' — '+escapeHtml(wo.lock_reason):''}. No new bill can be raised and bills cannot be edited or submitted until the Owner unlocks it. Existing bills can still be viewed and printed.</div>` : ''}
       <div id="billList"></div>
@@ -5213,6 +5214,7 @@ function renderWODetail(project){
   `;
 
   document.getElementById('backToWOList').onclick = () => { state.viewingWOId = null; state.woDetail = null; renderMain(); };
+  const dw = document.getElementById('delWOBtn'); if(dw) dw.onclick = () => deleteWorkOrder(wo, project);
   document.getElementById('newBillBtn').onclick = async () => {
     const btn = document.getElementById('newBillBtn');
     if(wo.billing_locked){ toast('This Work Order is locked — billing is not possible until the Owner unlocks it.', true); return; }
@@ -6963,7 +6965,7 @@ function renderWorkOrdersTab(project){
             <button class="icon-btn dt-print" title="Print / PDF"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></button>
             ${canCreateWO() ? `<button class="icon-btn dt-edit" title="Edit"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-1px"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>` : ''}
             ${isOwner() ? `<button class="icon-btn dt-lock" title="${wo.billing_locked?'Unlock billing':'Lock billing'}">${wo.billing_locked?'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 7.75-3.9"/></svg>':'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'}</button>` : ''}
-            ${isOwner() ? `<button class="icon-btn dt-delete" title="Delete">✕</button>` : ''}
+            ${canCreateWO() ? `<button class="icon-btn dt-delete" title="Delete">✕</button>` : ''}
           </td>
         </tr>`;
       }).join('')}
@@ -7446,12 +7448,15 @@ async function toggleWOLock(wo, project){
 async function deleteWorkOrder(wo, project){
   if(!confirm(`Delete WO #${wo.order_no} (${wo.wo_ref})? It'll move to the Work Order Bin and can be restored or permanently removed from there.`)) return;
   try{
+    const bc = await withRetry(() => sb.from('ra_bills').select('id', { count: 'exact', head: true }).eq('wo_id', wo.id).is('deleted_at', null));
+    if(bc.count > 0){ toast(`This Work Order has ${bc.count} bill${bc.count > 1 ? 's' : ''}. Delete the bill${bc.count > 1 ? 's' : ''} first.`, true); return; }
     const { data: { user } } = await withRetry(() => sb.auth.getUser());
     const { error } = await withRetry(() => sb.from('ra_work_orders').update({ deleted_at: new Date().toISOString(), deleted_by: user.id }).eq('id', wo.id));
     if(error){ toast(error.message, true); return; }
     const idx = state.workOrders.findIndex(w => w.id === wo.id);
     if(idx !== -1) state.workOrders[idx] = { ...state.workOrders[idx], deleted_at: new Date().toISOString() };
     toast('Work Order moved to Bin.');
+    state.viewingWOId = null; state.woDetail = null;
     renderMain();
   } catch(err){ toast('Could not reach the server — please try again.', true); console.error(err); }
 }
