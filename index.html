@@ -6163,9 +6163,15 @@ function renderBillsTab(project){
     return;
   }
 
-  const bills = state.allBills || [];
+  const allB = state.allBills || [];
+  const scName = b => ((b.ra_work_orders||{}).ra_subcontractors||{}).name || '';
+  const subList = [...new Set(allB.map(scName).filter(Boolean))].sort((x,y) => x.localeCompare(y));
+  const fSub = subList.includes(state.billSub) ? state.billSub : '', fSt = state.billStF || '', vw = state.billView || 'list';
+  let bills = allB.filter(b => (!fSub || scName(b) === fSub) && (!fSt || b.status === fSt));
+  const grouped = vw === 'grouped' || !!fSub;
+  if(grouped) bills = bills.slice().sort((x,y) => scName(x).localeCompare(scName(y)) || (Number(x.bill_no||0) - Number(y.bill_no||0)) || String(x.created_at).localeCompare(String(y.created_at)));
 
-  const totalNet = bills.reduce((s,b) => s + b._net, 0);
+  const totalNet = allB.reduce((s,b) => s + b._net, 0);
 
   tabContent.innerHTML = `
     <div class="bill-summary" style="max-width:none;">
@@ -6178,6 +6184,12 @@ function renderBillsTab(project){
       <button class="btn tiny" id="billsExportCsvBtn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:inline-block;vertical-align:-2px"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/></svg> CSV</button>
       <button class="btn tiny" id="viewBinBtn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:inline-block;vertical-align:-2px"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14z"/></svg> Bin</button>
     </div>
+    <div class="toolbar" id="billsFilterBar" style="gap:8px;flex-wrap:wrap;align-items:center">
+      <select id="billSubSel" style="max-width:240px"><option value="">All subcontractors</option>${subList.map(n => `<option value="${escapeHtml(n)}" ${n===fSub?'selected':''}>${escapeHtml(n)}</option>`).join('')}</select>
+      <select id="billStSel"><option value="">All statuses</option>${['draft','submitted','approved','paid'].map(k => `<option value="${k}" ${k===fSt?'selected':''}>${k[0].toUpperCase()+k.slice(1)}</option>`).join('')}</select>
+      <button class="btn tiny ${vw==='list'&&!fSub?'primary':''}" id="billVwList">All bills</button>
+      <button class="btn tiny ${grouped?'primary':''}" id="billVwGrp">By subcontractor</button>
+    </div>
     <div id="newBillPicker" style="display:none;"></div>
     <div class="blueprint" style="border:1px solid var(--paper-line); background:#fff;">
       <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
@@ -6185,6 +6197,10 @@ function renderBillsTab(project){
     </div>
   `;
 
+  document.getElementById('billSubSel').onchange = e => { state.billSub = e.target.value; state.billListPage = 1; renderMain(); };
+  document.getElementById('billStSel').onchange = e => { state.billStF = e.target.value; state.billListPage = 1; renderMain(); };
+  document.getElementById('billVwList').onclick = () => { state.billView = 'list'; state.billSub = ''; state.billListPage = 1; renderMain(); };
+  document.getElementById('billVwGrp').onclick = () => { state.billView = 'grouped'; state.billListPage = 1; renderMain(); };
   document.getElementById('viewBinBtn').onclick = async () => {
     state.showBin = true;
     await loadBinBills(project.id);
@@ -6241,7 +6257,7 @@ function renderBillsTab(project){
   };
 
   const listEl = document.getElementById('allBillsList');
-  if(!bills.length){
+  if(!allB.length){
     listEl.innerHTML = `<div class="empty-state" style="height:auto;padding:50px 0;">
       <div class="big">No bills yet</div>
       <div>Bills are raised from a Work Order — open one under the Work Orders tab and click "View / Bills".</div>
@@ -6249,7 +6265,7 @@ function renderBillsTab(project){
     return;
   }
 
-  const { items: pageItems, page, totalPages } = paginate(bills, state.billListPage, 10);
+  const mkTable = (pageItems) => {
   const table = document.createElement('table');
   table.className = 'data-table';
   table.innerHTML = `
@@ -6278,15 +6294,35 @@ function renderBillsTab(project){
       }).join('')}
     </tbody>
   `;
+  return table;
+  };
   listEl.innerHTML = '';
-  listEl.appendChild(table);
-  const pgDiv = document.createElement('div');
-  pgDiv.id = 'billListPagination';
-  pgDiv.className = 'pg-controls';
-  listEl.appendChild(pgDiv);
-  renderPaginationControls('billListPagination', page, totalPages, (p) => { state.billListPage = p; renderMain(); });
+  if(!grouped){
+    const { items: pageItems, page, totalPages } = paginate(bills, state.billListPage, 10);
+    listEl.appendChild(mkTable(pageItems));
+    const pgDiv = document.createElement('div');
+    pgDiv.id = 'billListPagination';
+    pgDiv.className = 'pg-controls';
+    listEl.appendChild(pgDiv);
+    renderPaginationControls('billListPagination', page, totalPages, (p) => { state.billListPage = p; renderMain(); });
+  } else {
+    const groups = {};
+    bills.forEach(b => { (groups[scName(b) || '—'] = groups[scName(b) || '—'] || []).push(b); });
+    Object.keys(groups).forEach(name => {
+      const g = groups[name];
+      const billed = g.reduce((t,b) => t + b._net, 0);
+      const appr = g.filter(b => b.status === 'approved' || b.status === 'paid').reduce((t,b) => t + b._net, 0);
+      const wos = [...new Set(g.map(b => (b.ra_work_orders||{}).wo_ref).filter(Boolean))];
+      const head = document.createElement('div');
+      head.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;padding:14px 14px 6px;border-top:3px solid #D4A853;margin-top:10px';
+      head.innerHTML = `<div><b style="font-size:15px">${escapeHtml(name)}</b> <span class="u">${g.length} RA bill${g.length>1?'s':''} · ${wos.length} WO${wos.length>1?'s':''}</span></div><div style="font-size:12.5px;color:#4A5568">Billed <b>₹${fmtRs(billed)}</b> · Approved <b>₹${fmtRs(appr)}</b>${billed-appr>0.5?` · Awaiting approval ₹${fmtRs(billed-appr)}`:''}</div>`;
+      listEl.appendChild(head);
+      listEl.appendChild(mkTable(g));
+    });
+    if(!bills.length) listEl.innerHTML = `<div class="empty-state" style="height:auto;padding:40px 0"><div class="big">No bills match</div><div>Change the subcontractor or status filter.</div></div>`;
+  }
 
-  table.querySelectorAll('.approve-row-btn').forEach(btn => {
+  listEl.querySelectorAll('.approve-row-btn').forEach(btn => {
     btn.onclick = async (e) => {
       e.stopPropagation();
       if(!confirm(`Approve bill ${btn.dataset.ref} of ${btn.dataset.sc} for ₹${fmtRs(Number(btn.dataset.net))}?\n\nOnce approved it counts as outstanding to the subcontractor and becomes payable.`)) return;
@@ -6303,7 +6339,7 @@ function renderBillsTab(project){
     };
   });
 
-  table.querySelectorAll('.finalize-row-btn').forEach(btn => {
+  listEl.querySelectorAll('.finalize-row-btn').forEach(btn => {
     btn.onclick = async (e) => {
       e.stopPropagation();
       if(!confirm('Finalize this bill? Once finalized, it can never be edited or deleted again — not even by the Owner. Only do this once Accounts has fully reconciled it.')) return;
@@ -6318,7 +6354,7 @@ function renderBillsTab(project){
     };
   });
 
-  table.querySelectorAll('.data-row').forEach(row => {
+  listEl.querySelectorAll('.data-row').forEach(row => {
     row.onclick = async () => {
       state.activeTab = 'workorders';
       state.viewingWOId = row.dataset.wo;
