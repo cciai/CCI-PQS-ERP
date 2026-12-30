@@ -762,6 +762,7 @@ table input,table select,table textarea{border-radius:6px!important}
       <button class="app-nav-btn" id="navBrs" style="display:none"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v16M8 14h13"/></svg> BRS</button>
       <button class="app-nav-btn" id="navDesk" style="display:none"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><path d="M3 7h18M3 12h18M3 17h12"/><circle cx="19" cy="17" r="2"/></svg> Purchase Desk</button>
       <button class="app-nav-btn" id="navSales" style="display:none"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg> Sales</button>
+      <button class="app-nav-btn" id="navEnq" style="display:none"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px;margin-right:6px"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>Enquiries</button>
       <button class="app-nav-btn" id="navPayments" onclick="location.href='payments.html'"><img src="data:image/png;base64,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" alt="" style="width:18px;height:18px;border-radius:5px;display:inline-block;vertical-align:-4px"> Payments</button>
       <button class="app-nav-btn" id="navUsers" style="display:none"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="display:inline-block;vertical-align:-3px"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2.2.6 3.5 2.4 3.5 5.5"/></svg> Users</button>
     </div>
@@ -1232,6 +1233,9 @@ async function showApp(){
   const navSalesEl = document.getElementById('navSales');
   navSalesEl.style.display = canSalesModule() ? '' : 'none';
   navSalesEl.onclick = () => { SAL.openId = null; switchAppView('sales'); };
+  const navEnqEl = document.getElementById('navEnq');
+  navEnqEl.style.display = canEnq() ? '' : 'none';
+  navEnqEl.onclick = () => { ENQ.openId = null; switchAppView('enquiries'); };
   const navUsersEl = document.getElementById('navUsers');
   navUsersEl.style.display = isOwner() ? '' : 'none';
   navUsersEl.onclick = () => switchAppView('users');
@@ -1640,6 +1644,7 @@ function switchAppView(view){
   document.getElementById('navBrs').classList.toggle('active', view === 'brs');
   document.getElementById('navDesk').classList.toggle('active', view === 'desk');
   document.getElementById('navSales').classList.toggle('active', view === 'sales');
+  document.getElementById('navEnq').classList.toggle('active', view === 'enquiries');
   document.getElementById('projectsNav').style.display = view === 'projects' ? 'flex' : 'none';
   document.getElementById('newProjBtn').style.display = (view === 'projects' && canEditBudget()) ? 'block' : 'none';
   renderProjectSubNav();
@@ -1657,6 +1662,8 @@ function switchAppView(view){
     renderDeskView();
   } else if(view === 'sales'){
     renderSalesView();
+  } else if(view === 'enquiries'){
+    renderEnquiriesView();
   } else if(view === 'dashboard'){
     renderDashboardView();
   } else {
@@ -3220,7 +3227,8 @@ async function renderDashboardView(){
   const finP = money ? homeFinFetch() : Promise.resolve(null);
   const ps = state.projects.filter(p => !p.is_overhead), todayStr = new Date().toISOString().slice(0, 10);
   const indQ = canDesk() ? Promise.resolve(sb.rpc('pur_indent_list', { p_status: null, p_project: null })).then(r => (r && !r.error) ? (r.data || []) : null) : null;
-  const [sm, dl, fin, subP, indR] = await Promise.all([ takePf('summ') || withRetry(() => sb.from('ra_project_budget_summary').select('*')), takePf('dlr') || withRetry(() => sb.from('ra_dlr_day_status').select('project_id').eq('entry_date', todayStr)), finP, dashSubPending(), indQ ].map(p => Promise.resolve(p).catch(e => { console.error(e); return null; })));
+  const enqQ = canEnq() ? Promise.resolve(sb.from('enq_enquiries').select('stage,next_followup').is('deleted_at', null)).then(r => (r && !r.error) ? (r.data || []) : null) : null;
+  const [sm, dl, fin, subP, indR, enqR] = await Promise.all([ takePf('summ') || withRetry(() => sb.from('ra_project_budget_summary').select('*')), takePf('dlr') || withRetry(() => sb.from('ra_dlr_day_status').select('project_id').eq('entry_date', todayStr)), finP, dashSubPending(), indQ, enqQ ].map(p => Promise.resolve(p).catch(e => { console.error(e); return null; })));
   if(rid !== state.homeDashboardRenderId || state.appView !== 'dashboard') return;
   const summ = {}; ((sm && sm.data) || []).forEach(x => summ[x.project_id] = x);
   const dlrOn = new Set(((dl && dl.data) || []).map(x => x.project_id));
@@ -3233,7 +3241,9 @@ async function renderDashboardView(){
   const indOld = indOpen.reduce((m, r) => Math.max(m, Math.floor((Date.now() - new Date(r.created_at)) / 864e5)), 0);
   const indProj = {}; indOpen.forEach(r => indProj[r.project_name] = (indProj[r.project_name] || 0) + 1);
   const indSub = Object.entries(indProj).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([n, k]) => escapeHtml(n) + ' ' + k).join(' · ');
+  const enqOpen = (enqR || []).filter(r => !ENQ_CLOSED.includes(r.stage)), enqDue = enqOpen.filter(r => r.stage !== 'on_hold' && r.next_followup && r.next_followup <= new Date().toISOString().slice(0,10));
   const alerts = [];
+  if(enqR && enqDue.length) alerts.push(['amber', `<b>${enqDue.length} enquiry follow-up${enqDue.length > 1 ? 's' : ''} due</b> — open Enquiries`]);
   if(indR && indOpen.length) alerts.push([indOld >= 2 ? 'red' : 'amber', `<b>${indOpen.length} indent${indOpen.length > 1 ? 's' : ''} pending</b> at the Purchase Desk — oldest ${indOld} day${indOld === 1 ? '' : 's'}`]);
   if(fin){
     if(fin.od.length) alerts.push(['red', `<b>${fin.od.length} overdue invoice${fin.od.length > 1 ? 's' : ''}</b> — ₹${fmtRs(fin.odAmt)} to collect`]);
@@ -3253,6 +3263,7 @@ async function renderDashboardView(){
       ${tile('Billing progress', pct.toFixed(1) + '%', '₹' + fmtRs(tBl) + ' of ₹' + fmtRs(tB) + ' budget')}
       ${tile('Balance to bill', '₹' + fmtRs(Math.max(0, tB - tBl)), ps.length + ' active projects')}
       ${tile("Today's Daily Labour Reports", dlrOk + ' / ' + ps.length, 'sites reported', dlrOk === ps.length && ps.length ? 'good' : '')}
+      ${enqR ? `<div onclick="document.getElementById('navEnq').click()" style="cursor:pointer">${tile('Enquiries open', String(enqOpen.length), enqDue.length ? enqDue.length + ' follow-up' + (enqDue.length > 1 ? 's' : '') + ' due' : 'no follow-ups due', enqDue.length ? 'bad' : 'good')}</div>` : ''}
       ${indR ? `<div onclick="document.getElementById('navDesk').click()" style="cursor:pointer">${tile('Indents pending', String(indOpen.length), indOpen.length ? 'oldest ' + indOld + ' day' + (indOld === 1 ? '' : 's') + (indSub ? ' · ' + indSub : '') : 'all indents cleared', indOpen.length ? (indOld >= 2 ? 'bad' : '') : 'good')}</div>` : ''}</div>
     ${subP ? (() => { const pn = id => (state.projects.find(p => p.id === id) || {}).name || 'Other / unassigned', T = subP.reduce((a, r) => ({ b: a.b + r.billed, s: a.s + r.settled, o: a.o + r.pay, d: a.d + r.adv }), { b: 0, s: 0, o: 0, d: 0 }), rowsP = subP.filter(r => r.pay > 0.5 || r.adv > 0.5).sort((a, c) => c.pay - a.pay), pmx = Math.max(...rowsP.map(r => r.billed), 1);
       return `<div class="dash-sec">Payments pending to subcontractors — project-wise</div><div class="dash-card" style="margin-bottom:26px"><div style="display:flex;gap:40px;flex-wrap:wrap;margin-bottom:18px"><div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.09em">Billed (net)</div><div style="font:700 26px -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',system-ui,Roboto,'Helvetica Neue',Arial,sans-serif">₹${fmtRs(T.b)}</div></div><div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.09em">Paid (incl. TDS &amp; direct)</div><div style="font:700 26px -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',system-ui,Roboto,'Helvetica Neue',Arial,sans-serif;color:#2F855A">₹${fmtRs(T.s)}</div></div><div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.09em">Payable now (outstanding)</div><div style="font:700 26px -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',system-ui,Roboto,'Helvetica Neue',Arial,sans-serif;color:${T.o > 0.5 ? '#C53030' : '#2F855A'}">₹${fmtRs(T.o)}</div></div><div><div class="meta" style="font-size:10.5px;text-transform:uppercase;letter-spacing:.09em">Advances paid ahead of billing</div><div style="font:700 26px -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',system-ui,Roboto,'Helvetica Neue',Arial,sans-serif;color:#8B6B00">₹${fmtRs(T.d)}</div></div></div>
@@ -8610,6 +8621,144 @@ function printTable(title, subtitle, headers, rows, filename){
 /* ============================================================================
    SALES — customers, issuing companies, sales invoices, receipts (Owner / Accounts)
 ============================================================================ */
+/* ============================================================================
+   ENQUIRIES — enquiries received and quotes submitted (Owner + QS)
+   ============================================================================ */
+function canEnq(){ return myRole === 'owner' || myRole === 'qs'; }
+const ENQ_ST = { new:['New','#6B7A99'], site_visit:['Site visit','#2B6CB0'], estimating:['Estimating','#B7791F'], quoted:['Quote submitted','#6B46C1'], negotiation:['Negotiation','#C97C4A'], won:['Won','#2F855A'], lost:['Lost','#C53030'], on_hold:['On hold','#8B8676'], no_bid:['No bid','#8B8676'] };
+const ENQ_CLOSED = ['won','lost','no_bid'];
+const ENQ_SOURCES = ['Existing client','Referral','Tender portal','Email','WhatsApp / call','Walk-in','Site visit','Other'];
+const ENQ_WORK = ['Labour contract','Civil + shuttering','Full turnkey','MEP','Interior fit-out','Tender (govt)','Other'];
+const ENQ = { rows:[], f:{ stage:'', q:'' }, openId:null, detail:null, projects:[] };
+const enqChip = st => { const x = ENQ_ST[st] || [st, '#888']; return `<span style="display:inline-block;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;background:${x[1]};white-space:nowrap">${x[0]}</span>`; };
+const enqLatestQ = r => (r.enq_quotes || []).slice().sort((a,b) => b.rev - a.rev)[0] || null;
+const enqToday = () => new Date().toISOString().slice(0,10);
+const enqFy = d => { const t = new Date(d || Date.now()); return t.getMonth() >= 3 ? t.getFullYear() : t.getFullYear() - 1; };
+async function enqLoad(){
+  const { data, error } = await sb.from('enq_enquiries').select('*, enq_quotes(rev,quote_ref,quote_date,amount,status)').is('deleted_at', null).order('created_at', { ascending:false });
+  if(error){ toast(error.message, true); ENQ.rows = []; return; }
+  ENQ.rows = data || [];
+}
+async function renderEnquiriesView(){
+  const main = document.getElementById('main');
+  if(!canEnq()){ main.innerHTML = `<div class="locked-note">Enquiries is available to Owner and QS.</div>`; return; }
+  if(ENQ.openId){ return enqDetailView(ENQ.openId); }
+  main.innerHTML = `<div class="loading">Loading…</div>`;
+  await enqLoad();
+  const rows = ENQ.rows, today = enqToday();
+  const open = rows.filter(r => !ENQ_CLOSED.includes(r.stage));
+  const due = open.filter(r => r.stage !== 'on_hold' && r.next_followup && r.next_followup <= today);
+  const quotedOpen = open.filter(r => enqLatestQ(r)).reduce((t,r) => t + Number(enqLatestQ(r).amount || 0), 0);
+  const fy = enqFy(), inFy = r => enqFy(r.received_on) === fy;
+  const won = rows.filter(r => r.stage === 'won' && inFy(r)), lost = rows.filter(r => r.stage === 'lost' && inFy(r));
+  const wonVal = won.reduce((t,r) => t + Number(r.won_value || (enqLatestQ(r) || {}).amount || 0), 0);
+  const rate = (won.length + lost.length) ? Math.round(won.length * 100 / (won.length + lost.length)) : null;
+  const card = (l, v, c, sub) => `<div class="card" style="padding:14px 16px"><div class="meta" style="text-transform:uppercase;letter-spacing:.06em;font-size:10.5px">${l}</div><div style="font:700 22px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;margin-top:4px;${c ? 'color:' + c : ''}">${v}</div>${sub ? `<div class="meta" style="margin-top:2px">${sub}</div>` : ''}</div>`;
+  const q = ENQ.f.q.trim().toLowerCase();
+  const list = rows.filter(r => (!ENQ.f.stage || (ENQ.f.stage === 'open' ? !ENQ_CLOSED.includes(r.stage) : r.stage === ENQ.f.stage)) && (!q || [r.enq_no, r.client, r.project_name, r.location, r.contact_person, r.source, r.assigned_to].join(' ').toLowerCase().includes(q)));
+  list.sort((a,b) => {
+    const ad = !ENQ_CLOSED.includes(a.stage) && a.next_followup ? a.next_followup : '9999', bd = !ENQ_CLOSED.includes(b.stage) && b.next_followup ? b.next_followup : '9999';
+    return (ad <= today ? 0 : 1) - (bd <= today ? 0 : 1) || (ad <= today && bd <= today ? ad.localeCompare(bd) : String(b.created_at).localeCompare(String(a.created_at)));
+  });
+  const cnt = k => k === 'open' ? open.length : rows.filter(r => r.stage === k).length;
+  const chips = [['', 'All', rows.length], ['open', 'Open', open.length], ...Object.keys(ENQ_ST).map(k => [k, ENQ_ST[k][0], cnt(k)])];
+  main.innerHTML = `<div class="proj-header"><div><h1>Enquiries</h1><div class="meta">Enquiries received and quotes submitted — follow-ups, revisions and outcomes in one place.</div></div>
+    <div style="display:flex;gap:8px"><button class="btn tiny" id="enqCsv">CSV</button><button class="btn primary" style="width:auto" id="enqNew">＋ New enquiry</button></div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:0 0 14px">
+      ${card('Open enquiries', open.length)}${card('Follow-ups due', due.length, due.length ? 'var(--red)' : 'var(--green)', due.length ? 'today or overdue' : 'all up to date')}${card('Quoted (open)', '₹' + fmtRs(quotedOpen), null, 'latest quote of each open enquiry')}${card('Won this FY', won.length, 'var(--green)', '₹' + fmtRs(wonVal))}${card('Win rate (FY)', rate === null ? '—' : rate + '%', null, won.length + ' won · ' + lost.length + ' lost')}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chips.map(c => `<button class="btn tiny ${ENQ.f.stage === c[0] ? 'primary' : ''}" style="width:auto;padding:6px 12px" data-enqst="${c[0]}">${c[1]} <span style="opacity:.7">${c[2]}</span></button>`).join('')}</div>
+    <input id="enqQ" placeholder="Search enquiry no., client, project, contact…" value="${escapeHtml(ENQ.f.q)}" style="width:100%;margin-bottom:12px">
+    <div class="blueprint" style="border:1px solid var(--paper-line);background:#fff"><div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Enq</th><th>Client / Project</th><th>Source</th><th>Stage</th><th class="num">Latest quote</th><th>Follow-up</th><th>Owner</th></tr></thead><tbody>
+    ${list.length ? list.map(r => { const lq = enqLatestQ(r), fu = r.next_followup, od = fu && fu <= today && !ENQ_CLOSED.includes(r.stage) && r.stage !== 'on_hold';
+      return `<tr class="data-row" data-enq="${r.id}" style="cursor:pointer"><td style="white-space:nowrap"><b>${escapeHtml(r.enq_no || '')}</b><div class="u">${dmy(r.received_on)}</div></td>
+      <td><b>${escapeHtml(r.client)}</b><div class="u">${escapeHtml(r.project_name)}${r.location ? ' · ' + escapeHtml(r.location) : ''}</div></td><td>${escapeHtml(r.source || '—')}</td><td>${enqChip(r.stage)}</td>
+      <td class="num">${lq ? '₹' + fmtRs(lq.amount || 0) + `<div class="u">R${lq.rev} · ${dmy(lq.quote_date)}</div>` : (r.est_value ? `<span class="u">est. ₹${fmtRs(r.est_value)}</span>` : '—')}</td>
+      <td style="white-space:nowrap;${od ? 'color:var(--red);font-weight:700' : ''}">${fu ? dmy(fu) : '—'}${r.next_action ? `<div class="u" style="font-weight:400">${escapeHtml(r.next_action)}</div>` : ''}</td><td>${escapeHtml(r.assigned_to || '—')}</td></tr>`; }).join('') : `<tr><td colspan="7" style="text-align:center;padding:36px;color:#8B8676">${rows.length ? 'No enquiries match.' : 'No enquiries yet — click “＋ New enquiry” to log the first one.'}</td></tr>`}
+    </tbody></table></div></div>`;
+  main.querySelectorAll('[data-enqst]').forEach(b => b.onclick = () => { ENQ.f.stage = b.dataset.enqst; renderEnquiriesView(); });
+  const qi = document.getElementById('enqQ'); qi.oninput = () => { ENQ.f.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { renderEnquiriesView().then(() => { const n = document.getElementById('enqQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }); }, 250); };
+  main.querySelectorAll('[data-enq]').forEach(r => r.onclick = () => { ENQ.openId = r.dataset.enq; renderEnquiriesView(); });
+  document.getElementById('enqNew').onclick = () => { ENQ.openId = 'new'; renderEnquiriesView(); };
+  document.getElementById('enqCsv').onclick = () => downloadCSV('CCI_Enquiries_' + today + '.csv', ['Enq No','Received','Client','Project','Location','Source','Work type','Stage','Latest quote rev','Latest quote amount','Quote date','Next follow-up','Next action','Owner','Est. value','Lost reason','Competitor'],
+    list.map(r => { const lq = enqLatestQ(r) || {}; return { 'Enq No':r.enq_no, 'Received':dmy(r.received_on), 'Client':r.client, 'Project':r.project_name, 'Location':r.location || '', 'Source':r.source || '', 'Work type':r.work_type || '', 'Stage':(ENQ_ST[r.stage] || [r.stage])[0], 'Latest quote rev':lq.rev ? 'R' + lq.rev : '', 'Latest quote amount':lq.amount || '', 'Quote date':lq.quote_date ? dmy(lq.quote_date) : '', 'Next follow-up':r.next_followup ? dmy(r.next_followup) : '', 'Next action':r.next_action || '', 'Owner':r.assigned_to || '', 'Est. value':r.est_value || '', 'Lost reason':r.lost_reason || '', 'Competitor':r.competitor || '' }; }));
+}
+async function enqDetailView(id){
+  const main = document.getElementById('main');
+  main.innerHTML = `<div class="loading">Loading…</div>`;
+  let r = { id:null, enq_no:'', received_on:enqToday(), client:'', project_name:'', stage:'new', assigned_to:'' }, quotes = [], acts = [];
+  if(id !== 'new'){
+    const [a, q, ac] = await Promise.all([ sb.from('enq_enquiries').select('*').eq('id', id).single(), sb.from('enq_quotes').select('*').eq('enquiry_id', id).order('rev', { ascending:false }), sb.from('enq_activity').select('*').eq('enquiry_id', id).order('at', { ascending:false }) ]);
+    if(a.error){ toast(a.error.message, true); ENQ.openId = null; return renderEnquiriesView(); }
+    r = a.data; quotes = q.data || []; acts = ac.data || [];
+  }
+  if(!ENQ.projects.length){ const p = await sb.from('ra_projects').select('id,name').is('deleted_at', null).order('name'); ENQ.projects = p.data || []; }
+  const isNew = id === 'new', E = escapeHtml;
+  const inp = (k, l, t, ph) => `<div class="field"><label>${l}</label><input id="enq_${k}" type="${t || 'text'}" value="${E(r[k] == null ? '' : r[k])}" placeholder="${ph || ''}"></div>`;
+  const sel = (k, l, opts, blank) => `<div class="field"><label>${l}</label><select id="enq_${k}">${blank ? '<option value="">—</option>' : ''}${opts.map(o => `<option value="${E(o)}" ${r[k] === o ? 'selected' : ''}>${E(o)}</option>`).join('')}</select></div>`;
+  const nextRev = (quotes[0] ? quotes[0].rev : 0) + 1;
+  main.innerHTML = `<button class="btn tiny" id="enqBack" style="margin-bottom:12px">← Back to Enquiries</button>
+  <div class="proj-header"><div><h1>${isNew ? 'New enquiry' : E(r.enq_no) + ' — ' + E(r.client)}</h1><div class="meta">${isNew ? 'Log an enquiry you have received.' : E(r.project_name) + ' · received ' + dmy(r.received_on)}</div></div>${isNew ? '' : enqChip(r.stage)}</div>
+  <div class="wo-form" style="max-width:none"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+    ${inp('client','Client / company *')}${inp('project_name','Project / enquiry *')}${inp('location','Location')}${inp('received_on','Received on','date')}
+    ${inp('contact_person','Contact person')}${inp('contact_phone','Contact phone','tel')}${sel('source','Source', ENQ_SOURCES, true)}${sel('work_type','Type of work', ENQ_WORK, true)}
+    ${inp('est_value','Estimated value (₹)','number')}${inp('assigned_to','Handled by')}
+    <div class="field"><label>Stage</label><select id="enq_stage">${Object.keys(ENQ_ST).map(k => `<option value="${k}" ${r.stage === k ? 'selected' : ''}>${ENQ_ST[k][0]}</option>`).join('')}</select></div>
+    ${inp('next_followup','Next follow-up','date')}${inp('next_action','Next action','text','e.g. Call for revised rate, send BOQ')}</div>
+    <div class="field" style="margin-top:12px"><label>Scope / notes</label><textarea id="enq_scope" rows="3">${E(r.scope || '')}</textarea></div>
+    <div id="enqOutcome" style="display:none;margin-top:6px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+      <div id="enqLostBox" style="display:contents">${inp('lost_reason','Reason lost','text','price / client dropped / went to L1 …')}${inp('competitor','Won by / L1 competitor')}</div>
+      <div id="enqWonBox" style="display:contents">${inp('won_value','Order value (₹)','number')}<div class="field"><label>Linked project</label><select id="enq_linked_project_id"><option value="">— not linked —</option>${ENQ.projects.map(p => `<option value="${p.id}" ${r.linked_project_id === p.id ? 'selected' : ''}>${E(p.name)}</option>`).join('')}</select></div></div></div></div>
+    <div class="modal-actions" style="justify-content:flex-start;margin-top:14px"><button class="btn primary" style="width:auto" id="enqSave">${isNew ? 'Create enquiry' : 'Save changes'}</button>${isNew ? '' : '<button class="btn" id="enqDel" style="color:#C53030;width:auto">Delete</button>'}</div></div>
+  ${isNew ? '' : `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin-top:18px">
+    <div class="card" style="padding:16px"><h3 style="margin:0 0 10px">Quotes submitted</h3>
+      ${quotes.length ? `<table class="data-table"><thead><tr><th>Rev</th><th>Date</th><th class="num">Amount</th><th>Basis</th><th>Status</th></tr></thead><tbody>${quotes.map(q => `<tr><td><b>R${q.rev}</b>${q.quote_ref ? `<div class="u">${E(q.quote_ref)}</div>` : ''}</td><td>${dmy(q.quote_date)}${q.valid_till ? `<div class="u">valid to ${dmy(q.valid_till)}</div>` : ''}</td><td class="num">₹${fmtRs(q.amount || 0)}</td><td>${E(q.basis || '')}${q.note ? `<div class="u">${E(q.note)}</div>` : ''}</td><td>${E(q.status)}</td></tr>`).join('')}</tbody></table>` : '<div class="meta">No quote submitted yet.</div>'}
+      <div style="border-top:1px solid var(--paper-line);margin-top:12px;padding-top:12px"><b style="font-size:13px">Add quote R${nextRev}</b>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px"><input id="q_ref" placeholder="Quote ref"><input id="q_date" type="date" value="${enqToday()}"><input id="q_amt" type="number" placeholder="Amount ₹"><input id="q_basis" placeholder="Basis e.g. ₹435/sft"><input id="q_valid" type="date" title="Valid till"></div>
+        <input id="q_note" placeholder="Note (what changed in this revision)" style="width:100%;margin-top:8px"><button class="btn primary" style="width:auto;margin-top:8px" id="qAdd">Add quote</button></div></div>
+    <div class="card" style="padding:16px"><h3 style="margin:0 0 10px">Activity</h3>
+      <div style="display:flex;gap:8px"><input id="actTxt" placeholder="Log a call, meeting or note…" style="flex:1"><button class="btn primary" style="width:auto" id="actAdd">Add</button></div>
+      <div style="margin-top:12px;max-height:380px;overflow:auto">${acts.length ? acts.map(a => `<div style="padding:8px 0;border-bottom:.5px solid var(--paper-line)"><div class="u">${new Date(a.at).toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' })} · ${E(a.kind)}</div><div>${E(a.text || '')}</div></div>`).join('') : '<div class="meta">Nothing logged yet.</div>'}</div></div></div>`}`;
+  const val = k => { const e = document.getElementById('enq_' + k); return e ? (e.value === '' ? null : e.value) : null; };
+  const syncOutcome = () => { const s = document.getElementById('enq_stage').value; document.getElementById('enqOutcome').style.display = (s === 'lost' || s === 'won') ? '' : 'none'; document.getElementById('enqLostBox').style.display = s === 'lost' ? 'contents' : 'none'; document.getElementById('enqWonBox').style.display = s === 'won' ? 'contents' : 'none'; };
+  document.getElementById('enq_stage').onchange = syncOutcome; syncOutcome();
+  document.getElementById('enqBack').onclick = () => { ENQ.openId = null; renderEnquiriesView(); };
+  const logAct = async (kind, text) => { await sb.from('enq_activity').insert({ enquiry_id: id, kind, text }); };
+  document.getElementById('enqSave').onclick = async () => {
+    const client = (val('client') || '').trim(), project_name = (val('project_name') || '').trim();
+    if(!client || !project_name){ toast('Client and project / enquiry name are required.', true); return; }
+    const num = k => val(k) === null ? null : Number(val(k));
+    const stage = val('stage');
+    const payload = { client, project_name, location: val('location'), received_on: val('received_on') || enqToday(), contact_person: val('contact_person'), contact_phone: val('contact_phone'), source: val('source'), work_type: val('work_type'), est_value: num('est_value'), assigned_to: val('assigned_to'), stage, next_followup: val('next_followup'), next_action: val('next_action'), scope: val('scope'),
+      lost_reason: stage === 'lost' ? val('lost_reason') : null, competitor: stage === 'lost' ? val('competitor') : null, won_value: stage === 'won' ? num('won_value') : null, linked_project_id: stage === 'won' ? val('linked_project_id') : null };
+    const btn = document.getElementById('enqSave'); btn.disabled = true;
+    if(isNew){
+      const { data, error } = await sb.from('enq_enquiries').insert(payload).select('id').single();
+      if(error){ toast(error.message, true); btn.disabled = false; return; }
+      await sb.from('enq_activity').insert({ enquiry_id: data.id, kind: 'created', text: 'Enquiry logged' + (payload.source ? ' via ' + payload.source : '') });
+      toast('Enquiry created.'); ENQ.openId = data.id; return renderEnquiriesView();
+    }
+    const { error } = await sb.from('enq_enquiries').update(payload).eq('id', id);
+    if(error){ toast(error.message, true); btn.disabled = false; return; }
+    if(payload.stage !== r.stage) await logAct('stage', 'Stage: ' + ENQ_ST[r.stage][0] + ' → ' + ENQ_ST[payload.stage][0] + (payload.lost_reason ? ' — ' + payload.lost_reason : ''));
+    toast('Saved.'); return renderEnquiriesView();
+  };
+  if(!isNew){
+    document.getElementById('enqDel').onclick = async () => { if(!confirm('Delete enquiry ' + r.enq_no + '? Its quotes and activity are removed from the list.')) return; const { error } = await sb.from('enq_enquiries').update({ deleted_at: new Date().toISOString() }).eq('id', id); if(error) return toast(error.message, true); toast('Enquiry deleted.'); ENQ.openId = null; renderEnquiriesView(); };
+    document.getElementById('actAdd').onclick = async () => { const t = document.getElementById('actTxt').value.trim(); if(!t) return; await logAct('note', t); enqDetailView(id); };
+    document.getElementById('qAdd').onclick = async () => {
+      const amt = Number(document.getElementById('q_amt').value);
+      if(!amt){ toast('Enter the quoted amount.', true); return; }
+      const { error } = await sb.from('enq_quotes').insert({ enquiry_id: id, rev: nextRev, quote_ref: document.getElementById('q_ref').value.trim() || null, quote_date: document.getElementById('q_date').value || enqToday(), amount: amt, basis: document.getElementById('q_basis').value.trim() || null, valid_till: document.getElementById('q_valid').value || null, note: document.getElementById('q_note').value.trim() || null });
+      if(error){ toast(error.message, true); return; }
+      const upd = {}; if(['new','site_visit','estimating'].includes(r.stage)) upd.stage = 'quoted';
+      if(!r.next_followup) { const d = new Date(); d.setDate(d.getDate() + 7); upd.next_followup = d.toISOString().slice(0,10); upd.next_action = r.next_action || 'Follow up on quote'; }
+      if(Object.keys(upd).length) await sb.from('enq_enquiries').update(upd).eq('id', id);
+      await logAct('quote', 'Quote R' + nextRev + ' submitted — ₹' + fmtRs(amt) + (document.getElementById('q_basis').value ? ' (' + document.getElementById('q_basis').value + ')' : ''));
+      toast('Quote R' + nextRev + ' added.'); enqDetailView(id);
+    };
+  }
+}
+
 function canSales(){ return myRole === 'owner' || myRole === 'accounts'; }
 function canSalesModule(){ return myRole === 'owner' || myRole === 'accounts' || myRole === 'qs'; }   // opens the Sales module (QS can raise and view invoices)
 const SAL = { tab:'invoices', companies:[], banks:[], customers:[], invoices:[], f:{ company:'', status:'', q:'', customer:'', fy:null }, openId:null, ed:null };
